@@ -1,6 +1,7 @@
 export * from './defaults';
 export * from './detect';
 export * from './init';
+export * from './json-style';
 export * from './merge';
 export * from './project';
 export * from './registry';

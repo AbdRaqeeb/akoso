@@ -2,8 +2,9 @@
 
 import { existsSync } from 'node:fs';
 import { basename, join } from 'node:path';
-import { expand, readJson, runSync, writeJsonAtomic } from '@alakoso/shared';
+import { expand, readJson, runSync, writeFileAtomic } from '@alakoso/shared';
 import { CONFIG_FILE, defaultProject, LEGACY_CONFIG_FILE } from './defaults';
+import { formatJson, jsonStyleFor } from './json-style';
 import { deepMerge, isPlain, setPath } from './merge';
 import { loadSettings } from './settings';
 import type { ProjectConfig, ResolvedProject } from './types';
@@ -69,14 +70,14 @@ export function loadProject(path: string): ResolvedProject {
 /** Write the config file. Defaults are kept in the file so it documents itself. */
 export function saveProject(repo: string, cfg: ProjectConfig | ResolvedProject): void {
     const { repo: _ignored, ...clean } = cfg as ResolvedProject;
-    writeJsonAtomic(configPath(repo), clean);
+    writeRepoConfig(repo, clean);
 }
 
 /** Write one dotted key, keeping everything else in the file as it is. */
 export function setConfigKey(repo: string, dotted: string, value: unknown): ResolvedProject {
     const { raw } = readRawConfig(repo);
     setPath(raw, dotted, value);
-    writeJsonAtomic(configPath(repo), raw);
+    writeRepoConfig(repo, raw);
     return loadProject(repo);
 }
 
@@ -102,7 +103,7 @@ export function updateAgents(
         agents[role] = entry;
     }
     raw.agents = agents;
-    writeJsonAtomic(configPath(repo), raw);
+    writeRepoConfig(repo, raw);
     commitConfig(repo);
     return loadProject(repo);
 }
@@ -117,4 +118,9 @@ export function commitConfig(repo: string): boolean {
     if (status !== `M ${CONFIG_FILE}`) return false;
     runSync(['git', '-C', repo, 'add', '--', CONFIG_FILE]);
     return runSync(['git', '-C', repo, 'commit', '-m', 'chore: update alakoso config']).code === 0;
+}
+
+/** Write the repo's config file in the repo's own JSON style, so its formatter and lint accept it. */
+function writeRepoConfig(repo: string, value: unknown): void {
+    writeFileAtomic(configPath(repo), formatJson(value, jsonStyleFor(repo)));
 }
