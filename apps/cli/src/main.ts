@@ -11,6 +11,7 @@ import { adapters } from './commands/adapters';
 import { agent } from './commands/agent';
 import { config } from './commands/config';
 import { doctor } from './commands/doctor';
+import { install, uninstall } from './commands/install';
 import { issue } from './commands/issue';
 import { add, init, projects, remove, track } from './commands/projects';
 import { clean, merge, run, runs } from './commands/run';
@@ -49,6 +50,8 @@ const COMMANDS: Record<string, Command> = {
     agent: { run: agent, help: 'agent <runner> "prompt"     Run one agent session by hand and watch it' },
     adapters: { run: adapters, help: 'adapters                    List runners and task sources' },
     doctor: { run: doctor, help: 'doctor                      Check database, git, bash, runners, projects' },
+    install: { run: install, help: 'install [--service]         Put alakoso on PATH and set up services' },
+    uninstall: { run: uninstall, help: 'uninstall                   Remove the launcher and services' },
 };
 
 const HELP = `Alákòóso ${pkg.version}: a coordinator for teams of coding agents

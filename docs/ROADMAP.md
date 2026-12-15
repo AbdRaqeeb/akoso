@@ -49,7 +49,7 @@ with `Accept:` lines.
   - Accept: kill the scheduler mid-build and mid-merge; after restart both recover.
 - [x] **P0.13 Dashboard parity** — every aroom page and API endpoint: overview, needs you with diagnosis and fixes, conflict resolver, activity, git, preview, chat, token auth.
   - Accept: side by side with aroom on a test repo, the same problems show with the same fixes.
-- [ ] **P0.14 Install and services** — release executables for linux-x64/arm64, darwin-arm64/x64, windows-x64; install.sh and install.ps1; systemd, launchd, Task Scheduler.
+- [x] **P0.14 Install and services** — release executables for linux-x64/arm64, darwin-arm64/x64, windows-x64; install.sh and install.ps1; systemd, launchd, Task Scheduler.
   - Accept: fresh VPS install with one command; services survive a reboot. Then switch the projects over and archive aroom.
 
 ## Phase 1: Team
