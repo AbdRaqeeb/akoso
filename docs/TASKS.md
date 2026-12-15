@@ -272,6 +272,20 @@ after a reboot.
 
 ## T7b. Windows CI is red (do this first)
 
+**Update after commit 869aab1:** the main cause was that Bun ignores `[test] timeout` in
+`bunfig.toml`. The 60s limit is now passed on the test command (`bun run test`), and the
+scheduler tests pass on Windows. Two failures are left, and both are real Windows bugs:
+
+- `runner host > timeout and stop kill the process tree` hangs for the full 60s:
+  stopping a run does not kill the agent process tree on Windows, so the stream never
+  ends. Look at `killTree` and how `runner-host.ts` waits for exit; on Windows use
+  `taskkill /T /F /PID`, and close the stdout/stderr readers after the kill.
+- `supervisor > paused projects are not scheduled; autopilot changes start and stop
+  them`: the diff shows 11 lines received where 1 was expected. Read the full log.
+
+The original notes follow.
+
+
 The CI run for commit 98561de passes on Ubuntu and fails on Windows. These tests fail:
 
 - `runner host > timeout and stop kill the process tree` (fails at about 5.0s, so this is

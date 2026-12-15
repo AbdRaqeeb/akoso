@@ -16,6 +16,8 @@ import { InboxPage } from './routes/inbox';
 import { OverviewPage } from './routes/overview';
 import { SettingsPage } from './routes/settings';
 import './styles.css';
+import { PROJECT_TABS, ProjectPage, type ProjectSearch, type ProjectTab } from './routes/project';
+import { ProjectsPage } from './routes/projects';
 
 const text = (v: unknown) => (typeof v === 'string' && v ? v : undefined);
 
@@ -54,14 +56,25 @@ function PageError({ error, reset }: ErrorComponentProps) {
 const page = (path: string, component: () => ReactElement) =>
     createRoute({ getParentRoute: () => rootRoute, path, component });
 
+const projectRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: '/projects/$name',
+    component: ProjectPage,
+    validateSearch: (s: Record<string, unknown>): ProjectSearch => ({
+        tab: PROJECT_TABS.includes(s.tab as ProjectTab) ? (s.tab as ProjectTab) : undefined,
+    }),
+});
+
 const router = createRouter({
     routeTree: rootRoute.addChildren([
         boardRoute,
         page('/overview', OverviewPage),
         page('/inbox', InboxPage),
         page('/activity', ActivityPage),
-        page('/git', GitPage),
-        page('/settings', SettingsPage),
+        page('/git', () => <GitPage />),
+        page('/settings', () => <SettingsPage />),
+        page('/projects', ProjectsPage),
+        projectRoute,
     ]),
     defaultErrorComponent: PageError,
 });

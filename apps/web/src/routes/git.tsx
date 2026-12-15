@@ -6,11 +6,12 @@ import { api } from '@/lib/api';
 import { shortPath } from '@/lib/format';
 import { useProjects } from '@/lib/hooks';
 
-export function GitPage() {
+/** With `project`, the page shows that project only, without its own header and picker (inside a project page). */
+export function GitPage({ project: fixed }: { project?: string } = {}) {
     const projects = useProjects();
     const names = (projects.data ?? []).map((p) => p.name);
     const [project, setProject] = useState('');
-    const active = project || names[0] || '';
+    const active = fixed || project || names[0] || '';
     const { data, isLoading } = useQuery({
         queryKey: ['git', active],
         queryFn: () => api.git(active),
@@ -19,19 +20,21 @@ export function GitPage() {
     });
     return (
         <div className='mx-auto w-full max-w-3xl px-4 py-6 md:px-6 md:py-8'>
-            <header className='mb-5 flex flex-wrap items-center gap-3'>
-                <h1 className='text-[26px] font-semibold tracking-[-0.02em] text-ink'>Git</h1>
-                <div className='ml-auto w-56'>
-                    <Select value={active} onChange={setProject} aria-label='Project'>
-                        {names.length === 0 && <option value=''>No projects</option>}
-                        {names.map((name) => (
-                            <option key={name} value={name}>
-                                {name}
-                            </option>
-                        ))}
-                    </Select>
-                </div>
-            </header>
+            {!fixed && (
+                <header className='mb-5 flex flex-wrap items-center gap-3'>
+                    <h1 className='text-[26px] font-semibold tracking-[-0.02em] text-ink'>Git</h1>
+                    <div className='ml-auto w-56'>
+                        <Select value={active} onChange={setProject} aria-label='Project'>
+                            {names.length === 0 && <option value=''>No projects</option>}
+                            {names.map((name) => (
+                                <option key={name} value={name}>
+                                    {name}
+                                </option>
+                            ))}
+                        </Select>
+                    </div>
+                </header>
+            )}
             {!active && <p className='text-sm text-ink-3'>Register a project first.</p>}
             {isLoading && <Skeleton className='h-64' />}
             {data && (
