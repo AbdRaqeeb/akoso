@@ -1,0 +1,13 @@
+{
+    "name": "@alakoso/runner-mock",
+    "version": "0.1.0",
+    "private": true,
+    "type": "module",
+    "description": "Deterministic fake runner for tests and dry runs",
+    "exports": {
+        ".": "./src/index.ts"
+    },
+    "dependencies": {
+        "@alakoso/adapter-sdk": "workspace:*"
+    }
+}

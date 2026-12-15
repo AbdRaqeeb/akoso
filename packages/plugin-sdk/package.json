@@ -1,0 +1,13 @@
+{
+    "name": "@alakoso/plugin-sdk",
+    "version": "0.1.0",
+    "private": true,
+    "type": "module",
+    "description": "Interface for plugins: events, hooks, and registering adapters",
+    "exports": {
+        ".": "./src/index.ts"
+    },
+    "dependencies": {
+        "@alakoso/adapter-sdk": "workspace:*"
+    }
+}

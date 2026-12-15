@@ -1,0 +1,11 @@
+{
+    "name": "@alakoso/shared",
+    "version": "0.1.0",
+    "private": true,
+    "type": "module",
+    "description": "Paths, time, JSON and small helpers shared by every package",
+    "exports": {
+        ".": "./src/index.ts"
+    },
+    "dependencies": {}
+}

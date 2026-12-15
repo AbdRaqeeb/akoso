@@ -1,0 +1,16 @@
+{
+    "name": "@alakoso/core",
+    "version": "0.1.0",
+    "private": true,
+    "type": "module",
+    "description": "Orchestration: registry, issues, runs, pipeline, scheduler",
+    "exports": {
+        ".": "./src/index.ts"
+    },
+    "dependencies": {
+        "@alakoso/shared": "workspace:*",
+        "@alakoso/db": "workspace:*",
+        "@alakoso/adapter-sdk": "workspace:*",
+        "@alakoso/plugin-sdk": "workspace:*"
+    }
+}

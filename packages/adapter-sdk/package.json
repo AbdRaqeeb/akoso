@@ -1,0 +1,11 @@
+{
+    "name": "@alakoso/adapter-sdk",
+    "version": "0.1.0",
+    "private": true,
+    "type": "module",
+    "description": "Interfaces for runner adapters (agent CLIs) and task source adapters",
+    "exports": {
+        ".": "./src/index.ts"
+    },
+    "dependencies": {}
+}

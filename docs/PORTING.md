@@ -1,0 +1,58 @@
+# Porting aroom to Alákòóso
+
+aroom (Python, ~8,600 lines) keeps running the real projects, with bug fixes
+only, until Alákòóso matches it on a test repo. Then the projects switch over
+and aroom is archived.
+
+## Module map
+
+| aroom (Python) | Alákòóso (TypeScript) | Notes |
+| --- | --- | --- |
+| `util.py`, `osutil.py` | `packages/shared` (+ `process.ts`) | Spawn via login bash, kill process tree, Git Bash on Windows, UTF-8 decoding with replacement |
+| `config.py` | `packages/config` (new) | Registry and project config in SQLite; `.alakoso/config.json` in each repo; imports `.agent/config.json` |
+| `tasks.py` | `adapters/sources/{markdown,files,github}` | Become importers into native issues; ticks written back |
+| `gitops.py`, `conflicts.py` | `packages/git` (new) | Worktrees, squash merge, reset on conflict, push (never forced), inventory |
+| `runners.py` | `packages/core/runner-host.ts` + `adapters/runners/{claude,opencode,mock}` | Host spawns CLI runners; adapters only build the command and parse lines |
+| `models.py` | `listModels()` on each runner | |
+| `pipeline.py` | `packages/core/pipeline` | Brief → research → build → checks → verify → fix → integration gate → merge → push |
+| `async_loop.py` | `packages/core/scheduler` | Builder and verifier pools, serialized merge queue, reboot recovery |
+| `supervisor.py` | `packages/core/supervisor` | Stall detection, model rotation, requeue/block; later heartbeats and budgets |
+| `diagnose.py` | `packages/core/diagnose` | Plain-language problem + evidence + fix |
+| `activity.py` | `activity` table | |
+| `chat.py` | `packages/core/chat` | Per-project agent chat; later chat with any agent |
+| `sessions.py` | `adapters/runners/claude` (session discovery) | Read-only view of Claude sessions Alákòóso did not start |
+| `preview.py` | `packages/preview` (new) | |
+| `auth.py`, `ui.py` | `apps/server` (Hono) | Same `/api/*` endpoints so the dashboard ports unchanged |
+| `web/` | `apps/web` | Copied, then extended with the board |
+| `cli.py` | `apps/cli` | Same commands, `alakoso` instead of `aroom` |
+| `templates/*.md` | `packages/core/prompts/` | Builder, verifier, researcher prompts |
+| `install.sh`, `install.ps1` | `scripts/` | Download the release executable for the platform; service setup (systemd, launchd, Task Scheduler) |
+
+## Behaviour that must survive
+
+Each was a real bug fix in aroom; each needs a test in the port.
+
+- A run is stalled when its process died or its artifact folder had no writes for 20 minutes.
+- Reboot recovery: active builds go back to fixing, verifications to built, merges to passed.
+- Zombie PIDs count as dead, so locks recover after a reboot.
+- Per-task locks; a manual run and the scheduler never take the same task.
+- One merge at a time per project; a squash-merge conflict resets the base
+  (there is no MERGE_HEAD to abort), requeues once for the builder, then needs a human.
+- Pre-merge integration gate: merge the current base into the worktree, run
+  `pre_merge` checks, abort the merge.
+- After a merge, confirm the task is really ticked.
+- Push is fast-forward only, never forced, retried by the scheduler.
+- Quota, rate-limit, model-unavailable and billing errors rotate models; when
+  all are exhausted, wait 15 minutes; rotation clears `retry_after`.
+- A verifier that exits nonzero without writing verify.md is an error, not a pass.
+- Verifiers never run the project-wide e2e suite.
+- Missing CLIs never crash state building; output is decoded as UTF-8 with replacement.
+- Windows: output read without `select()`, atomic file replace retried while
+  another process has the file open, services restart within a minute after a crash.
+- Dashboard: access token required when not bound to 127.0.0.1; preview
+  links pointing at localhost are rewritten to the dashboard's host.
+- Process names: `alakoso-ui`, `alakoso-supervisor`, `alakoso-build`, … (`process.title`).
+
+## Order
+
+See Phase 0 in [ROADMAP.md](ROADMAP.md).
