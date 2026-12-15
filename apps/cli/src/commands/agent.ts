@@ -3,6 +3,7 @@ import { parseArgs } from 'node:util';
 import { Runs, runAgentSession } from '@alakoso/core';
 import { dataDir } from '@alakoso/shared';
 import { builtins, resolveProject, UsageError, withDatabase } from '../context';
+import { output } from '../output';
 
 const HELP = `Usage: alakoso agent <runner> "prompt" [options]
 
@@ -32,7 +33,7 @@ export async function agent(argv: string[]): Promise<number> {
     });
     const [runnerId, prompt] = positionals;
     if (values.help || !runnerId || !prompt) {
-        console.log(HELP);
+        output.log(HELP);
         return values.help ? 0 : 2;
     }
     const minutes = Number(values.timeout);
@@ -48,7 +49,7 @@ export async function agent(argv: string[]): Promise<number> {
         const controller = new AbortController();
         const stop = () => controller.abort();
         process.once('SIGINT', stop);
-        console.log(
+        output.log(
             `run ${run.id} · ${runner.id}${values.model ? ` · ${values.model}` : ''} · events in ${artifactDir}`
         );
         const result = await runAgentSession(db, {
@@ -63,12 +64,12 @@ export async function agent(argv: string[]): Promise<number> {
             timeoutMs: minutes * 60_000,
             signal: controller.signal,
             host: { envScript: project.isolation.env_script || undefined },
-            onEvent: (e) => console.log(`${e.kind.padEnd(5)} ${e.text}`),
+            onEvent: (e) => output.log(`${e.kind.padEnd(5)} ${e.text}`),
         });
         process.off('SIGINT', stop);
         runs.update(run.id, { state: result.ok ? 'done' : 'failed', finished: true });
-        if (result.finalText) console.log(`\n${result.finalText}`);
-        if (result.error) console.error(`\n${result.error.kind}: ${result.error.message}`);
+        if (result.finalText) output.log(`\n${result.finalText}`);
+        if (result.error) output.error(`\n${result.error.kind}: ${result.error.message}`);
         return result.ok ? 0 : 1;
     });
 }

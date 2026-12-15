@@ -1,6 +1,6 @@
 /** JSON response helpers. Every body is `{ message, data }`. */
 
-import { isAppError } from '@alakoso/shared';
+import { isAppError, logger } from '@alakoso/shared';
 import type { Context } from 'hono';
 import { HTTPException } from 'hono/http-exception';
 import type { ContentfulStatusCode } from 'hono/utils/http-status';
@@ -27,7 +27,7 @@ export function serverErrorResponse(context: Context, source: string, error: unk
     // Expected failures (a `bad()` HTTPException or an appError) carry their own
     // status; let the application's onError handler map them.
     if (error instanceof HTTPException || isAppError(error)) throw error;
-    console.error(`[${source}]`, error);
+    logger.error({ source, err: error });
     context.status(status(HttpStatusCode.InternalServerError));
     return context.json({ message: 'internal error', data: null });
 }

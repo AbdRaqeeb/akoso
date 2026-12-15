@@ -1,3 +1,4 @@
+import { output } from '../output';
 /** Autopilot controls, the foreground supervisor and manual verification. */
 
 import { parseArgs } from 'node:util';
@@ -13,7 +14,7 @@ function setAutopilot(argv: string[], on: boolean): number {
         const project = resolveProject(db, name);
         const updated = setConfigKey(project.repo, 'limits.autopilot', on);
         const committed = commitConfig(project.repo);
-        console.log(`Autopilot ${on ? 'on' : 'off'} for ${updated.project}${committed ? ' (config committed)' : ''}`);
+        output.log(`Autopilot ${on ? 'on' : 'off'} for ${updated.project}${committed ? ' (config committed)' : ''}`);
         return 0;
     });
 }
@@ -38,7 +39,7 @@ export async function supervise(argv: string[]): Promise<number> {
             registry,
             bus: registry.bus,
             once: values.once,
-            log: (line) => console.log(`${new Date().toTimeString().slice(0, 8)} ${line}`),
+            log: (line) => output.log(`${new Date().toTimeString().slice(0, 8)} ${line}`),
         });
         const stop = () => supervisor.stop();
         process.once('SIGINT', stop);
@@ -79,10 +80,10 @@ export async function verify(argv: string[]): Promise<number> {
                       }
                     : undefined,
             });
-            console.log(`${result.task}: ${result.state}${result.step ? ` (${result.step})` : ''}`);
-            if (result.data.error) console.log(String(result.data.error).slice(0, 800));
-            else if (result.data.issues) console.log(String(result.data.issues).slice(0, 800));
-            if (result.artifactDir) console.log(`Run folder: ${result.artifactDir}`);
+            output.log(`${result.task}: ${result.state}${result.step ? ` (${result.step})` : ''}`);
+            if (result.data.error) output.log(String(result.data.error).slice(0, 800));
+            else if (result.data.issues) output.log(String(result.data.issues).slice(0, 800));
+            if (result.artifactDir) output.log(`Run folder: ${result.artifactDir}`);
             return result.state === 'passed' ? 0 : 1;
         } catch (error) {
             if (error instanceof PipelineError) throw new UsageError(error.message, 1);

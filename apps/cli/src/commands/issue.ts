@@ -1,3 +1,4 @@
+import { output } from '../output';
 /** alakoso issue new|list|show|edit|close|comment|next */
 
 import { parseArgs } from 'node:util';
@@ -52,7 +53,7 @@ function line(issue: Issue): string {
 export function issue(argv: string[]): number {
     const [sub, ...rest] = argv;
     if (!sub || sub === 'help' || sub === '--help') {
-        console.log(USAGE);
+        output.log(USAGE);
         return sub ? 0 : 2;
     }
     return withDatabase((db) => {
@@ -87,7 +88,7 @@ export function issue(argv: string[]): number {
                         blockedBy: values['blocked-by'],
                         status: values.status as IssueStatus | undefined,
                     });
-                    console.log(
+                    output.log(
                         values.json ? JSON.stringify(created, null, 2) : `Created ${created.key}: ${created.title}`
                     );
                     return 0;
@@ -111,9 +112,9 @@ export function issue(argv: string[]): number {
                         assignee: values.assignee,
                         text: values.search,
                     });
-                    if (values.json) console.log(JSON.stringify(rows, null, 2));
-                    else if (!rows.length) console.log('No issues. Create one with `alakoso issue new "Title"`.');
-                    else for (const row of rows) console.log(line(row));
+                    if (values.json) output.log(JSON.stringify(rows, null, 2));
+                    else if (!rows.length) output.log('No issues. Create one with `alakoso issue new "Title"`.');
+                    else for (const row of rows) output.log(line(row));
                     return 0;
                 }
                 case 'show': {
@@ -124,24 +125,24 @@ export function issue(argv: string[]): number {
                     const found = issues.require(name, key);
                     const comments = issues.comments(name, key);
                     if (values.json) {
-                        console.log(JSON.stringify({ ...found, comments }, null, 2));
+                        output.log(JSON.stringify({ ...found, comments }, null, 2));
                         return 0;
                     }
-                    console.log(`${found.key}  ${found.title}`);
-                    console.log(
+                    output.log(`${found.key}  ${found.title}`);
+                    output.log(
                         `status ${found.status} · priority ${PRIORITY_LABELS[found.priority]} · ${found.assignee ? `@${found.assignee}` : 'unassigned'} · source ${found.source}`
                     );
-                    if (found.parentKey) console.log(`part of ${found.parentKey}`);
-                    if (found.blockedBy.length) console.log(`waits on ${found.blockedBy.join(', ')}`);
-                    if (found.labels.length) console.log(`labels ${found.labels.join(', ')}`);
-                    if (found.lockedBy) console.log(`checked out by ${found.lockedBy} since ${found.lockedAt}`);
-                    if (found.body) console.log(`\n${found.body}`);
+                    if (found.parentKey) output.log(`part of ${found.parentKey}`);
+                    if (found.blockedBy.length) output.log(`waits on ${found.blockedBy.join(', ')}`);
+                    if (found.labels.length) output.log(`labels ${found.labels.join(', ')}`);
+                    if (found.lockedBy) output.log(`checked out by ${found.lockedBy} since ${found.lockedAt}`);
+                    if (found.body) output.log(`\n${found.body}`);
                     if (found.acceptance.length)
-                        console.log(`\nAcceptance:\n${found.acceptance.map((a) => `  - ${a}`).join('\n')}`);
+                        output.log(`\nAcceptance:\n${found.acceptance.map((a) => `  - ${a}`).join('\n')}`);
                     if (comments.length) {
-                        console.log('\nComments:');
+                        output.log('\nComments:');
                         for (const c of comments)
-                            console.log(
+                            output.log(
                                 `  ${c.createdAt} ${c.author}${c.authorKind === 'agent' ? ' (agent)' : ''}: ${c.body}`
                             );
                     }
@@ -173,7 +174,7 @@ export function issue(argv: string[]): number {
                     });
                     for (const blocker of values['blocked-by'] ?? []) updated = issues.addBlocker(name, key, blocker);
                     for (const blocker of values.unblock ?? []) updated = issues.removeBlocker(name, key, blocker);
-                    console.log(values.json ? JSON.stringify(updated, null, 2) : line(updated));
+                    output.log(values.json ? JSON.stringify(updated, null, 2) : line(updated));
                     return 0;
                 }
                 case 'close': {
@@ -181,7 +182,7 @@ export function issue(argv: string[]): number {
                     const key = positionals[0];
                     if (!key) throw new UsageError('usage: alakoso issue close KEY [--cancel]');
                     const closed = issues.setStatus(project(values.project), key, values.cancel ? 'cancelled' : 'done');
-                    console.log(`${closed.key} is ${closed.status}`);
+                    output.log(`${closed.key} is ${closed.status}`);
                     return 0;
                 }
                 case 'comment': {
@@ -190,15 +191,15 @@ export function issue(argv: string[]): number {
                     if (!key || !words.length) throw new UsageError('usage: alakoso issue comment KEY "text"');
                     const author = values.author ?? process.env.USER ?? process.env.USERNAME ?? 'you';
                     issues.comment(project(values.project), key, { author, body: words.join(' ') });
-                    console.log(`Commented on ${key}`);
+                    output.log(`Commented on ${key}`);
                     return 0;
                 }
                 case 'next': {
                     const { values } = parse(rest, {});
                     const next = issues.ready(project(values.project))[0];
-                    if (values.json) console.log(JSON.stringify(next ?? null, null, 2));
+                    if (values.json) output.log(JSON.stringify(next ?? null, null, 2));
                     else
-                        console.log(
+                        output.log(
                             next
                                 ? line(next)
                                 : 'Nothing ready: every todo issue is done, checked out, or waiting on another.'

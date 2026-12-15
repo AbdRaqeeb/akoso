@@ -291,7 +291,7 @@ Windows, or path separators in git commands). Fix the code, not the assertions, 
 push and watch CI until Windows is green. macOS jobs are sometimes cancelled for lack of
 runners; that is not a failure.
 
-## T8. Server architecture (no behaviour change)
+## T8. Server architecture (no behaviour change) — DONE
 
 Restructure `apps/server` to the layout under "Architecture":
 

@@ -1,6 +1,7 @@
 import { getProject, loadProject } from '@alakoso/config';
 import { cleanTask, type IssuePatch, mergeTask, type PipelineContext, runTask, verifyTask } from '@alakoso/core';
 import { type Database, ISSUE_STATUSES, type IssueStatus, writeTx } from '@alakoso/db';
+import { logger } from '@alakoso/shared';
 import type { Context } from 'hono';
 import { bad, errorResponse, serverErrorResponse, successResponse } from '../lib/response';
 import { issueCreateSchema, issuePatchSchema, runActionSchema } from '../lib/validations';
@@ -232,10 +233,7 @@ export function issuesHttpService(server: Server) {
                     else if (action === 'merge') await mergeTask(ctx, key, { autoFix: true });
                     else cleanTask(ctx, key);
                 } catch (error) {
-                    console.error(
-                        `[alakoso] ${name}/${key} ${action} failed:`,
-                        error instanceof Error ? error.message : error
-                    );
+                    logger.error({ project: name, task: key, action, err: error });
                 } finally {
                     server.feed.check(true);
                 }

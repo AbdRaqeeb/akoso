@@ -1,4 +1,5 @@
 #!/usr/bin/env bun
+import { output } from './output';
 /**
  * The `alakoso` command. Each command lives in src/commands/; add new ones
  * to COMMANDS. See docs/PORTING.md for what is still to come from aroom.
@@ -67,16 +68,16 @@ ${Object.values(COMMANDS)
 export async function main(argv: string[]): Promise<number> {
     const [command, ...rest] = argv;
     if (command === '--version' || command === '-v') {
-        console.log(`alakoso ${pkg.version}`);
+        output.log(`alakoso ${pkg.version}`);
         return 0;
     }
     if (!command || command === 'help' || command === '--help' || command === '-h') {
-        console.log(HELP);
+        output.log(HELP);
         return 0;
     }
     const entry = COMMANDS[command];
     if (!entry) {
-        console.error(`unknown command: ${command}\n\n${HELP}`);
+        output.error(`unknown command: ${command}\n\n${HELP}`);
         return 2;
     }
     setProcessTitle(command);
@@ -84,11 +85,11 @@ export async function main(argv: string[]): Promise<number> {
         return await entry.run(rest);
     } catch (error) {
         if (error instanceof UsageError) {
-            console.error(error.message);
+            output.error(error.message);
             return error.code;
         }
         if (error instanceof ConfigError || (error instanceof Error && error.name === 'TypeError' && 'code' in error)) {
-            console.error(error.message);
+            output.error(error.message);
             return 1;
         }
         throw error;

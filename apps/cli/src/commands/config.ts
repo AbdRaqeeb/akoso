@@ -1,5 +1,6 @@
 import { getPath, parseCliValue, setConfigKey } from '@alakoso/config';
 import { resolveProject, UsageError, withDatabase } from '../context';
+import { output } from '../output';
 
 /** alakoso config <project> [key] [value] */
 export function config(argv: string[]): number {
@@ -8,16 +9,16 @@ export function config(argv: string[]): number {
     const project = withDatabase((db) => resolveProject(db, name));
     if (!key) {
         const { repo: _repo, ...shown } = project;
-        console.log(JSON.stringify(shown, null, 2));
+        output.log(JSON.stringify(shown, null, 2));
         return 0;
     }
     if (raw === undefined) {
         const value = getPath(project, key);
         if (value === undefined) throw new UsageError(`no such key: ${key}`, 1);
-        console.log(typeof value === 'string' ? value : JSON.stringify(value, null, 2));
+        output.log(typeof value === 'string' ? value : JSON.stringify(value, null, 2));
         return 0;
     }
     const updated = setConfigKey(project.repo, key, parseCliValue(raw));
-    console.log(`${key} = ${JSON.stringify(getPath(updated, key))}`);
+    output.log(`${key} = ${JSON.stringify(getPath(updated, key))}`);
     return 0;
 }

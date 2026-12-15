@@ -13,6 +13,7 @@ import {
 import type { Database } from '@alakoso/db';
 import { humanDuration } from '@alakoso/shared';
 import { builtins, resolveProject, UsageError, withDatabase } from '../context';
+import { output } from '../output';
 
 function context(db: Database, project: ResolvedProject, signal?: AbortSignal): PipelineContext {
     const registry = builtins();
@@ -22,7 +23,7 @@ function context(db: Database, project: ResolvedProject, signal?: AbortSignal): 
         project,
         bus: registry.bus,
         signal,
-        log: (line) => console.log(`${new Date().toTimeString().slice(0, 8)} ${line}`),
+        log: (line) => output.log(`${new Date().toTimeString().slice(0, 8)} ${line}`),
     };
 }
 
@@ -73,14 +74,14 @@ export async function run(argv: string[]): Promise<number> {
             if (!key) {
                 const next = new Issues(db).ready(project.project)[0];
                 if (!next) {
-                    console.log(`${project.project}: nothing ready to run`);
+                    output.log(`${project.project}: nothing ready to run`);
                     return 0;
                 }
                 key = next.key;
             }
             const controller = new AbortController();
             const stop = () => {
-                console.log('stopping…');
+                output.log('stopping…');
                 controller.abort();
             };
             process.once('SIGINT', stop);
@@ -97,7 +98,7 @@ export async function run(argv: string[]): Promise<number> {
                     : undefined,
             });
             process.off('SIGINT', stop);
-            console.log(`\n${summary(result)}\nTook ${humanDuration((Date.now() - started) / 1000)}.`);
+            output.log(`\n${summary(result)}\nTook ${humanDuration((Date.now() - started) / 1000)}.`);
             return failedState(result) ? 1 : 0;
         })
     );
@@ -116,7 +117,7 @@ export async function merge(argv: string[]): Promise<number> {
         guarded(async () => {
             const project = resolveProject(db, values.project);
             const result = await mergeTask(context(db, project), key, { force: values.force });
-            console.log(summary(result));
+            output.log(summary(result));
             return result.state === 'merged' ? 0 : 1;
         })
     );
@@ -134,7 +135,7 @@ export function clean(argv: string[]): number {
     return withDatabase((db) => {
         const project = resolveProject(db, values.project);
         const removed = cleanTask(context(db, project), key);
-        console.log(
+        output.log(
             removed ? `${key}: worktree and branch removed; back in To do` : `${key}: nothing to remove; back in To do`
         );
         return 0;
@@ -156,14 +157,14 @@ export function runs(argv: string[]): number {
         const project = values.all ? undefined : resolveProject(db, values.project).project;
         const list = new Runs(db).list({ project, limit: Number(values.limit ?? 20) });
         if (values.json) {
-            console.log(JSON.stringify(list, null, 2));
+            output.log(JSON.stringify(list, null, 2));
             return 0;
         }
-        if (!list.length) console.log('no runs yet');
+        if (!list.length) output.log('no runs yet');
         for (const r of list) {
             const cost = r.costUsd ? `$${r.costUsd.toFixed(2)}` : '';
             const when = r.startedAt.slice(0, 16).replace('T', ' ');
-            console.log(
+            output.log(
                 `${String(r.id).padStart(4)}  ${r.project.padEnd(12)} ${r.task.padEnd(10)} ${r.state.padEnd(12)} ${(r.step ?? '').padEnd(22)} ${cost.padStart(7)}  ${when}`
             );
         }

@@ -3,6 +3,7 @@ import { listProjects, readRawConfig } from '@alakoso/config';
 import { dbInfo } from '@alakoso/db';
 import { findBash } from '@alakoso/shared';
 import { builtins, withDatabase } from '../context';
+import { output } from '../output';
 
 export async function doctor(): Promise<number> {
     let ok = true;
@@ -10,28 +11,28 @@ export async function doctor(): Promise<number> {
     const db = dbInfo();
     if (db.error) {
         ok = false;
-        console.log(`database   ERROR ${db.path}: ${db.error}`);
+        output.log(`database   ERROR ${db.path}: ${db.error}`);
     } else {
-        console.log(`database   ${db.path} (schema v${db.version}, ${db.journal}, ${kib(db.sizeBytes)})`);
+        output.log(`database   ${db.path} (schema v${db.version}, ${db.journal}, ${kib(db.sizeBytes)})`);
     }
-    console.log(`bun        ${Bun.version} (${process.platform}-${process.arch})`);
+    output.log(`bun        ${Bun.version} (${process.platform}-${process.arch})`);
     const git = Bun.which('git');
-    console.log(`git        ${git ?? 'MISSING'}`);
+    output.log(`git        ${git ?? 'MISSING'}`);
     if (!git) ok = false;
     try {
-        console.log(`bash       ${Bun.which(findBash()) ?? findBash()}`);
+        output.log(`bash       ${Bun.which(findBash()) ?? findBash()}`);
     } catch (error) {
         ok = false;
-        console.log(`bash       MISSING: ${error instanceof Error ? error.message : String(error)}`);
+        output.log(`bash       MISSING: ${error instanceof Error ? error.message : String(error)}`);
     }
     for (const runner of builtins().runners.values()) {
         const env = await runner.checkEnv();
-        console.log(`runner     ${runner.id}: ${env.ok ? 'ok' : 'NOT READY'} ${env.location ?? ''}`.trimEnd());
-        for (const problem of env.problems) console.log(`             ${problem}`);
+        output.log(`runner     ${runner.id}: ${env.ok ? 'ok' : 'NOT READY'} ${env.location ?? ''}`.trimEnd());
+        for (const problem of env.problems) output.log(`             ${problem}`);
     }
     if (!db.error) {
         const rows = withDatabase((d) => listProjects(d));
-        console.log(`projects   ${rows.length}`);
+        output.log(`projects   ${rows.length}`);
         for (const row of rows) {
             const state = !existsSync(row.path)
                 ? 'MISSING'
@@ -40,7 +41,7 @@ export async function doctor(): Promise<number> {
                   : readRawConfig(row.path).exists
                     ? 'ok'
                     : 'no .alakoso/config.json';
-            console.log(`  ${row.name}: ${state}  ${row.path}`);
+            output.log(`  ${row.name}: ${state}  ${row.path}`);
         }
     }
     return ok ? 0 : 1;

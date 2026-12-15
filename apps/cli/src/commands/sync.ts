@@ -2,6 +2,7 @@ import { parseArgs } from 'node:util';
 import { listProjects, loadProject, type ResolvedProject } from '@alakoso/config';
 import { Issues, syncSource } from '@alakoso/core';
 import { builtins, resolveProject, withDatabase } from '../context';
+import { output } from '../output';
 
 /** Options a source adapter gets: the project's `tasks` block. */
 export const sourceContext = (project: ResolvedProject) => ({
@@ -28,7 +29,7 @@ export async function sync(argv: string[]): Promise<number> {
         for (const project of projects) {
             const sourceId = project.tasks.source;
             if (!sourceId || sourceId === 'native') {
-                console.log(`${project.project}: native issues only, nothing to sync`);
+                output.log(`${project.project}: native issues only, nothing to sync`);
                 continue;
             }
             try {
@@ -47,11 +48,11 @@ export async function sync(argv: string[]): Promise<number> {
                         ? `${result.skipped.length} skipped (key used by another source: ${result.skipped.join(', ')})`
                         : '',
                 ].filter(Boolean);
-                console.log(`${project.project}: ${sourceId} → ${parts.join(', ')}`);
-                for (const move of result.moved) console.log(`  ${move}`);
+                output.log(`${project.project}: ${sourceId} → ${parts.join(', ')}`);
+                for (const move of result.moved) output.log(`  ${move}`);
             } catch (error) {
                 failed = true;
-                console.error(
+                output.error(
                     `${project.project}: sync from ${sourceId} failed: ${error instanceof Error ? error.message : String(error)}`
                 );
             }

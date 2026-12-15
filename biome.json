@@ -33,9 +33,22 @@
     "linter": {
         "enabled": true,
         "rules": {
-            "preset": "recommended"
+            "preset": "recommended",
+            "suspicious": {
+                "noConsole": "error"
+            }
         }
     },
+    "overrides": [
+        {
+            "includes": ["apps/web/**"],
+            "linter": { "rules": { "suspicious": { "noConsole": "off" } } }
+        },
+        {
+            "includes": ["apps/cli/src/output.ts", "**/tests/**", "scripts/**"],
+            "linter": { "rules": { "suspicious": { "noConsole": "off" } } }
+        }
+    ],
     "assist": {
         "actions": {
             "source": {

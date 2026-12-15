@@ -6,6 +6,7 @@ import { clearToken, isLoopback, loadToken, newToken, startServer, tokenFile } f
 import { setProcessTitle } from '@alakoso/shared';
 import pkg from '../../../../package.json';
 import { builtins, UsageError } from '../context';
+import { output } from '../output';
 
 /**
  * Where the built dashboard is: ALAKOSO_WEB, then `web/` next to the
@@ -32,11 +33,11 @@ export async function ui(argv: string[]): Promise<number> {
     if (!Number.isInteger(port) || port < 0 || port > 65535) throw new UsageError(`not a port: ${values.port}`);
     if (!isLoopback(host) && !loadToken()) {
         newToken();
-        console.log(`Other devices can reach this address, so it needs a sign-in token.`);
-        console.log(`Created one in ${tokenFile()}. Show it with \`alakoso token\`.`);
+        output.log(`Other devices can reach this address, so it needs a sign-in token.`);
+        output.log(`Created one in ${tokenFile()}. Show it with \`alakoso token\`.`);
     }
     const webDir = findWebDir();
-    if (!webDir) console.log('The dashboard is not built (run `bun run build:web`); serving the API only.');
+    if (!webDir) output.log('The dashboard is not built (run `bun run build:web`); serving the API only.');
     setProcessTitle('ui');
     let server: ReturnType<typeof startServer>;
     try {
@@ -52,13 +53,13 @@ export async function ui(argv: string[]): Promise<number> {
     } catch (error) {
         const code = (error as { code?: string }).code;
         if (code === 'EADDRINUSE') {
-            console.error(`Port ${port} is in use. Pick another with --port, or stop what is using it.`);
+            output.error(`Port ${port} is in use. Pick another with --port, or stop what is using it.`);
             return 1;
         }
         throw error;
     }
     const shown = host === '0.0.0.0' || host === '::' ? 'localhost' : host;
-    console.log(
+    output.log(
         `Alákòóso ${pkg.version} dashboard: http://${shown.includes(':') ? `[${shown}]` : shown}:${server.port}`
     );
     if (values.open) {
@@ -80,7 +81,7 @@ export async function ui(argv: string[]): Promise<number> {
 export function token(argv: string[]): number {
     const { values } = parseArgs({ args: argv, options: { new: { type: 'boolean' }, clear: { type: 'boolean' } } });
     if (values.clear) {
-        console.log(
+        output.log(
             clearToken()
                 ? 'Removed the token. The dashboard is open to anyone who can reach it (loopback only).'
                 : 'There was no token.'
@@ -88,15 +89,15 @@ export function token(argv: string[]): number {
         return 0;
     }
     if (process.env.ALAKOSO_TOKEN && !values.new) {
-        console.log(process.env.ALAKOSO_TOKEN);
+        output.log(process.env.ALAKOSO_TOKEN);
         return 0;
     }
     const current = values.new ? newToken() : loadToken();
     if (!current) {
-        console.log('No token yet. Create one with `alakoso token --new`.');
+        output.log('No token yet. Create one with `alakoso token --new`.');
         return 1;
     }
-    console.log(current);
-    if (values.new) console.log('Every device that was signed in must sign in again.');
+    output.log(current);
+    if (values.new) output.log('Every device that was signed in must sign in again.');
     return 0;
 }

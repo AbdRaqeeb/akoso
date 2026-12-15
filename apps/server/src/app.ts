@@ -21,12 +21,13 @@ import { join, normalize, sep } from 'node:path';
 import type { EventBus } from '@alakoso/core';
 import { createRepositories, createServices, newEventBus, Registry } from '@alakoso/core';
 import type { Database } from '@alakoso/db';
-import { isAppError } from '@alakoso/shared';
+import { isAppError, logger } from '@alakoso/shared';
 import { Hono } from 'hono';
 import { HTTPException } from 'hono/http-exception';
 import * as httpServices from './api';
 import { authMiddleware, loadToken } from './api/middlewares';
 import { type ChangeFeed, newChangeFeed } from './changes';
+import { logRequestMiddleware, requestId } from './log';
 import { HttpStatusCode } from './types/enums';
 import type { Server } from './types/server';
 
@@ -87,11 +88,13 @@ export function createApplication(opts: ApplicationOptions): Server {
             c.status(statusForCode(error.code) as import('hono/utils/http-status').ContentfulStatusCode);
             return c.json({ message: error.message, data: null });
         }
-        console.error(error);
+        logger.error(error);
         c.status(500);
         return c.json({ message: 'internal error', data: null });
     });
 
+    app.use('*', requestId());
+    app.use('*', logRequestMiddleware());
     app.use('*', authMiddleware(opts.token ?? loadToken));
 
     httpServices.projectsHttpService(server).registerProjectRoutes(router);

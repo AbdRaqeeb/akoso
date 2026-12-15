@@ -1,5 +1,6 @@
 import type { RunnerAdapter, TaskSourceAdapter } from '@alakoso/adapter-sdk';
 import { PLUGIN_API_VERSION, type Plugin, type PluginLogger } from '@alakoso/plugin-sdk';
+import { logger } from '@alakoso/shared';
 import { EventBus } from './events';
 
 export interface PluginSpec {
@@ -15,9 +16,9 @@ export interface LoadedPlugin {
 }
 
 const consoleLogger = (prefix: string): PluginLogger => ({
-    info: (m) => console.log(`[${prefix}] ${m}`),
-    warn: (m) => console.warn(`[${prefix}] ${m}`),
-    error: (m) => console.error(`[${prefix}] ${m}`),
+    info: (m) => logger.info({ prefix }, m),
+    warn: (m) => logger.warn({ prefix }, m),
+    error: (m) => logger.error({ prefix }, m),
 });
 
 /**

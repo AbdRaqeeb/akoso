@@ -1,3 +1,4 @@
+import { output } from '../output';
 /** `alakoso install` / `alakoso uninstall`: put the binary on PATH and set up
  * the background services (`ui` + `supervise`) so they survive a reboot.
  *
@@ -60,7 +61,7 @@ function onPath(dir: string): boolean {
 function notePath(): void {
     const dir = binDir();
     if (onPath(dir)) return;
-    console.log(`note:      ${dir} is not on PATH in this shell yet; open a new shell first.`);
+    output.log(`note:      ${dir} is not on PATH in this shell yet; open a new shell first.`);
 }
 
 function systemdUnits(): Record<string, string> {
@@ -131,11 +132,11 @@ function setupServices(): void {
             runSync(['launchctl', 'bootout', `gui/${process.getuid?.() ?? 0}/${label}`]);
             runSync(['launchctl', 'bootstrap', `gui/${process.getuid?.() ?? 0}`, join(dir, `${label}.plist`)]);
         }
-        console.log(`service:   com.alakoso.ui + com.alakoso.supervisor loaded (dashboard on http://${listen}:4500)`);
-        console.log(`           start at login, restart on crash; logs in ${stateDir()}`);
+        output.log(`service:   com.alakoso.ui + com.alakoso.supervisor loaded (dashboard on http://${listen}:4500)`);
+        output.log(`           start at login, restart on crash; logs in ${stateDir()}`);
     } else if (process.platform === 'linux') {
         if (runSync(['systemctl', '--user', '--version']).code !== 0) {
-            console.log(
+            output.log(
                 'warning:   systemd user session not available; run `alakoso ui` and `alakoso supervise` instead'
             );
             return;
@@ -147,8 +148,8 @@ function setupServices(): void {
         }
         runSync(['systemctl', '--user', 'daemon-reload']);
         runSync(['systemctl', '--user', 'enable', '--now', 'alakoso-ui.service', 'alakoso-supervisor.service']);
-        console.log(`service:   alakoso-ui + alakoso-supervisor enabled (dashboard on http://${listenAddr()}:4500)`);
-        console.log(
+        output.log(`service:   alakoso-ui + alakoso-supervisor enabled (dashboard on http://${listenAddr()}:4500)`);
+        output.log(
             `           if they do not start at boot, run: sudo loginctl enable-linger ${process.env.USER ?? 'you'}`
         );
     } else if (isWindows) {
@@ -160,7 +161,7 @@ function setupServices(): void {
             runSync(['schtasks', '/Delete', '/TN', name, '/F']);
             runSync(['schtasks', '/Create', '/TN', name, '/TR', cmd, '/SC', 'ONLOGON', '/RL', 'LIMITED', '/F']);
         }
-        console.log('service:   scheduled tasks created (start at logon)');
+        output.log('service:   scheduled tasks created (start at logon)');
     }
 }
 
@@ -193,11 +194,11 @@ export function install(argv: string[]): number {
         // Windows PATH is updated for the user automatically by the shim dir.
     }
     const launcher = writeLauncher();
-    console.log(`installed: ${launcher}`);
+    output.log(`installed: ${launcher}`);
     if (values.service) setupServices();
     notePath();
-    console.log('next:      alakoso doctor');
-    if (!values.service) console.log('service:   re-run `alakoso install --service` to add the background services');
+    output.log('next:      alakoso doctor');
+    if (!values.service) output.log('service:   re-run `alakoso install --service` to add the background services');
     return 0;
 }
 
@@ -207,6 +208,6 @@ export function uninstall(argv: string[]): number {
     removeServices();
     rmSync(launcherPath(), { force: true });
     if (isWindows) rmSync(join(binDir(), 'alakoso.exe'), { force: true });
-    console.log('removed:   alakoso and its services');
+    output.log('removed:   alakoso and its services');
     return 0;
 }
