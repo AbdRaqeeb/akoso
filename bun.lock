@@ -21,6 +21,7 @@
       "name": "@alakoso/cli",
       "version": "0.1.0",
       "dependencies": {
+        "@alakoso/config": "workspace:*",
         "@alakoso/core": "workspace:*",
         "@alakoso/db": "workspace:*",
         "@alakoso/runner-mock": "workspace:*",
@@ -30,6 +31,14 @@
     "packages/adapter-sdk": {
       "name": "@alakoso/adapter-sdk",
       "version": "0.1.0",
+    },
+    "packages/config": {
+      "name": "@alakoso/config",
+      "version": "0.1.0",
+      "dependencies": {
+        "@alakoso/db": "workspace:*",
+        "@alakoso/shared": "workspace:*",
+      },
     },
     "packages/core": {
       "name": "@alakoso/core",
@@ -64,6 +73,8 @@
     "@alakoso/adapter-sdk": ["@alakoso/adapter-sdk@workspace:packages/adapter-sdk"],
 
     "@alakoso/cli": ["@alakoso/cli@workspace:apps/cli"],
+
+    "@alakoso/config": ["@alakoso/config@workspace:packages/config"],
 
     "@alakoso/core": ["@alakoso/core@workspace:packages/core"],
 

@@ -11,6 +11,7 @@
         "@alakoso/shared": "workspace:*",
         "@alakoso/db": "workspace:*",
         "@alakoso/core": "workspace:*",
-        "@alakoso/runner-mock": "workspace:*"
+        "@alakoso/runner-mock": "workspace:*",
+        "@alakoso/config": "workspace:*"
     }
 }

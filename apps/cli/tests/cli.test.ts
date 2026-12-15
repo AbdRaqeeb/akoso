@@ -1,0 +1,65 @@
+import { afterAll, beforeAll, expect, test } from 'bun:test';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+let root: string;
+let env: Record<string, string>;
+const main = join(import.meta.dir, '..', 'src', 'main.ts');
+
+beforeAll(() => {
+    root = mkdtempSync(join(tmpdir(), 'alakoso-cli-'));
+    env = {
+        ...(process.env as Record<string, string>),
+        XDG_CONFIG_HOME: join(root, 'config'),
+        XDG_DATA_HOME: join(root, 'data'),
+        LOCALAPPDATA: join(root, 'local'),
+        ALAKOSO_DB: join(root, 'cli.db'),
+    };
+});
+afterAll(() => rmSync(root, { recursive: true, force: true }));
+
+function cli(...args: string[]) {
+    const proc = Bun.spawnSync(['bun', main, ...args], { env, cwd: root });
+    return { code: proc.exitCode, out: proc.stdout.toString(), err: proc.stderr.toString() };
+}
+
+function git(repo: string, ...args: string[]) {
+    Bun.spawnSync(['git', '-C', repo, ...args]);
+}
+
+test('init, projects, config get/set, remove', () => {
+    const repo = join(root, 'demo');
+    mkdirSync(join(repo, 'docs'), { recursive: true });
+    git(root, 'init', '-q', '-b', 'main', repo);
+    writeFileSync(join(repo, 'docs', 'PLAN.md'), '- [ ] **M1.1 First** — go\n');
+    git(repo, '-c', 'user.email=t@e.com', '-c', 'user.name=t', 'commit', '-q', '--allow-empty', '-m', 'init');
+
+    const init = cli('init', repo);
+    expect(init.code).toBe(0);
+    expect(init.out).toContain('Initialised demo');
+    expect(init.out).toContain('markdown (docs/PLAN.md)');
+
+    expect(cli('projects').out).toContain('demo');
+    expect(JSON.parse(cli('projects', '--json').out)[0].name).toBe('demo');
+
+    expect(cli('config', 'demo', 'limits.builders', '3').code).toBe(0);
+    expect(cli('config', 'demo', 'limits.builders').out.trim()).toBe('3');
+    expect(JSON.parse(readFileSync(join(repo, '.alakoso', 'config.json'), 'utf8')).limits.builders).toBe(3);
+
+    expect(cli('config', 'demo', 'no.such.key').code).toBe(1);
+    expect(cli('remove', 'demo').code).toBe(0);
+    expect(cli('projects').out).toContain('No projects yet');
+});
+
+test('friendly errors, no stack traces', () => {
+    const unknown = cli('config', 'ghost');
+    expect(unknown.code).toBe(2);
+    expect(unknown.err).toContain('unknown project: ghost');
+    const notRepo = cli('add', root);
+    expect(notRepo.code).toBe(1);
+    expect(notRepo.err).toContain('not a git repository');
+    expect(notRepo.err).not.toContain('    at ');
+    expect(cli('nonsense').code).toBe(2);
+    expect(cli('--version').out).toMatch(/^alakoso \d+\.\d+\.\d+/);
+});

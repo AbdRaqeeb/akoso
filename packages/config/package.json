@@ -1,0 +1,14 @@
+{
+    "name": "@alakoso/config",
+    "version": "0.1.0",
+    "private": true,
+    "type": "module",
+    "description": "Project registry, per-repo configuration, detection for init",
+    "exports": {
+        ".": "./src/index.ts"
+    },
+    "dependencies": {
+        "@alakoso/shared": "workspace:*",
+        "@alakoso/db": "workspace:*"
+    }
+}

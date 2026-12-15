@@ -1,0 +1,76 @@
+/**
+ * The shape of `.alakoso/config.json`. Keys are snake_case and match aroom's
+ * `.agent/config.json`, so an aroom config imports almost unchanged.
+ */
+
+export interface AgentSpec {
+    runner: string;
+    model: string;
+    timeout_min: number;
+}
+
+export interface ProjectConfig {
+    project: string;
+    base_branch: string;
+    /** Empty means `<data dir>/worktrees/<project>`. */
+    worktree_root: string;
+    tasks: {
+        /** Task source adapter id: markdown, files, github, native. */
+        source: string;
+        file: string;
+        id_regex: string;
+        done_marker: string;
+        [key: string]: unknown;
+    };
+    commands: {
+        setup: string[];
+        checks: string[];
+        e2e: string;
+        e2e_on: string[];
+        pre_merge: string[];
+        setup_timeout_min: number;
+        check_timeout_min: number;
+    };
+    isolation: {
+        env_script: string;
+        copy_env: string[];
+        parallel_safe: boolean;
+    };
+    agents: Record<string, AgentSpec>;
+    limits: {
+        fix_rounds: number;
+        run_budget_usd: number;
+        auto_merge: boolean;
+        max_tasks: number;
+        async: boolean;
+        builders: number;
+        verifiers: number;
+        requeue_attempts: number;
+    };
+    research: {
+        auto: boolean;
+        required: boolean;
+        triggers: string[];
+        dir: string;
+        timeout_min: number;
+    };
+    paths: { allow: string[]; deny: string[] };
+    tick: { suffix: string };
+    push: { enabled: boolean; remote: string; branch: string; no_verify: boolean };
+    preview: { command: string; url: string; port: number; cwd: string; env_script: boolean };
+    plugins: { use: string; options?: Record<string, unknown> }[];
+}
+
+/** A loaded config with the fields resolved for this machine. */
+export interface ResolvedProject extends ProjectConfig {
+    /** Absolute path of the main checkout. */
+    repo: string;
+}
+
+/** Install-wide settings in `<config dir>/settings.json`. */
+export interface Settings {
+    version: number;
+    ui: { host: string; port: number };
+    defaults: { worktree_root: string; fix_rounds: number; auto_merge: boolean };
+    plugins: { use: string; options?: Record<string, unknown> }[];
+}

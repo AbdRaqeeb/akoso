@@ -30,7 +30,7 @@ with `Accept:` lines.
   - Accept: a plugin loaded from a file path registers a source and receives events; a failing handler never stops the others.
 - [x] **P0.4 Process helpers** — `packages/shared/process.ts`: spawn through login bash (Git Bash on Windows), env script, timeout, kill process tree, UTF-8 output, process titles.
   - Accept: kill-tree test leaves no children on macOS and Linux; Windows path covered in CI.
-- [ ] **P0.5 Config and registry** — `packages/config`: projects in the DB, `.alakoso/config.json` per repo, detection for `alakoso init`, import of aroom's `.agent/config.json`.
+- [x] **P0.5 Config and registry** — `packages/config`: projects in the DB, `.alakoso/config.json` per repo, detection for `alakoso init`, import of aroom's `.agent/config.json`.
   - Accept: `alakoso init` on an aroom-managed repo produces an equivalent config.
 - [ ] **P0.6 Git** — `packages/git`: worktrees, branches, squash merge with reset on conflict, push fast-forward only, inventory.
   - Accept: tests on temp repos for merge, conflict reset, and refusing a forced push.

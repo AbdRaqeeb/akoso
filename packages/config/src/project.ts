@@ -1,0 +1,120 @@
+/** Load and save `.alakoso/config.json`, with aroom's `.agent/config.json` as a fallback. */
+
+import { existsSync } from 'node:fs';
+import { basename, join } from 'node:path';
+import { expand, readJson, runSync, writeJsonAtomic } from '@alakoso/shared';
+import { CONFIG_FILE, defaultProject, LEGACY_CONFIG_FILE } from './defaults';
+import { deepMerge, isPlain, setPath } from './merge';
+import { loadSettings } from './settings';
+import type { ProjectConfig, ResolvedProject } from './types';
+
+export const configPath = (repo: string): string => join(repo, CONFIG_FILE);
+export const legacyConfigPath = (repo: string): string => join(repo, LEGACY_CONFIG_FILE);
+
+export function currentBranch(repo: string): string {
+    return runSync(['git', '-C', repo, 'branch', '--show-current']).stdout.trim();
+}
+
+/**
+ * Turn an aroom `.agent/config.json` into this config's shape. Only the
+ * differences need translating; everything else has the same keys.
+ */
+export function fromAroom(raw: Record<string, unknown>): Record<string, unknown> {
+    const out = structuredClone(raw);
+    // aroom's worktree folder must not be shared: both tools may run the same project
+    // during the switch-over. Fall back to Alákòóso's own folder.
+    delete out.worktree_root;
+    // aroom ran the project's typecheck as the pre-merge gate when none was set.
+    if (isPlain(out.commands) && !('pre_merge' in out.commands)) {
+        const checks = Array.isArray(out.commands.checks) ? (out.commands.checks as unknown[]) : [];
+        out.commands.pre_merge = checks.filter((c) => typeof c === 'string' && /typecheck|type-check|tsc/.test(c));
+    }
+    if (isPlain(out.tasks)) {
+        const tasks = out.tasks as Record<string, unknown>;
+        if ('adapter' in tasks) {
+            tasks.source = tasks.adapter;
+            delete tasks.adapter;
+        }
+    }
+    return out;
+}
+
+/** The file's own contents (no defaults). `legacy` is true when read from aroom's file. */
+export function readRawConfig(repo: string): { raw: Record<string, unknown>; legacy: boolean; exists: boolean } {
+    if (existsSync(configPath(repo))) return { raw: readJson(configPath(repo), {}), legacy: false, exists: true };
+    if (existsSync(legacyConfigPath(repo))) {
+        return { raw: fromAroom(readJson(legacyConfigPath(repo), {})), legacy: true, exists: true };
+    }
+    return { raw: {}, legacy: false, exists: false };
+}
+
+/** Load a project's config with defaults and machine-specific values filled in. */
+export function loadProject(path: string): ResolvedProject {
+    const repo = expand(path);
+    const { raw } = readRawConfig(repo);
+    const cfg = deepMerge(defaultProject(), raw) as ProjectConfig;
+    const settings = loadSettings();
+    cfg.project = cfg.project || basename(repo);
+    if (!raw.base_branch) cfg.base_branch = currentBranch(repo) || cfg.base_branch;
+    if (!cfg.worktree_root) cfg.worktree_root = join(expand(settings.defaults.worktree_root), cfg.project);
+    const rawLimits = isPlain(raw.limits) ? raw.limits : {};
+    if (!('auto_merge' in rawLimits)) cfg.limits.auto_merge = settings.defaults.auto_merge;
+    if (!('fix_rounds' in rawLimits)) cfg.limits.fix_rounds = settings.defaults.fix_rounds;
+    if (process.env.ALAKOSO_MOCK) {
+        for (const agent of Object.values(cfg.agents)) agent.runner = 'mock';
+    }
+    return { ...cfg, repo };
+}
+
+/** Write the config file. Defaults are kept in the file so it documents itself. */
+export function saveProject(repo: string, cfg: ProjectConfig | ResolvedProject): void {
+    const { repo: _ignored, ...clean } = cfg as ResolvedProject;
+    writeJsonAtomic(configPath(repo), clean);
+}
+
+/** Write one dotted key, keeping everything else in the file as it is. */
+export function setConfigKey(repo: string, dotted: string, value: unknown): ResolvedProject {
+    const { raw } = readRawConfig(repo);
+    setPath(raw, dotted, value);
+    writeJsonAtomic(configPath(repo), raw);
+    return loadProject(repo);
+}
+
+const MODEL_ID = /^[A-Za-z0-9._:/#@+-]*$/;
+
+/** Change runner and/or model per agent role. `knownRunners` comes from the adapter registry. */
+export function updateAgents(
+    repo: string,
+    updates: Record<string, { runner?: string; model?: string }>,
+    knownRunners: string[]
+): ResolvedProject {
+    const { raw } = readRawConfig(repo);
+    const agents = (isPlain(raw.agents) ? raw.agents : {}) as Record<string, Record<string, unknown>>;
+    for (const [role, values] of Object.entries(updates)) {
+        if (values.runner !== undefined && !knownRunners.includes(values.runner)) {
+            throw new Error(`unknown runner "${values.runner}" (available: ${knownRunners.join(', ')})`);
+        }
+        if (values.model !== undefined && !MODEL_ID.test(values.model))
+            throw new Error(`invalid model id: ${values.model}`);
+        const entry = isPlain(agents[role]) ? agents[role] : {};
+        if (values.runner !== undefined) entry.runner = values.runner;
+        if (values.model !== undefined) entry.model = values.model;
+        agents[role] = entry;
+    }
+    raw.agents = agents;
+    writeJsonAtomic(configPath(repo), raw);
+    commitConfig(repo);
+    return loadProject(repo);
+}
+
+/**
+ * Commit the config file when it is the only tracked change, so a model
+ * switch never leaves the base branch dirty (merges need it clean). Any other
+ * work in progress is left alone.
+ */
+export function commitConfig(repo: string): boolean {
+    const status = runSync(['git', '-C', repo, 'status', '--porcelain', '--untracked-files=no']).stdout.trim();
+    if (status !== `M ${CONFIG_FILE}`) return false;
+    runSync(['git', '-C', repo, 'add', '--', CONFIG_FILE]);
+    return runSync(['git', '-C', repo, 'commit', '-m', 'chore: update alakoso config']).code === 0;
+}

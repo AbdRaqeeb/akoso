@@ -51,6 +51,8 @@ Each was a real bug fix in aroom; each needs a test in the port.
   another process has the file open, services restart within a minute after a crash.
 - Dashboard: access token required when not bound to 127.0.0.1; preview
   links pointing at localhost are rewritten to the dashboard's host.
+- While both tools run the same project, they must not share worktrees or
+  branches: Alákòóso uses its own worktree folder and the `alakoso/<task>` branch prefix (aroom uses `agent/<task>`).
 - Process names: `alakoso-ui`, `alakoso-supervisor`, `alakoso-build`, … (`process.title`).
 
 ## Order
