@@ -18,21 +18,16 @@ Rules for every task:
 
 - Done and on `main`: P0.1–P0.11 (store, config, git, issues, sources, server and
   board, runner host and Claude/OpenCode adapters, the pipeline). 132 tests pass.
-- Branch `p0.12-scheduler-wip` has **untested** changes to
-  `packages/core/src/pipeline/task.ts`. Start T1 from that branch:
-  - `PipelineError` has an optional `kind` (quota, rate_limit, …)
-  - `TRANSIENT` regex and `isTransient(run)`
-  - `RunTaskOptions.continueRound`; `--resume` now continues the same run row
-    (same events folder, counters, round and open findings) instead of creating a new one
-  - a failed run stores `data.error_kind`
-  - Still to do there: pass `checked.error?.kind` into the `PipelineError` thrown
-    when the verifier fails without writing verify.md (search for `verifier failed:`).
+- T1 is done (on `main`): `--resume` continues the same run row (same events
+  folder, counters, round and open findings); `RunTaskOptions.continueRound`;
+  `PipelineError.kind` and `data.error_kind` on failed runs; `TRANSIENT` and
+  `isTransient(run)` in `packages/core/src/pipeline/task.ts`. **Start at T2.**
 - CI: Linux and Windows pass. The macOS job never gets a runner (cancelled with
   no steps run): GitHub's macOS minutes for private repos. Not a code problem.
 
 ---
 
-## T1. Finish the resume changes (P0.12, part 1)
+## T1. Finish the resume changes (P0.12, part 1) — DONE
 
 1. Apply the verifier `kind` change above.
 2. Tests in `packages/core/tests/pipeline.test.ts`:

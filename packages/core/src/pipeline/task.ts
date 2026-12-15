@@ -117,7 +117,8 @@ export class PipelineError extends Error {
  * Failures that are about the model or the network, not the task: they
  * rotate models or wait instead of spending the task's retries.
  */
-export const TRANSIENT = /limit|quota|rate.?limit|429|timeout|timed out|unavailable|no-route|exceeded|connection|overloaded/i;
+export const TRANSIENT =
+    /limit|quota|rate.?limit|429|timeout|timed out|unavailable|no-route|exceeded|connection|overloaded/i;
 const TRANSIENT_KINDS = new Set(['quota', 'rate_limit', 'network', 'timeout']);
 
 export function isTransient(run: Pick<Run, 'data'>): boolean {
@@ -521,7 +522,10 @@ export async function runTask(ctx: PipelineContext, key: string, opts: RunTaskOp
                 opts
             );
             if (!built.ok) {
-                throw new PipelineError(`builder failed: ${built.error?.message ?? `exit ${built.exitCode}`}`, built.error?.kind);
+                throw new PipelineError(
+                    `builder failed: ${built.error?.message ?? `exit ${built.exitCode}`}`,
+                    built.error?.kind
+                );
             }
             if (c.overBudget()) throw new PipelineError(`run budget exceeded ($${c.run.costUsd.toFixed(2)})`);
             const commits = commitCount(worktree, baseSha);

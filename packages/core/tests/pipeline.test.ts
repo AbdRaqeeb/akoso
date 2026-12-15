@@ -13,6 +13,7 @@ import {
     EventBus,
     Issues,
     integrationGate,
+    isTransient,
     mergeTask,
     type PipelineContext,
     PipelineError,
@@ -250,5 +251,75 @@ describe('steps', () => {
         expect(failing.ok).toBe(false);
         expect(failing.detail).toContain('broken on base');
         expect(git(wt, 'status', '--porcelain').stdout.trim()).toBe('');
+    });
+});
+
+describe('resume and failure kinds', () => {
+    test('resume continues the same run, with its round and open findings', async () => {
+        project.commands.checks = ['echo "lint: unused import in src/a.ts" && false'];
+        const first = await runTask(ctx, 'M1.3', { maxFixRounds: 0 });
+        expect(first.state).toBe('needs-human');
+        expect(first.data.round).toBe(1);
+
+        // Record what the builder is told on the resumed run.
+        const prompts: string[] = [];
+        ctx.registry.registerRunner({
+            ...mockRunner,
+            id: 'recording',
+            start: (req) => {
+                prompts.push(req.prompt);
+                return mockRunner.start(req);
+            },
+        } as typeof mockRunner);
+        project.agents.builder = { runner: 'recording', model: '', timeout_min: 1 };
+        project.commands.checks = ['true'];
+        const resumed = await runTask(ctx, 'M1.3', { resume: true, continueRound: true, maxFixRounds: 2 });
+
+        expect(resumed.id).toBe(first.id);
+        expect(resumed.artifactDir).toBe(first.artifactDir);
+        expect(resumed.state).toBe('passed');
+        expect(resumed.data).toMatchObject({ resume_count: 1, round: 2 });
+        expect(prompts[0]).toContain('## Fix round 2');
+        expect(prompts[0]).toContain('unused import in src/a.ts');
+        // One events file holds both attempts.
+        const starts = readEvents(resumed.artifactDir as string).filter(
+            (e) => e.actor === 'alakoso' && e.kind === 'start'
+        );
+        expect(starts).toHaveLength(2);
+    });
+
+    test('a quota failure is recorded as transient; a plain failure is not', async () => {
+        const failing = (kind: 'quota' | 'other') =>
+            ({
+                ...mockRunner,
+                id: `fail-${kind}`,
+                start: () => {
+                    const message = kind === 'quota' ? 'usage limit reached' : 'compile crashed';
+                    return {
+                        events: (async function* () {})(),
+                        result: Promise.resolve({
+                            ok: false,
+                            exitCode: 1,
+                            finalText: '',
+                            usage: { inputTokens: 0, outputTokens: 0, cacheTokens: 0, costUsd: 0 },
+                            error: { kind, message },
+                        }),
+                        stop() {},
+                    };
+                },
+            }) as typeof mockRunner;
+        ctx.registry.registerRunner(failing('quota'));
+        ctx.registry.registerRunner(failing('other'));
+
+        project.agents.builder = { runner: 'fail-quota', model: '', timeout_min: 1 };
+        const quota = await runTask(ctx, 'M1.1');
+        expect(quota.state).toBe('failed');
+        expect(quota.data.error_kind).toBe('quota');
+        expect(isTransient(quota)).toBe(true);
+
+        project.agents.builder = { runner: 'fail-other', model: '', timeout_min: 1 };
+        const plain = await runTask(ctx, 'M1.3');
+        expect(plain.data.error_kind).toBe('other');
+        expect(isTransient(plain)).toBe(false);
     });
 });
