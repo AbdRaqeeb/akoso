@@ -1,0 +1,90 @@
+import type { Database } from '@alakoso/db';
+import type { AgentRole, RunnerAdapter, RunnerEvent, RunResult } from '@alakoso/adapter-sdk';
+import type { HostOptions } from '../runner-host';
+
+export type EventKind = 'start' | 'say' | 'tool' | 'warn' | 'done' | 'exit' | 'log';
+
+export interface RunEvent {
+    ts: string;
+    actor: string;
+    kind: EventKind;
+    text: string;
+    detail?: unknown;
+}
+
+export interface Run {
+    id: number;
+    project: string;
+    task: string;
+    issueId: number | null;
+    state: string;
+    step: string | null;
+    branch: string | null;
+    worktree: string | null;
+    artifactDir: string | null;
+    costUsd: number;
+    data: Record<string, unknown>;
+    startedAt: string;
+    updatedAt: string;
+    finishedAt: string | null;
+}
+
+export interface RunCreate {
+    project: string;
+    task: string;
+    issueId?: number | null;
+    state: string;
+    step?: string;
+    branch?: string;
+    worktree?: string;
+    artifactDir?: string;
+    data?: Record<string, unknown>;
+}
+
+export interface RunUpdate {
+    state?: string;
+    step?: string | null;
+    data?: Record<string, unknown>;
+    finished?: boolean;
+}
+
+export interface RunRepository {
+    create(input: RunCreate): Run;
+    get(id: number): Run | undefined;
+    list(filter?: { project?: string; task?: string; limit?: number }): Run[];
+    update(id: number, patch: RunUpdate): Run;
+    recordCost(
+        run: Pick<Run, 'id' | 'project' | 'task'>,
+        entry: { agent: string; runner: string; model?: string; result: Pick<RunResult, 'usage'> }
+    ): void;
+}
+
+export type RunStore = { DB: Database };
+
+export interface AgentSessionInput {
+    run: Pick<Run, 'id' | 'project' | 'task'>;
+    role: AgentRole;
+    runner: RunnerAdapter;
+    model?: string;
+    prompt: string;
+    cwd: string;
+    artifactDir: string;
+    extraDirs?: string[];
+    timeoutMs: number;
+    env?: Record<string, string>;
+    resumeSession?: string;
+    signal?: AbortSignal;
+    host?: HostOptions;
+    onEvent?: (event: RunEvent) => void;
+}
+
+export interface RunService extends RunRepository {
+    appendEvent(artifactDir: string, event: Omit<RunEvent, 'ts'> & { ts?: string }): RunEvent;
+    readEvents(artifactDir: string, after?: number): RunEvent[];
+    eventText(text: string): string;
+    toRunEvent(actor: string, event: RunnerEvent): Omit<RunEvent, 'ts'> | undefined;
+    runAgentSession(db: Database, session: AgentSessionInput): Promise<RunResult>;
+}
+
+export type { AgentRole };
+

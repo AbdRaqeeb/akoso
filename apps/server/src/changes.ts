@@ -11,48 +11,60 @@ import type { Database } from '@alakoso/db';
 
 export type ChangeListener = (version: number) => void;
 
-export class ChangeFeed {
-    private listeners = new Set<ChangeListener>();
-    private timer: ReturnType<typeof setInterval> | undefined;
-    private last = 0;
-    /** Bumped on every change seen, from this process or another. */
-    version = 0;
+export interface ChangeFeed {
+    check(force?: boolean): void;
+    subscribe(listener: ChangeListener): () => void;
+    start(): void;
+    stop(): void;
+    readonly version: number;
+    readonly subscribers: number;
+}
 
-    constructor(
-        private db: Database,
-        private intervalMs = 500
-    ) {}
+/** A plain-object change feed (no class). */
+export function newChangeFeed(db: Database, intervalMs = 500): ChangeFeed {
+    const listeners = new Set<ChangeListener>();
+    let timer: ReturnType<typeof setInterval> | undefined;
+    let last = 0;
+    let version = 0;
 
-    private dataVersion(): number {
-        return (this.db.query('PRAGMA data_version').get() as { data_version: number }).data_version;
+    function dataVersion(): number {
+        return (db.query('PRAGMA data_version').get() as { data_version: number }).data_version;
     }
 
-    start(): void {
-        if (this.timer) return;
-        this.last = this.dataVersion();
-        this.timer = setInterval(() => this.check(), this.intervalMs);
+    function check(force = false): void {
+        const current = dataVersion();
+        if (!force && current === last) return;
+        last = current;
+        version++;
+        for (const listener of listeners) listener(version);
     }
 
-    stop(): void {
-        if (this.timer) clearInterval(this.timer);
-        this.timer = undefined;
+    function subscribe(listener: ChangeListener): () => void {
+        listeners.add(listener);
+        return () => listeners.delete(listener);
     }
 
-    /** Check now; also called after this server's own writes (data_version ignores them). */
-    check(force = false): void {
-        const current = this.dataVersion();
-        if (!force && current === this.last) return;
-        this.last = current;
-        this.version++;
-        for (const listener of this.listeners) listener(this.version);
+    function start(): void {
+        if (timer) return;
+        last = dataVersion();
+        timer = setInterval(() => check(), intervalMs);
     }
 
-    subscribe(listener: ChangeListener): () => void {
-        this.listeners.add(listener);
-        return () => this.listeners.delete(listener);
+    function stop(): void {
+        if (timer) clearInterval(timer);
+        timer = undefined;
     }
 
-    get subscribers(): number {
-        return this.listeners.size;
-    }
+    return {
+        check,
+        subscribe,
+        start,
+        stop,
+        get version() {
+            return version;
+        },
+        get subscribers() {
+            return listeners.size;
+        },
+    };
 }

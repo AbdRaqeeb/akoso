@@ -1,3 +1,4 @@
+export * from './errors';
 export * from './fs';
 export * from './json';
 export * from './paths';

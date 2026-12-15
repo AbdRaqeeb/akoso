@@ -1,0 +1,36 @@
+import { z } from 'zod';
+
+export const issueCreateSchema = z.object({
+    title: z.string().min(1, 'title is required'),
+    body: z.string().optional(),
+    acceptance: z.array(z.string()).optional(),
+    labels: z.array(z.string()).optional(),
+    blockedBy: z.array(z.string()).optional(),
+    status: z.string().optional(),
+    priority: z.number().int().min(0).max(4).optional(),
+    assignee: z.string().optional(),
+    parentKey: z.string().optional(),
+});
+
+export const issuePatchSchema = z.object({
+    title: z.string().optional(),
+    body: z.string().optional(),
+    acceptance: z.array(z.string()).optional(),
+    labels: z.array(z.string()).optional(),
+    status: z.string().optional(),
+    priority: z.number().int().min(0).max(4).optional(),
+    assignee: z.string().nullable().optional(),
+    parentKey: z.string().nullable().optional(),
+});
+
+export const runActionSchema = z.object({
+    action: z.enum(['run', 'resume', 'verify', 'merge', 'clean']),
+    note: z.string().optional(),
+});
+
+export const settingsPatchSchema = z.object({
+    autopilot: z.boolean().optional(),
+    auto_merge: z.boolean().optional(),
+    fallbacks: z.array(z.object({ runner: z.string(), model: z.string() })).optional(),
+    agents: z.record(z.object({ runner: z.string().optional(), model: z.string().optional() })).optional(),
+});

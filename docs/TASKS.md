@@ -28,7 +28,7 @@ Rules for every task:
   closing the database, and a 60s test timeout in `bunfig.toml`.
 - P0.13 was ticked too early and is unticked again: the conflict resolver, preview,
   chat, external sessions and the full "needs you" diagnosis are still missing (T10–T14).
-- **Start at T8.** T8 and T9 change no behaviour: they restructure the code. Do them
+- **Start at T7b** (Windows CI), then T8. T8 and T9 change no behaviour: they restructure the code. Do them
   before anything else, so that new code is written the new way.
 
 ---
@@ -260,6 +260,27 @@ Port `aroom` install and service files:
 
 Accept: on a fresh machine, the install puts the binary on PATH and both services come back
 after a reboot.
+
+## T7b. Windows CI is red (do this first)
+
+The CI run for commit 98561de passes on Ubuntu and fails on Windows. These tests fail:
+
+- `runner host > timeout and stop kill the process tree` (fails at about 5.0s, so this is
+  the test's own wait, not the time limit; the kill of the process tree probably does not
+  work on Windows: see `killTree` in `packages/shared/src/process.ts`)
+- `scheduler > once with autopilot and auto_merge merges a 3-task plan and ticks it`
+  (Expected "merged")
+- `scheduler > builders never run more than the configured number of lanes` (Expected 0)
+- `scheduler > recovers a dead build and a stale merge after a restart` (Expected "merged")
+- `scheduler > a transient failure rotates to the next fallback and passes`
+- `supervisor > a tick error on one project does not stop the others`
+
+Get the full log with `gh run view <id> --log-failed`. In each failing test, print the
+run's `data.error` and the last events, which will show why the run did not merge
+(likely candidates: the lock file under `runsRoot` still being held, `pidAlive` on
+Windows, or path separators in git commands). Fix the code, not the assertions, then
+push and watch CI until Windows is green. macOS jobs are sometimes cancelled for lack of
+runners; that is not a failure.
 
 ## T8. Server architecture (no behaviour change)
 

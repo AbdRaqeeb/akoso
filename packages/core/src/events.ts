@@ -6,6 +6,10 @@ type Handler = (event: AlakosoEvent) => void | Promise<void>;
  * In-process event bus. A failing handler is reported through `onError` and
  * never stops the others or the code that emitted the event.
  */
+export function newEventBus(onError: (error: unknown, event: AlakosoEvent) => void = () => {}): EventBus {
+    return new EventBus(onError);
+}
+
 export class EventBus {
     private handlers = new Map<EventType, Set<Handler>>();
 
