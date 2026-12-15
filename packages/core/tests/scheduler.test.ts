@@ -1,0 +1,319 @@
+import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import type { RunResult } from '@alakoso/adapter-sdk';
+import { initProject, loadProject, type ResolvedProject } from '@alakoso/config';
+import { type Database, openDb } from '@alakoso/db';
+import { addWorktree, branchFor, git, rev, worktreeExists } from '@alakoso/git';
+import mockRunner from '@alakoso/runner-mock';
+import { runSync } from '@alakoso/shared';
+import markdownSource from '@alakoso/source-markdown';
+import {
+    EventBus,
+    Issues,
+    type PipelineContext,
+    Registry,
+    type Run,
+    Runs,
+    Scheduler,
+    syncSource,
+    worktreeFor,
+} from '../src';
+
+const PLAN = `# Plan
+
+- [ ] **M1.1 Login form** — email and password
+  - Accept: a user can sign in
+- [ ] **M1.2 Profile page**
+- [ ] **M1.3 Settings page**
+`;
+
+let root: string;
+let saved: NodeJS.ProcessEnv;
+let db: Database;
+let repo: string;
+let project: ResolvedProject;
+let ctx: PipelineContext;
+let runsRoot: string;
+
+function sh(cwd: string, ...args: string[]) {
+    const r = runSync(['git', '-C', cwd, ...args]);
+    if (r.code !== 0) throw new Error(`git ${args.join(' ')}: ${r.stderr}`);
+    return r.stdout.trim();
+}
+
+beforeEach(async () => {
+    root = mkdtempSync(join(tmpdir(), 'alakoso-sched-'));
+    saved = { ...process.env };
+    process.env.XDG_CONFIG_HOME = join(root, 'config');
+    process.env.XDG_DATA_HOME = join(root, 'data');
+    process.env.LOCALAPPDATA = join(root, 'local');
+    delete process.env.ALAKOSO_MOCK_FAIL_FIRST;
+    delete process.env.ALAKOSO_MOCK_DELAY;
+    db = openDb(join(root, 'a.db'));
+
+    repo = join(root, 'app');
+    mkdirSync(join(repo, 'docs'), { recursive: true });
+    sh(root, 'init', '-q', '-b', 'main', repo);
+    sh(repo, 'config', 'user.email', 't@example.com');
+    sh(repo, 'config', 'user.name', 't');
+    writeFileSync(join(repo, 'README.md'), '# app\n');
+    writeFileSync(join(repo, 'docs', 'PLAN.md'), PLAN);
+    sh(repo, 'add', '.');
+    sh(repo, 'commit', '-q', '-m', 'init');
+    initProject(db, repo, 'app');
+    sh(repo, 'add', '-A');
+    sh(repo, 'commit', '-q', '-m', 'alakoso config');
+
+    project = loadProject(repo);
+    project.tasks.source = 'markdown';
+    project.tasks.file = 'docs/PLAN.md';
+    project.tasks.id_regex = 'M\\d+\\.\\d+';
+    for (const role of ['builder', 'verifier', 'researcher']) {
+        project.agents[role] = { runner: 'mock', model: '', timeout_min: 1 };
+    }
+    project.commands.checks = ['test -f README.md'];
+    project.commands.setup = [];
+    project.limits.autopilot = true;
+    project.limits.auto_merge = true;
+    project.limits.builders = 2;
+    project.limits.verifiers = 2;
+    project.limits.requeue_attempts = 2;
+
+    const registry = new Registry();
+    registry.registerRunner(mockRunner);
+    registry.registerSource(markdownSource);
+    runsRoot = join(root, 'runs');
+    ctx = { db, registry, project, bus: new EventBus(), runsRoot };
+    await syncSource(db, new Issues(db), 'app', markdownSource, { repo, options: { ...project.tasks } });
+});
+
+afterEach(() => {
+    db.close();
+    process.env = saved;
+    rmSync(root, { recursive: true, force: true });
+});
+
+const latest = (task: string): Run => new Runs(db).list({ project: 'app', task, limit: 1 })[0] as Run;
+
+const failed = (kind: 'quota' | 'other', message: string) =>
+    ({
+        ...mockRunner,
+        id: `fail-${kind}`,
+        start: () => ({
+            events: (async function* () {})(),
+            result: Promise.resolve({
+                ok: false,
+                exitCode: 1,
+                finalText: '',
+                usage: { inputTokens: 0, outputTokens: 0, cacheTokens: 0, costUsd: 0 },
+                error: { kind, message },
+            }),
+            stop() {},
+        }),
+    }) as typeof mockRunner;
+
+describe('scheduler', () => {
+    test('once with autopilot and auto_merge merges a 3-task plan and ticks it', async () => {
+        const scheduler = new Scheduler(() => ctx, { once: true, intervalMs: 5 });
+        await scheduler.run();
+        for (const key of ['M1.1', 'M1.2', 'M1.3']) {
+            expect(latest(key).state).toBe('merged');
+            expect(new Issues(db).require('app', key).status).toBe('done');
+        }
+        const plan = readFileSync(join(repo, 'docs', 'PLAN.md'), 'utf8');
+        expect(plan).toContain('- [x] **M1.1 Login form**');
+        expect(plan).toContain('- [x] **M1.2 Profile page**');
+        expect(plan).toContain('- [x] **M1.3 Settings page**');
+        expect(sh(repo, 'status', '--porcelain')).toBe('');
+    });
+
+    test('builders never run more than the configured number of lanes', async () => {
+        let active = 0;
+        let max = 0;
+        ctx.registry.registerRunner({
+            ...mockRunner,
+            id: 'counting',
+            start: (req) => {
+                if (req.role === 'builder') {
+                    active++;
+                    max = Math.max(max, active);
+                }
+                const handle = mockRunner.start(req);
+                return {
+                    ...handle,
+                    result: handle.result.finally(() => {
+                        if (req.role === 'builder') active--;
+                    }),
+                };
+            },
+        } as typeof mockRunner);
+        for (const role of ['builder', 'verifier', 'researcher']) {
+            project.agents[role] = { runner: 'counting', model: '', timeout_min: 1 };
+        }
+        project.limits.builders = 2;
+        const scheduler = new Scheduler(() => ctx, { once: true, intervalMs: 5 });
+        await scheduler.run();
+        expect(max).toBe(2);
+        expect(active).toBe(0);
+    });
+
+    test('recovers a dead build and a stale merge after a restart', async () => {
+        const baseSha = rev(repo);
+        const wt1 = worktreeFor(project, 'M1.1');
+        addWorktree(repo, wt1, branchFor('M1.1'), 'main');
+        const dir1 = join(runsRoot, 'app', 'm1.1', '1');
+        mkdirSync(dir1, { recursive: true });
+        writeFileSync(join(dir1, 'events.ndjson'), '');
+        new Runs(db).create({
+            project: 'app',
+            task: 'M1.1',
+            state: 'building',
+            step: 'builder round 1',
+            branch: branchFor('M1.1'),
+            worktree: wt1,
+            artifactDir: dir1,
+            data: { pid: 999999, round: 1, base_sha: baseSha, verdict: null },
+        });
+
+        const wt2 = worktreeFor(project, 'M1.2');
+        addWorktree(repo, wt2, branchFor('M1.2'), 'main');
+        writeFileSync(join(wt2, 'profile.txt'), 'profile\n');
+        git(wt2, 'add', '.');
+        git(wt2, 'commit', '-qm', 'profile page');
+        const dir2 = join(runsRoot, 'app', 'm1.2', '2');
+        mkdirSync(dir2, { recursive: true });
+        writeFileSync(join(dir2, 'events.ndjson'), '');
+        new Runs(db).create({
+            project: 'app',
+            task: 'M1.2',
+            state: 'merging',
+            step: 'squash merge',
+            branch: branchFor('M1.2'),
+            worktree: wt2,
+            artifactDir: dir2,
+            data: { pid: 999999, round: 1, base_sha: baseSha, verdict: 'PASS' },
+        });
+        mkdirSync(runsRoot, { recursive: true });
+        writeFileSync(join(runsRoot, 'merge.lock'), JSON.stringify({ pid: 999999, task: 'M1.2' }));
+        writeFileSync(join(repo, 'README.md'), '# dirty main\n');
+
+        const scheduler = new Scheduler(() => ctx, { once: true, intervalMs: 5 });
+        await scheduler.tick();
+        expect(latest('M1.1').state).toBe('fixing');
+        expect(latest('M1.2').state).toBe('passed');
+        expect(sh(repo, 'status', '--porcelain')).toBe('');
+        expect(existsSync(join(runsRoot, 'merge.lock'))).toBe(false);
+
+        await scheduler.run();
+        expect(latest('M1.1').state).toBe('merged');
+        expect(latest('M1.2').state).toBe('merged');
+        expect(sh(repo, 'status', '--porcelain')).toBe('');
+        expect(worktreeExists(repo, wt1)).toBe(false);
+        expect(worktreeExists(repo, wt2)).toBe(false);
+    });
+
+    test('a transient failure rotates to the next fallback and passes', async () => {
+        ctx.registry.registerRunner(failed('quota', 'usage limit reached'));
+        for (const role of ['builder', 'verifier', 'researcher']) {
+            project.agents[role] = { runner: 'fail-quota', model: '', timeout_min: 1 };
+        }
+        project.fallbacks = [{ runner: 'mock', model: '' }];
+        project.limits.auto_merge = false;
+        const scheduler = new Scheduler(() => ctx, { once: true, intervalMs: 5 });
+        await scheduler.run();
+        const run = latest('M1.1');
+        expect(run.state).toBe('passed');
+        expect(run.data.rotation).toBe(0);
+        expect(run.data.overrides).toMatchObject({
+            builder: { runner: 'mock' },
+            verifier: { runner: 'mock' },
+            researcher: { runner: 'mock' },
+        });
+    });
+
+    test('with no fallbacks a transient failure waits about 15 minutes', async () => {
+        ctx.registry.registerRunner(failed('quota', 'usage limit reached'));
+        for (const role of ['builder', 'verifier', 'researcher']) {
+            project.agents[role] = { runner: 'fail-quota', model: '', timeout_min: 1 };
+        }
+        project.fallbacks = [];
+        const before = Date.now() / 1000;
+        const scheduler = new Scheduler(() => ctx, { once: true, intervalMs: 5 });
+        await scheduler.run();
+        const run = latest('M1.1');
+        expect(run.state).toBe('fixing');
+        expect(run.step).toBe('waiting for model quota');
+        expect(run.data.rotation).toBeNull();
+        const retryAt = Date.parse(String(run.data.retry_after)) / 1000;
+        expect(retryAt - before).toBeGreaterThan(850);
+        expect(retryAt - before).toBeLessThan(950);
+    });
+
+    test('a stalled lane is aborted and counts as the first failure', async () => {
+        ctx.registry.registerRunner({
+            ...mockRunner,
+            id: 'sleepy',
+            start: (req) => {
+                let wake: ((result: RunResult) => void) | undefined;
+                const result = new Promise<RunResult>((resolve) => {
+                    wake = resolve;
+                    const timer = setTimeout(
+                        () =>
+                            resolve({
+                                ok: true,
+                                exitCode: 0,
+                                finalText: '',
+                                usage: { inputTokens: 0, outputTokens: 0, cacheTokens: 0, costUsd: 0 },
+                            }),
+                        5000
+                    );
+                    req.signal?.addEventListener(
+                        'abort',
+                        () => {
+                            clearTimeout(timer);
+                            resolve({
+                                ok: false,
+                                exitCode: -9,
+                                finalText: '',
+                                usage: { inputTokens: 0, outputTokens: 0, cacheTokens: 0, costUsd: 0 },
+                                error: { kind: 'stopped', message: 'stopped' },
+                            });
+                        },
+                        { once: true }
+                    );
+                });
+                return {
+                    events: (async function* () {})(),
+                    result,
+                    stop: () =>
+                        wake?.({
+                            ok: false,
+                            exitCode: -9,
+                            finalText: '',
+                            usage: { inputTokens: 0, outputTokens: 0, cacheTokens: 0, costUsd: 0 },
+                            error: { kind: 'stopped', message: 'stopped' },
+                        }),
+                };
+            },
+        } as typeof mockRunner);
+        for (const role of ['builder', 'verifier', 'researcher']) {
+            project.agents[role] = { runner: 'sleepy', model: '', timeout_min: 1 };
+        }
+        const scheduler = new Scheduler(() => ctx, { stallMs: 200, intervalMs: 10 });
+        await scheduler.tick();
+        expect(latest('M1.1').state).toBe('building');
+        await Bun.sleep(300);
+        await scheduler.tick();
+        for (let i = 0; i < 40 && latest('M1.1').state !== 'fixing'; i++) {
+            await Bun.sleep(10);
+            await scheduler.tick();
+        }
+        const run = latest('M1.1');
+        expect(run.state).toBe('fixing');
+        expect(String(run.data.error)).toContain('no activity for 20 minutes');
+        expect(run.data.build_failures).toBe(1);
+        scheduler.stop();
+    });
+});

@@ -35,10 +35,12 @@ export function defaultProject(): ProjectConfig {
             auto_merge: false,
             max_tasks: 10,
             async: false,
+            autopilot: false,
             builders: 1,
             verifiers: 2,
             requeue_attempts: 2,
         },
+        fallbacks: [],
         research: {
             auto: true,
             required: false,

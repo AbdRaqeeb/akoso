@@ -9,6 +9,11 @@ export interface AgentSpec {
     timeout_min: number;
 }
 
+export interface FallbackSpec {
+    runner: string;
+    model: string;
+}
+
 export interface ProjectConfig {
     project: string;
     base_branch: string;
@@ -43,10 +48,13 @@ export interface ProjectConfig {
         auto_merge: boolean;
         max_tasks: number;
         async: boolean;
+        autopilot: boolean;
         builders: number;
         verifiers: number;
         requeue_attempts: number;
     };
+    /** Models to rotate to on quota, rate-limit or model-unavailable errors, in order. */
+    fallbacks: FallbackSpec[];
     research: {
         auto: boolean;
         required: boolean;

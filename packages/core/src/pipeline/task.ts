@@ -359,10 +359,16 @@ export async function runTask(ctx: PipelineContext, key: string, opts: RunTaskOp
             `${repo} has uncommitted changes:\n${status}\nCommit or stash them first (merges need a clean base).`
         );
     }
-    const branch = branchFor(key);
-    const worktree = worktreeFor(project, key);
     const previous = latestRun(db, project.project, key);
-    if (previous && ACTIVE_STATES.includes(previous.state as RunState) && pidAlive(Number(previous.data.pid))) {
+    const branch = (opts.resume && previous?.branch) || branchFor(key);
+    const worktree = (opts.resume && previous?.worktree) || worktreeFor(project, key);
+    const previousPid = Number(previous?.data.pid);
+    if (
+        previous &&
+        ACTIVE_STATES.includes(previous.state as RunState) &&
+        pidAlive(previousPid) &&
+        previousPid !== process.pid
+    ) {
         throw new PipelineError(`${key} is already running (pid ${previous.data.pid}).`);
     }
     const exists = worktreeExists(repo, worktree) || branchExists(repo, branch);
