@@ -44,9 +44,14 @@ export function dbPath(): string {
 /** The real path (symlinks resolved) if the path exists, else the expanded path. */
 export function realPath(path: string): string {
     try {
-        return realpathSync(expand(path));
+        // The native call also expands Windows 8.3 short names (RUNNER~1 -> runneradmin).
+        return realpathSync.native(expand(path));
     } catch {
-        return expand(path);
+        try {
+            return realpathSync(expand(path));
+        } catch {
+            return expand(path);
+        }
     }
 }
 

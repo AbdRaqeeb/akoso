@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { type Database, openDb } from '@alakoso/db';
-import { runSync } from '@alakoso/shared';
+import { dataDir, runSync } from '@alakoso/shared';
 import {
     CONFIG_FILE,
     configPath,
@@ -135,7 +135,7 @@ describe('init and project config', () => {
         expect(readFileSync(join(repo, '.gitignore'), 'utf8')).toContain('.alakoso/runs/');
         expect(existsSync(join(repo, '.gitattributes'))).toBe(true);
         expect(runSync(['git', '-C', repo, 'config', 'core.autocrlf']).stdout.trim()).toBe('false');
-        expect(result.config.worktree_root).toBe(join(box.root, 'data', 'alakoso', 'worktrees', 'fresh'));
+        expect(result.config.worktree_root).toBe(join(dataDir(), 'worktrees', 'fresh'));
         // Running init again changes nothing.
         const again = initProject(db, repo);
         expect(again.created).toBe(false);
@@ -171,7 +171,7 @@ describe('init and project config', () => {
         expect(cfg.agents.verifier?.timeout_min).toBe(40);
         expect(cfg.limits).toMatchObject({ async: true, builders: 2, verifiers: 1, fix_rounds: 2 });
         expect(cfg.isolation.env_script).toBe('.agent/env.sh');
-        expect(cfg.worktree_root).toBe(join(box.root, 'data', 'alakoso', 'worktrees', 'aworin'));
+        expect(cfg.worktree_root).toBe(join(dataDir(), 'worktrees', 'aworin'));
         expect(cfg.commands.pre_merge).toEqual(['pnpm typecheck']);
         expect(cfg.push.enabled).toBe(true);
         expect(JSON.parse(readFileSync(join(repo, '.agent/config.json'), 'utf8'))).toEqual(aroom);

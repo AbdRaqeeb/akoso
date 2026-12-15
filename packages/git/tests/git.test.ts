@@ -221,7 +221,7 @@ describe('push', () => {
     test('never forces over remote commits', async () => {
         await pushFastForward(repo, { branch: 'main' });
         const other = join(root, 'other');
-        runSync(['git', 'clone', '-q', remote, other]);
+        runSync(['git', 'clone', '-q', '-b', 'main', remote, other]);
         sh(other, 'config', 'user.email', 'o@example.com');
         sh(other, 'config', 'user.name', 'o');
         commit(other, 'theirs.txt', 'x\n');

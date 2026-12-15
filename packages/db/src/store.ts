@@ -32,11 +32,17 @@ export function openDb(path: string = dbPath()): Database {
     const db = new Database(path, { create: true, strict: true });
     db.run(`PRAGMA busy_timeout = ${BUSY_TIMEOUT_MS}`);
     db.run('PRAGMA foreign_keys = ON');
-    if (!memory) {
-        enableWal(db);
-        db.run('PRAGMA synchronous = NORMAL');
+    try {
+        if (!memory) {
+            enableWal(db);
+            db.run('PRAGMA synchronous = NORMAL');
+        }
+        migrate(db);
+    } catch (error) {
+        // Never leak the handle: on Windows an open handle keeps the file locked.
+        db.close();
+        throw error;
     }
-    migrate(db);
     return db;
 }
 
