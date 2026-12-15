@@ -308,7 +308,7 @@ Accept:
 - `grep -rn "class " apps/server/src` finds nothing
 - The board, a card sheet, the inbox and settings work in the browser (`bun run build && dist/alakoso ui`)
 
-## T8b. Structured logging
+## T8b. Structured logging — DONE
 
 Follow `src/log/index.ts` in base-api-hono, adapted for a local tool that ships as a
 single compiled binary.
