@@ -119,3 +119,61 @@ export interface PipelineRun {
 }
 
 export type RunAction = 'run' | 'resume' | 'verify' | 'merge' | 'clean';
+
+export interface ActivityEvent {
+    ts: string;
+    project: string;
+    task: string;
+    tone: 'good' | 'bad' | 'warn' | 'info';
+    text: string;
+}
+
+export interface GitState {
+    project: string;
+    git: {
+        branch?: string;
+        head?: string;
+        short?: string;
+        subject?: string;
+        when?: string;
+        clean?: boolean;
+        changes?: number;
+        status?: string[];
+        remote?: string;
+        remoteLink?: string;
+        upstream?: string;
+        ahead?: number | null;
+        behind?: number | null;
+        worktrees?: number;
+        branchCount?: number;
+    };
+    remotes?: { name: string; url: string; link: string }[];
+    branches?: { name: string; sha: string; current: boolean }[];
+    worktrees?: { path: string; branch: string; head: string }[];
+}
+
+export interface AgentSetting {
+    runner: string;
+    model: string;
+    timeout_min: number;
+}
+
+export interface Settings {
+    project: string;
+    agents: Record<string, AgentSetting>;
+    limits: { autopilot: boolean; auto_merge: boolean };
+    fallbacks: { runner: string; model: string }[];
+    runners: string[];
+}
+
+export type ProblemKind = 'blocked' | 'needs-human' | 'failed';
+
+export interface Problem {
+    id: string;
+    project: string;
+    task: string;
+    kind: ProblemKind;
+    headline: string;
+    summary: string;
+    actions: RunAction[];
+}

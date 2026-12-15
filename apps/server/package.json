@@ -11,6 +11,7 @@
         "@alakoso/config": "workspace:*",
         "@alakoso/core": "workspace:*",
         "@alakoso/db": "workspace:*",
+        "@alakoso/git": "workspace:*",
         "@alakoso/shared": "workspace:*",
         "hono": "^5.0.3"
     }

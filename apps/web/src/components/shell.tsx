@@ -1,5 +1,5 @@
-import { Outlet } from '@tanstack/react-router';
-import { Monitor, Moon, Sun } from 'lucide-react';
+import { Link, Outlet, useRouterState } from '@tanstack/react-router';
+import { Activity, Inbox, KanbanSquare, LayoutDashboard, Monitor, Moon, Settings, Sun } from 'lucide-react';
 import { useState } from 'react';
 import { useLiveUpdates } from '@/lib/hooks';
 import { Toaster } from '@/lib/toast';
@@ -7,6 +7,14 @@ import { cx, IconButton } from './ui';
 
 type Theme = 'system' | 'light' | 'dark';
 const THEMES: Theme[] = ['system', 'light', 'dark'];
+
+const TABS = [
+    { to: '/', label: 'Board', icon: KanbanSquare },
+    { to: '/overview', label: 'Overview', icon: LayoutDashboard },
+    { to: '/inbox', label: 'Inbox', icon: Inbox },
+    { to: '/activity', label: 'Activity', icon: Activity },
+    { to: '/settings', label: 'Settings', icon: Settings },
+];
 
 function useTheme(): [Theme, () => void] {
     const [theme, setTheme] = useState<Theme>(
@@ -31,6 +39,8 @@ export function Shell() {
     const live = useLiveUpdates();
     const [theme, cycleTheme] = useTheme();
     const ThemeIcon = theme === 'light' ? Sun : theme === 'dark' ? Moon : Monitor;
+    const router = useRouterState();
+    const path = router.location.pathname;
     return (
         <div className='flex h-dvh flex-col'>
             <header className='flex h-12 shrink-0 items-center gap-3 border-b border-line bg-rail px-4 pt-[env(safe-area-inset-top)] md:px-6'>
@@ -55,9 +65,29 @@ export function Shell() {
                     <ThemeIcon className='size-[18px]' />
                 </IconButton>
             </header>
-            <main className='min-h-0 flex-1'>
+            <main className='min-h-0 flex-1 overflow-y-auto pb-[84px] md:pb-0'>
                 <Outlet />
             </main>
+            <nav className='fixed inset-x-0 bottom-0 z-30 flex border-t border-line bg-rail pb-[env(safe-area-inset-bottom)] md:hidden'>
+                {TABS.map((tab) => {
+                    const active = tab.to === '/' ? path === '/' : path.startsWith(tab.to);
+                    const Icon = tab.icon;
+                    return (
+                        <Link
+                            key={tab.to}
+                            to={tab.to}
+                            aria-current={active ? 'page' : undefined}
+                            className={cx(
+                                'flex flex-1 flex-col items-center gap-0.5 py-2 text-[11px] font-medium',
+                                active ? 'text-accent' : 'text-ink-3'
+                            )}
+                        >
+                            <Icon className='size-5' />
+                            {tab.label}
+                        </Link>
+                    );
+                })}
+            </nav>
             <Toaster />
         </div>
     );

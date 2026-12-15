@@ -267,7 +267,7 @@ export function BoardPage() {
                         setDraft(null);
                     }}
                 >
-                    <div className='board-scroll flex min-h-0 flex-1 gap-3 overflow-x-auto px-4 pb-[max(16px,env(safe-area-inset-bottom))] md:px-6 md:pb-6'>
+                    <div className='board-scroll flex min-h-0 flex-1 gap-3 overflow-x-auto px-4 pb-[calc(84px+env(safe-area-inset-bottom))] md:px-6 md:pb-6'>
                         {COLUMNS.map((column) => {
                             const ids = columns[column.status];
                             const limited = column.status === 'done' && !showAllDone ? ids.slice(0, DONE_LIMIT) : ids;

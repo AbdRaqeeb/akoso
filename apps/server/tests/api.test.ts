@@ -163,6 +163,16 @@ describe('runs API', () => {
     });
 });
 
+describe('dashboard data pages', () => {
+    test('activity, git and settings endpoints answer', async () => {
+        expect((await call('GET', '/api/activity')).body).toEqual({ events: [] });
+        const settings = await call('GET', '/api/settings?project=demo');
+        expect(settings.body).toMatchObject({ project: 'demo', limits: { autopilot: false } });
+        expect((await call('GET', '/api/settings?project=ghost')).status).toBe(404);
+        expect((await call('GET', '/api/git?project=demo')).status).toBe(200);
+    });
+});
+
 describe('dashboard files', () => {
     test('serves assets, falls back to index.html, refuses path escapes', async () => {
         const asset = await app.request('/assets/app.js');

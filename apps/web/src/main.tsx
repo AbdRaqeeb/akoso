@@ -6,10 +6,15 @@ import {
     type ErrorComponentProps,
     RouterProvider,
 } from '@tanstack/react-router';
-import { StrictMode } from 'react';
+import { type ReactElement, StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Shell } from './components/shell';
+import { ActivityPage } from './routes/activity';
 import { BoardPage, type BoardSearch } from './routes/board';
+import { GitPage } from './routes/git';
+import { InboxPage } from './routes/inbox';
+import { OverviewPage } from './routes/overview';
+import { SettingsPage } from './routes/settings';
 import './styles.css';
 
 const text = (v: unknown) => (typeof v === 'string' && v ? v : undefined);
@@ -46,7 +51,20 @@ function PageError({ error, reset }: ErrorComponentProps) {
     );
 }
 
-const router = createRouter({ routeTree: rootRoute.addChildren([boardRoute]), defaultErrorComponent: PageError });
+const page = (path: string, component: () => ReactElement) =>
+    createRoute({ getParentRoute: () => rootRoute, path, component });
+
+const router = createRouter({
+    routeTree: rootRoute.addChildren([
+        boardRoute,
+        page('/overview', OverviewPage),
+        page('/inbox', InboxPage),
+        page('/activity', ActivityPage),
+        page('/git', GitPage),
+        page('/settings', SettingsPage),
+    ]),
+    defaultErrorComponent: PageError,
+});
 
 declare module '@tanstack/react-router' {
     interface Register {

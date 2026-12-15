@@ -16,7 +16,7 @@
 
 import { existsSync, readFileSync } from 'node:fs';
 import { join, normalize, sep } from 'node:path';
-import { getProject, listProjects, loadProject } from '@alakoso/config';
+import { commitConfig, getProject, listProjects, loadProject, setConfigKey, updateAgents } from '@alakoso/config';
 import {
     cleanTask,
     type EventBus,
@@ -34,6 +34,7 @@ import {
     verifyTask,
 } from '@alakoso/core';
 import { type Database, ISSUE_STATUSES, type IssueStatus, writeTx } from '@alakoso/db';
+import { detail as gitDetail, inventory as gitInventory } from '@alakoso/git';
 import { Hono } from 'hono';
 import { HTTPException } from 'hono/http-exception';
 import { streamSSE } from 'hono/streaming';
@@ -310,6 +311,104 @@ export function createApp(opts: AppOptions): Hono {
             }
         })();
         return c.json(wrote({ ok: true, action }), 202);
+    });
+
+    app.get('/api/activity', (c) => {
+        const q = c.req.query();
+        if (q.project) project(q.project);
+        const limit = Math.min(Math.max(Number(q.limit ?? 300) || 300, 1), 1000);
+        const runs = new Runs(db).list({ project: q.project, limit: 1000 });
+        const tone = (run: Run): 'good' | 'bad' | 'warn' | 'info' => {
+            if (['merged', 'passed'].includes(run.state)) return 'good';
+            if (['failed', 'needs-human'].includes(run.state)) return 'bad';
+            if (run.state === 'merging' || /conflict|integration/.test(String(run.step ?? ''))) return 'warn';
+            return 'info';
+        };
+        const label = (run: Run): string => {
+            const step = run.step ? ` · ${run.step}` : '';
+            const error = run.data.error ? ` — ${String(run.data.error).split('\n')[0]?.slice(0, 200)}` : '';
+            return `${run.state}${step}${error}`;
+        };
+        const events = runs
+            .map((run) => ({
+                ts: run.updatedAt,
+                project: run.project,
+                task: run.task,
+                tone: tone(run),
+                text: label(run),
+            }))
+            .sort((a, b) => b.ts.localeCompare(a.ts))
+            .slice(0, limit);
+        return c.json({ events });
+    });
+
+    app.get('/api/git', (c) => {
+        const name = project(c.req.query('project') ?? '');
+        const row = getProject(db, name);
+        if (!row) throw bad(`unknown project: ${name}`, 404);
+        try {
+            return c.json({ project: name, git: gitDetail(row.path), ...gitInventory(row.path) });
+        } catch {
+            return c.json({ project: name, git: { branch: '', clean: true, status: [] } });
+        }
+    });
+
+    app.get('/api/settings', (c) => {
+        const name = project(c.req.query('project') ?? '');
+        const row = getProject(db, name);
+        if (!row) throw bad(`unknown project: ${name}`, 404);
+        const cfg = loadProject(row.path);
+        return c.json({
+            project: name,
+            agents: cfg.agents,
+            limits: { autopilot: cfg.limits.autopilot, auto_merge: cfg.limits.auto_merge },
+            fallbacks: cfg.fallbacks,
+            runners: [...registry.runners.keys()],
+        });
+    });
+
+    app.patch('/api/projects/:project/settings', async (c) => {
+        const name = project(c.req.param('project'));
+        const row = getProject(db, name);
+        if (!row) throw bad(`unknown project: ${name}`, 404);
+        const input = await body<Record<string, unknown>>(c);
+        if (input.autopilot !== undefined) setConfigKey(row.path, 'limits.autopilot', Boolean(input.autopilot));
+        if (input.auto_merge !== undefined) setConfigKey(row.path, 'limits.auto_merge', Boolean(input.auto_merge));
+        if (input.fallbacks !== undefined) {
+            const list = input.fallbacks as { runner?: unknown; model?: unknown }[];
+            if (!Array.isArray(list)) throw bad('fallbacks must be a list');
+            setConfigKey(
+                row.path,
+                'fallbacks',
+                list.map((f) => ({
+                    runner: str(f.runner, 'fallback.runner') ?? '',
+                    model: str(f.model, 'fallback.model') ?? '',
+                }))
+            );
+        }
+        if (input.agents !== undefined) {
+            const agents = input.agents as Record<string, { runner?: unknown; model?: unknown }>;
+            const updates: Record<string, { runner?: string; model?: string }> = {};
+            for (const [role, value] of Object.entries(agents)) {
+                if (!value || typeof value !== 'object') throw bad('agents must be an object of roles');
+                updates[role] = {
+                    runner: str(value.runner, `agents.${role}.runner`),
+                    model: str(value.model, `agents.${role}.model`),
+                };
+            }
+            updateAgents(row.path, updates, [...registry.runners.keys()]);
+        }
+        commitConfig(row.path);
+        const cfg = loadProject(row.path);
+        return c.json(
+            wrote({
+                project: name,
+                agents: cfg.agents,
+                limits: { autopilot: cfg.limits.autopilot, auto_merge: cfg.limits.auto_merge },
+                fallbacks: cfg.fallbacks,
+                runners: [...registry.runners.keys()],
+            })
+        );
     });
 
     app.get('/api/changes', (c) =>

@@ -1,4 +1,17 @@
-import type { Comment, Issue, IssueDetail, NewIssueInput, Project, Run, RunAction, RunDetail, RunEvent } from './types';
+import type {
+    ActivityEvent,
+    Comment,
+    GitState,
+    Issue,
+    IssueDetail,
+    NewIssueInput,
+    Project,
+    Run,
+    RunAction,
+    RunDetail,
+    RunEvent,
+    Settings,
+} from './types';
 
 export class ApiError extends Error {
     constructor(
@@ -64,4 +77,13 @@ export const api = {
     run: (id: number) => request<RunDetail>('GET', `/api/runs/${id}`),
     runEvents: (id: number, after = 0) => request<RunEvent[]>('GET', `/api/runs/${id}/events?after=${after}`),
     runFile: (id: number, name: string) => textRequest(`/api/runs/${id}/files/${enc(name)}`),
+    activity: (project?: string, limit = 300) => {
+        const params = new URLSearchParams({ limit: String(limit) });
+        if (project) params.set('project', project);
+        return request<{ events: ActivityEvent[] }>('GET', `/api/activity?${params}`);
+    },
+    git: (project: string) => request<GitState>('GET', `/api/git?project=${enc(project)}`),
+    settings: (project: string) => request<Settings>('GET', `/api/settings?project=${enc(project)}`),
+    updateSettings: (project: string, patch: Partial<Settings>) =>
+        request<Settings>('PATCH', `/api/projects/${enc(project)}/settings`, patch),
 };
