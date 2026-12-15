@@ -8,6 +8,7 @@ import { ConfigError } from '@alakoso/config';
 import { setProcessTitle } from '@alakoso/shared';
 import pkg from '../../../package.json';
 import { adapters } from './commands/adapters';
+import { agent } from './commands/agent';
 import { config } from './commands/config';
 import { doctor } from './commands/doctor';
 import { issue } from './commands/issue';
@@ -29,6 +30,7 @@ const COMMANDS: Record<string, Command> = {
     issue: { run: issue, help: 'issue <command>             Create, list, edit, close, comment on issues' },
     ui: { run: ui, help: 'ui [--host H] [--port P]    Serve the dashboard and board (default 127.0.0.1:4500)' },
     token: { run: token, help: 'token [--new | --clear]     Show, rotate or remove the dashboard sign-in token' },
+    agent: { run: agent, help: 'agent <runner> "prompt"      Run one agent session by hand and watch it' },
     adapters: { run: adapters, help: 'adapters                    List runners and task sources' },
     doctor: { run: doctor, help: 'doctor                      Check database, git, bash, runners, projects' },
 };

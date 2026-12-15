@@ -42,8 +42,8 @@ packages/
   core/                registry, event bus, and (coming) issues, pipeline, scheduler
 adapters/
   runners/mock/        fake agent for tests and dry runs
-  runners/claude/      Claude Code                           (coming)
-  runners/opencode/    OpenCode                              (coming)
+  runners/claude/      Claude Code
+  runners/opencode/    OpenCode
   sources/markdown/    tasks from docs/PLAN.md               (coming)
   sources/github/      tasks from GitHub issues              (coming)
 plugins/               first-party plugins

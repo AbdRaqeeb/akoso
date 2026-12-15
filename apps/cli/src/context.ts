@@ -3,7 +3,9 @@
 import { ConfigError, getProject, loadProject, projectForPath, type ResolvedProject } from '@alakoso/config';
 import { Registry } from '@alakoso/core';
 import { type Database, openDb } from '@alakoso/db';
+import claudeRunner from '@alakoso/runner-claude';
 import mockRunner from '@alakoso/runner-mock';
+import opencodeRunner from '@alakoso/runner-opencode';
 import filesSource from '@alakoso/source-files';
 import githubSource from '@alakoso/source-github';
 import markdownSource from '@alakoso/source-markdown';
@@ -11,6 +13,8 @@ import markdownSource from '@alakoso/source-markdown';
 /** Built-in adapters, registered exactly like plugin-provided ones. */
 export function builtins(): Registry {
     const registry = new Registry();
+    registry.registerRunner(claudeRunner);
+    registry.registerRunner(opencodeRunner);
     registry.registerRunner(mockRunner);
     registry.registerSource(markdownSource);
     registry.registerSource(filesSource);

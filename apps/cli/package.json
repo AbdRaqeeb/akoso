@@ -17,6 +17,8 @@
         "@alakoso/source-files": "workspace:*",
         "@alakoso/source-github": "workspace:*",
         "@alakoso/adapter-sdk": "workspace:*",
-        "@alakoso/server": "workspace:*"
+        "@alakoso/server": "workspace:*",
+        "@alakoso/runner-claude": "workspace:*",
+        "@alakoso/runner-opencode": "workspace:*"
     }
 }

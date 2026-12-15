@@ -10,11 +10,27 @@
         "typescript": "^5.9.3",
       },
     },
+    "adapters/runners/claude": {
+      "name": "@alakoso/runner-claude",
+      "version": "0.1.0",
+      "dependencies": {
+        "@alakoso/adapter-sdk": "workspace:*",
+        "@alakoso/shared": "workspace:*",
+      },
+    },
     "adapters/runners/mock": {
       "name": "@alakoso/runner-mock",
       "version": "0.1.0",
       "dependencies": {
         "@alakoso/adapter-sdk": "workspace:*",
+      },
+    },
+    "adapters/runners/opencode": {
+      "name": "@alakoso/runner-opencode",
+      "version": "0.1.0",
+      "dependencies": {
+        "@alakoso/adapter-sdk": "workspace:*",
+        "@alakoso/shared": "workspace:*",
       },
     },
     "adapters/sources/files": {
@@ -49,7 +65,9 @@
         "@alakoso/config": "workspace:*",
         "@alakoso/core": "workspace:*",
         "@alakoso/db": "workspace:*",
+        "@alakoso/runner-claude": "workspace:*",
         "@alakoso/runner-mock": "workspace:*",
+        "@alakoso/runner-opencode": "workspace:*",
         "@alakoso/server": "workspace:*",
         "@alakoso/shared": "workspace:*",
         "@alakoso/source-files": "workspace:*",
@@ -115,6 +133,7 @@
         "@alakoso/shared": "workspace:*",
       },
       "devDependencies": {
+        "@alakoso/runner-claude": "workspace:*",
         "@alakoso/source-markdown": "workspace:*",
       },
     },
@@ -159,7 +178,11 @@
 
     "@alakoso/plugin-sdk": ["@alakoso/plugin-sdk@workspace:packages/plugin-sdk"],
 
+    "@alakoso/runner-claude": ["@alakoso/runner-claude@workspace:adapters/runners/claude"],
+
     "@alakoso/runner-mock": ["@alakoso/runner-mock@workspace:adapters/runners/mock"],
+
+    "@alakoso/runner-opencode": ["@alakoso/runner-opencode@workspace:adapters/runners/opencode"],
 
     "@alakoso/server": ["@alakoso/server@workspace:apps/server"],
 

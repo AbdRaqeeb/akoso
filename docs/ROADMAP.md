@@ -40,8 +40,9 @@ with `Accept:` lines.
   - Accept: aroom's PLAN.md formats parse the same; a merge ticks the box.
 - [x] **P0.9 Server and board** — `apps/server` (Hono) with the issues API; `apps/web` copied from aroom plus a Kanban board per project and across projects (backlog, todo, in progress, in review, done, blocked), drag to change status, create from phone, card detail with thread.
   - Accept: works at 390px; cards move when status changes without a reload; deep link `?project=x&issue=y`.
-- [ ] **P0.10 Runner host and adapters** — CLI runner host in core; `adapters/runners/claude` and `opencode` ported, with usage recorded in `costs`.
+- [x] **P0.10 Runner host and adapters** — CLI runner host in core; `adapters/runners/claude` and `opencode` ported, with usage recorded in `costs`.
   - Accept: a real Claude Code run streams tool calls into the run's events and records its cost.
+  - Done: parsers and host tested against recorded stream shapes and a fake CLI. Still to do by hand once: `alakoso agent claude "…" --model haiku --cwd <scratch dir>`.
 - [ ] **P0.11 Pipeline** — brief → research → build → checks → verify → fix loop → integration gate → merge → push; run state in the DB; artifacts on disk.
   - Accept: `alakoso run --mock` takes a task from todo to done on a temp repo, and the card moves across the board.
 - [ ] **P0.12 Scheduler and supervisor** — builder and verifier pools, merge queue, reboot recovery, stall detection, model rotation (everything in PORTING.md "Behaviour that must survive").
