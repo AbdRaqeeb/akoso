@@ -44,3 +44,10 @@ layout of https://github.com/AbdRaqeeb/base-api-hono: factory functions
 `issuesHttpService(server).registerIssueRoutes(router)`) that return plain objects,
 interfaces in `types/`, and `{ message, data }` responses. Errors are made with
 `appError(code, message)`. The details are under "Architecture" in `docs/TASKS.md`.
+
+## Logging
+
+Never use `console.*` in backend code. Use the structured logger from
+`packages/shared/src/log.ts` (pino, JSON lines, with context such as
+`{ project, task, runId }`). CLI output meant for the person goes through
+`apps/cli/src/output.ts`. The details are in task T8b of `docs/TASKS.md`.

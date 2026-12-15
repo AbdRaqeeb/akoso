@@ -82,6 +82,15 @@ The model is https://github.com/AbdRaqeeb/base-api-hono. Clone it and read `src/
   `config/invalid`, `git/failed`, `db/schema-too-new`, `shell/missing-bash`, `cli/usage`.
   The server maps codes to HTTP status in one place (`lib/response.ts`): `*/not-found` →
   404, `*/conflict` and `*/invalid` → 409/400, anything else → 500.
+- **Logging:** never `console.*` in backend code. Use the logger from
+  `packages/shared/src/log.ts` (task T8b). Logs are structured (pino, JSON lines) with
+  context fields, e.g. `logger.info({ project, task, runId }, 'run started')` and
+  `logger.error({ err }, '[Scheduler][Tick] failed')`. Two kinds of output are
+  different things:
+  - **Logs** (what a service did, errors, timings) go to the logger.
+  - **CLI output for the person** (tables, `--json` results, prompts) is not logging.
+    It goes through `apps/cli/src/output.ts` (`print`, `printJson`, `printError`), which
+    writes to stdout/stderr. That is the only place allowed to touch `process.stdout`.
 - **Tests:**
   - `apps/server/tests/{unit,integration,e2e}` and `tests/utils/{server,data,context}.ts`,
     as in base-api-hono. `utils/server.ts` builds a test app over a temp database and
@@ -298,6 +307,43 @@ Accept:
 - `bun run check` is clean
 - `grep -rn "class " apps/server/src` finds nothing
 - The board, a card sheet, the inbox and settings work in the browser (`bun run build && dist/alakoso ui`)
+
+## T8b. Structured logging
+
+Follow `src/log/index.ts` in base-api-hono, adapted for a local tool that ships as a
+single compiled binary.
+
+- `packages/shared/src/log.ts`: `createLogger({ name, level?, file? })` and a default `logger`.
+  - Use pino with **no worker-thread transports**: `pino.transport` targets are files loaded
+    at runtime and break in `bun build --compile`. Use `pino.multistream` with
+    `pino.destination` streams instead.
+  - Level comes from `ALAKOSO_LOG_LEVEL` (default `info`).
+  - The error serializer is the same as base-api-hono's.
+  - `redact` covers `token`, `*.token`, `authorization`, `cookie`, `password` and
+    `secret*` (secrets matter from T32 on).
+  - Child loggers: `logger.child({ project, task, runId })`.
+  - Pretty output (pino-pretty used as a stream, not a transport) only when
+    `ALAKOSO_LOG_PRETTY=1` or stderr is a TTY in `alakoso ui` / `supervise` run by hand.
+- Where logs go: long-running services (`ui`, `supervise`, the scheduler, and lanes) write
+  JSON lines to `<state>/logs/<service>.log` and to stderr. Rotate it at startup when it
+  is over 10 MB (keep 3). The service units from T7 already capture stderr.
+- Server: `logRequestMiddleware()` (method, path, status, duration and request id; **no
+  headers or bodies**, because they carry the session cookie and token), `requestId()`
+  from hono, and `serverErrorResponse` logs through the logger, as in base-api-hono.
+- Replace every `console.*` outside `apps/web`:
+  - In packages, use the logger (for example `packages/core/src/registry.ts`).
+  - In `apps/cli`, use `apps/cli/src/output.ts` for what the user asked to see, and the
+    logger for diagnostics.
+- Add a test that a request log line has no `cookie`/`authorization`, and that a redacted
+  field prints `[Redacted]`.
+- Add a lint guard: in `biome.json`, enable `suspicious/noConsole` as an error, with an
+  override that allows it in `apps/web` and `apps/cli/src/output.ts`.
+
+Accept:
+- `bun run check` is clean, including the noConsole rule
+- `ALAKOSO_LOG_LEVEL=debug dist/alakoso supervise --once` prints JSON lines with
+  project/task fields
+- `<state>/logs/supervise.log` exists
 
 ## T9. Package architecture (no behaviour change)
 
