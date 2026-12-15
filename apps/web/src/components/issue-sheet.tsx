@@ -1,13 +1,33 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { Bot, Link2, Lock, Send, X } from 'lucide-react';
+import { Bot, GitMerge, Link2, Lock, Play, RotateCcw, Send, Trash2, X } from 'lucide-react';
 import { useState } from 'react';
 import { api } from '@/lib/api';
-import { PRIORITIES, relativeTime, STATUS_LABEL } from '@/lib/format';
-import { keys, useIssue, useUpdateIssue } from '@/lib/hooks';
+import {
+    clockTime,
+    PRIORITIES,
+    RUN_ACTIVE,
+    RUN_STATE_LABEL,
+    relativeTime,
+    runStateTone,
+    STATUS_LABEL,
+} from '@/lib/format';
+import { keys, useIssue, useLatestRun, useRunAction, useRunEvents, useRunFile, useUpdateIssue } from '@/lib/hooks';
 import { toast } from '@/lib/toast';
-import { type IssueStatus, STATUSES } from '@/lib/types';
+import { type IssueStatus, type PipelineRun, STATUSES } from '@/lib/types';
 import { Markdown } from './markdown';
-import { Badge, Button, cx, IconButton, Input, Select, SheetClose, SideSheet, Skeleton, Textarea } from './ui';
+import {
+    Badge,
+    Button,
+    cx,
+    IconButton,
+    Input,
+    PipelineBar,
+    Select,
+    SheetClose,
+    SideSheet,
+    Skeleton,
+    Textarea,
+} from './ui';
 
 /** One issue: details, status, blockers and its thread with agents. */
 export function IssueSheet({
@@ -298,6 +318,8 @@ function IssueDetail({
                     )}
                 </dl>
 
+                <RunSection project={project} issueKey={issueKey} issueStatus={issue.status} />
+
                 <section className='px-5 pt-6 pb-4'>
                     <h3 className='mb-3 text-[15px] font-semibold text-ink'>Thread</h3>
                     {issue.comments.length === 0 && (
@@ -374,5 +396,172 @@ function IssueDetail({
                 </IconButton>
             </form>
         </>
+    );
+}
+
+function RunSection({
+    project,
+    issueKey,
+    issueStatus,
+}: {
+    project: string;
+    issueKey: string;
+    issueStatus: IssueStatus;
+}) {
+    const latest = useLatestRun(project, issueKey);
+    const run = latest.data ?? null;
+    const events = useRunEvents(run?.id);
+    const verify = useRunFile(run?.id, 'verify.md');
+    const action = useRunAction();
+    const [resumeOpen, setResumeOpen] = useState(false);
+    const [note, setNote] = useState('');
+
+    const state = run?.state ?? '';
+    const active = RUN_ACTIVE.has(state);
+    const closed = issueStatus === 'done' || issueStatus === 'cancelled';
+    const verdict = run?.data.verdict === 'PASS' || run?.data.verdict === 'FAIL' ? run.data.verdict : null;
+    const mergeRetry = state === 'needs-human' && verdict === 'PASS' && String(run?.step ?? '').startsWith('merge');
+    const canRun = !closed && !active && (!run || ['merged', 'stopped'].includes(state));
+    const canResume = !closed && !active && Boolean(run) && !['passed', 'merged'].includes(state);
+    const canMerge = state === 'passed' || mergeRetry;
+    const canClean = Boolean(run) && !active && state !== 'merged';
+    const pipelineRun: PipelineRun = {
+        state,
+        step: run?.step,
+        verdict,
+        checks: (run?.data.checks as PipelineRun['checks']) ?? null,
+    };
+    const go = (kind: 'run' | 'verify' | 'merge' | 'clean') => action.mutate({ project, key: issueKey, action: kind });
+
+    return (
+        <section className='px-5 pt-6'>
+            <div className='flex flex-wrap items-center gap-2'>
+                <h3 className='text-[15px] font-semibold text-ink'>Latest run</h3>
+                {run && <Badge tone={runStateTone(state)}>{RUN_STATE_LABEL[state] ?? state}</Badge>}
+            </div>
+            {run ? (
+                <>
+                    {run.step && <p className='mt-1 text-[13px] text-ink-2'>{run.step}</p>}
+                    <div className='mt-3 max-w-xl'>
+                        <PipelineBar run={pipelineRun} labels />
+                    </div>
+                </>
+            ) : (
+                <p className='mt-1 text-sm text-ink-3'>No run yet.</p>
+            )}
+
+            <div className='mt-3 flex flex-wrap gap-2'>
+                <Button
+                    size='sm'
+                    icon={<Play className='size-3.5' />}
+                    disabled={!canRun}
+                    busy={action.isPending && action.variables?.action === 'run'}
+                    onClick={() => go('run')}
+                >
+                    Run
+                </Button>
+                <Button
+                    size='sm'
+                    icon={<RotateCcw className='size-3.5' />}
+                    disabled={!canResume}
+                    onClick={() => setResumeOpen((v) => !v)}
+                >
+                    Resume
+                </Button>
+                <Button
+                    size='sm'
+                    variant='primary'
+                    icon={<GitMerge className='size-3.5' />}
+                    disabled={!canMerge}
+                    busy={action.isPending && action.variables?.action === 'merge'}
+                    onClick={() => go('merge')}
+                >
+                    Merge
+                </Button>
+                <Button
+                    size='sm'
+                    variant='danger'
+                    icon={<Trash2 className='size-3.5' />}
+                    disabled={!canClean}
+                    busy={action.isPending && action.variables?.action === 'clean'}
+                    onClick={() => go('clean')}
+                >
+                    Clean
+                </Button>
+            </div>
+
+            {resumeOpen && canResume && (
+                <form
+                    className='mt-3 flex items-end gap-2'
+                    onSubmit={(e) => {
+                        e.preventDefault();
+                        action.mutate({
+                            project,
+                            key: issueKey,
+                            action: 'resume',
+                            note: note.trim() || undefined,
+                        });
+                        setResumeOpen(false);
+                        setNote('');
+                    }}
+                >
+                    <Textarea
+                        rows={2}
+                        value={note}
+                        onChange={(e) => setNote(e.target.value)}
+                        placeholder='Note for the agent (optional)'
+                        aria-label='Resume note'
+                        className='min-h-16'
+                    />
+                    <Button size='sm' type='submit' busy={action.isPending && action.variables?.action === 'resume'}>
+                        Resume
+                    </Button>
+                </form>
+            )}
+
+            {run && (
+                <div className='mt-5'>
+                    <h4 className='mb-2 text-[13px] font-medium text-ink-2'>Live events</h4>
+                    {(events.data ?? []).length === 0 ? (
+                        <p className='text-sm text-ink-3'>No events yet.</p>
+                    ) : (
+                        <ol className='max-h-56 space-y-0.5 overflow-y-auto rounded-xl border border-line bg-bg p-2 text-[12.5px]'>
+                            {(events.data ?? []).map((event) => (
+                                <li
+                                    key={`${event.ts}-${event.actor}-${event.kind}-${event.text}`}
+                                    className='grid grid-cols-[44px_72px_1fr] gap-2 rounded px-1 py-0.5'
+                                >
+                                    <span className='tnum text-ink-3'>{clockTime(event.ts)}</span>
+                                    <span className='truncate text-ink-3'>{event.actor}</span>
+                                    <span
+                                        className={cx(
+                                            'min-w-0 [overflow-wrap:anywhere]',
+                                            event.kind === 'warn'
+                                                ? 'text-warn-ink'
+                                                : event.kind === 'done'
+                                                  ? 'text-done'
+                                                  : 'text-ink-2'
+                                        )}
+                                    >
+                                        {event.text}
+                                    </span>
+                                </li>
+                            ))}
+                        </ol>
+                    )}
+                    {Boolean(run.data.error) && (
+                        <p className='mt-3 rounded-lg border border-line bg-bad-soft px-3 py-2 text-[13px] text-bad [overflow-wrap:anywhere]'>
+                            {String(run.data.error).slice(0, 1000)}
+                        </p>
+                    )}
+                    {verify.data?.trim() ? (
+                        <div className='mt-5'>
+                            <h4 className='mb-2 text-[13px] font-medium text-ink-2'>Verifier</h4>
+                            <Markdown text={verify.data} className='max-w-[78ch] text-ink-2' />
+                        </div>
+                    ) : null}
+                </div>
+            )}
+        </section>
     );
 }

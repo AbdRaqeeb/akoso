@@ -57,3 +57,65 @@ export interface NewIssueInput {
     acceptance?: string[];
     assignee?: string;
 }
+
+export type RunState =
+    | 'queued'
+    | 'briefing'
+    | 'researching'
+    | 'building'
+    | 'checking'
+    | 'verifying'
+    | 'fixing'
+    | 'built'
+    | 'merging'
+    | 'passed'
+    | 'merged'
+    | 'needs-human'
+    | 'failed'
+    | 'stopped';
+
+export interface CheckInfo {
+    state?: string;
+    exit?: number;
+    durationS?: number;
+    log?: string;
+    tail?: string;
+}
+
+export interface RunEvent {
+    ts: string;
+    actor: string;
+    kind: string;
+    text: string;
+    detail?: unknown;
+}
+
+export interface Run {
+    id: number;
+    project: string;
+    task: string;
+    issueId: number | null;
+    state: RunState | string;
+    step: string | null;
+    branch: string | null;
+    worktree: string | null;
+    artifactDir: string | null;
+    costUsd: number;
+    data: Record<string, unknown>;
+    startedAt: string;
+    updatedAt: string;
+    finishedAt: string | null;
+}
+
+export interface RunDetail extends Run {
+    events: RunEvent[];
+}
+
+export interface PipelineRun {
+    state: string;
+    step?: string | null;
+    verdict?: 'PASS' | 'FAIL' | null;
+    checks?: Record<string, CheckInfo> | null;
+}
+
+export type RunAction = 'run' | 'resume' | 'verify' | 'merge' | 'clean';

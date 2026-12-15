@@ -30,9 +30,9 @@ import { memo, useMemo, useState } from 'react';
 import { IssueSheet } from '@/components/issue-sheet';
 import { NewIssueDialog } from '@/components/new-issue';
 import { Badge, Button, Chip, cx, Empty, IconButton, Input, Skeleton } from '@/components/ui';
-import { COLUMNS, PRIORITIES } from '@/lib/format';
-import { keys, useIssues, useMoveIssue, useProjects } from '@/lib/hooks';
-import type { Issue, IssueStatus } from '@/lib/types';
+import { COLUMNS, PRIORITIES, RUN_ACTIVE, RUN_STATE_LABEL } from '@/lib/format';
+import { keys, useIssues, useMoveIssue, useProjects, useRuns } from '@/lib/hooks';
+import type { Issue, IssueStatus, Run } from '@/lib/types';
 
 export interface BoardSearch {
     /** Filter the board to one project. */
@@ -90,6 +90,7 @@ export function BoardPage() {
     const client = useQueryClient();
     const issuesQuery = useIssues();
     const projects = useProjects();
+    const runsQuery = useRuns();
     const move = useMoveIssue();
     const [query, setQuery] = useState('');
     const [creating, setCreating] = useState<IssueStatus | null>(null);
@@ -112,6 +113,14 @@ export function BoardPage() {
         );
     }, [issuesQuery.data, search.project, query]);
     const byId = useMemo(() => new Map(visible.map((i) => [idOf(i), i])), [visible]);
+    const latestRuns = useMemo(() => {
+        const map = new Map<string, Run>();
+        for (const run of runsQuery.data ?? []) {
+            const key = `${run.project}${SEP}${run.task}`;
+            if (!map.has(key)) map.set(key, run);
+        }
+        return map;
+    }, [runsQuery.data]);
     const columns = draft ?? buildColumns(visible);
 
     const sensors = useSensors(
@@ -272,6 +281,7 @@ export function BoardPage() {
                                     ids={limited}
                                     total={ids.length}
                                     byId={byId}
+                                    latestRuns={latestRuns}
                                     showProject={!search.project}
                                     onOpen={(i) =>
                                         setSearch({ issue: i.key, ip: search.project ? undefined : i.project })
@@ -288,7 +298,12 @@ export function BoardPage() {
                     </div>
                     <DragOverlay>
                         {dragging && byId.get(dragging) ? (
-                            <Card issue={byId.get(dragging) as Issue} showProject={!search.project} lifted />
+                            <Card
+                                issue={byId.get(dragging) as Issue}
+                                run={latestRuns.get(dragging)}
+                                showProject={!search.project}
+                                lifted
+                            />
                         ) : null}
                     </DragOverlay>
                 </DndContext>
@@ -335,6 +350,7 @@ function BoardColumn({
     ids,
     total,
     byId,
+    latestRuns,
     showProject,
     onOpen,
     onAdd,
@@ -347,6 +363,7 @@ function BoardColumn({
     ids: string[];
     total: number;
     byId: Map<string, Issue>;
+    latestRuns: Map<string, Run>;
     showProject: boolean;
     onOpen: (i: Issue) => void;
     onAdd?: () => void;
@@ -376,7 +393,14 @@ function BoardColumn({
                     {ids.map((id) => {
                         const issue = byId.get(id);
                         return issue ? (
-                            <SortableCard key={id} id={id} issue={issue} showProject={showProject} onOpen={onOpen} />
+                            <SortableCard
+                                key={id}
+                                id={id}
+                                issue={issue}
+                                run={latestRuns.get(id)}
+                                showProject={showProject}
+                                onOpen={onOpen}
+                            />
                         ) : null;
                     })}
                     {ids.length === 0 && <p className='px-2 py-6 text-center text-[13px] text-ink-3'>{hint}</p>}
@@ -398,11 +422,13 @@ function BoardColumn({
 function SortableCard({
     id,
     issue,
+    run,
     showProject,
     onOpen,
 }: {
     id: string;
     issue: Issue;
+    run?: Run;
     showProject: boolean;
     onOpen: (i: Issue) => void;
 }) {
@@ -416,7 +442,7 @@ function SortableCard({
             className={cx(isDragging && 'opacity-40')}
             {...listeners}
         >
-            <Card issue={issue} showProject={showProject} onOpen={() => onOpen(issue)} />
+            <Card issue={issue} run={run} showProject={showProject} onOpen={() => onOpen(issue)} />
         </div>
     );
 }
@@ -425,16 +451,20 @@ const priorityTone = ['bad', 'wait'] as const;
 
 export const Card = memo(function Card({
     issue,
+    run,
     showProject,
     onOpen,
     lifted,
 }: {
     issue: Issue;
+    run?: Run;
     showProject: boolean;
     onOpen?: () => void;
     lifted?: boolean;
 }) {
     const working = Boolean(issue.lockedBy) && issue.status === 'in_progress';
+    const live = Boolean(run && RUN_ACTIVE.has(run.state));
+    const showStep = Boolean(run?.step && (live || ['built', 'passed'].includes(run.state)));
     return (
         <button
             type='button'
@@ -458,6 +488,17 @@ export const Card = memo(function Card({
                 )}
             </div>
             <p className='mt-1 line-clamp-3 text-[14px] leading-snug text-ink'>{issue.title}</p>
+            {run && showStep && (
+                <p
+                    className={cx('mt-1 flex items-center gap-1.5 truncate text-xs', live ? 'text-live' : 'text-ink-3')}
+                    title={run.step ?? RUN_STATE_LABEL[run.state] ?? run.state}
+                >
+                    {live && (
+                        <span className='size-1.5 shrink-0 rounded-full bg-live [animation:sector-pulse_1.8s_ease-in-out_infinite]' />
+                    )}
+                    <span className='truncate'>{run.step ?? RUN_STATE_LABEL[run.state] ?? run.state}</span>
+                </p>
+            )}
             {(issue.priority < 2 || issue.labels.length > 0 || issue.blockedBy.length > 0 || issue.assignee) && (
                 <div className='mt-2 flex flex-wrap items-center gap-1.5'>
                     {issue.priority < 2 && (

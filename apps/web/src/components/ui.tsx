@@ -9,6 +9,8 @@ import {
     type ReactNode,
     type TextareaHTMLAttributes,
 } from 'react';
+import { RUN_STAGES, type RunSector, runSectors } from '@/lib/format';
+import type { PipelineRun } from '@/lib/types';
 
 export function cx(...parts: (string | false | null | undefined)[]) {
     return parts.filter(Boolean).join(' ');
@@ -112,6 +114,60 @@ export function Badge({
         >
             {children}
         </span>
+    );
+}
+
+// ---------------------------------------------------------------- pipeline bar
+const sectorStyle: Record<RunSector, string> = {
+    done: 'bg-done',
+    live: 'bg-live [animation:sector-pulse_1.8s_ease-in-out_infinite]',
+    pending: 'border border-dashed border-line-strong bg-transparent',
+    failed: 'bg-bad',
+    stopped: 'bg-ink-3 opacity-60',
+};
+
+export function PipelineBar({
+    run,
+    labels = false,
+    className,
+}: {
+    run: Pick<PipelineRun, 'state' | 'step' | 'verdict' | 'checks'>;
+    labels?: boolean;
+    className?: string;
+}) {
+    const s = runSectors(run);
+    const current = s.findIndex((x) => x === 'live' || x === 'failed' || x === 'stopped');
+    return (
+        <div
+            className={cx('min-w-0', className)}
+            role='img'
+            aria-label={`Pipeline: ${RUN_STAGES.map((st, i) => `${st} ${s[i]}`).join(', ')}`}
+        >
+            <div className='flex items-center gap-[3px]'>
+                {s.map((sector, i) => {
+                    const stage = RUN_STAGES[i] ?? `stage-${sector}`;
+                    return (
+                        <span
+                            key={stage}
+                            className={cx(
+                                'h-[7px] flex-1 rounded-[2px] transition-colors duration-300',
+                                sectorStyle[sector],
+                                i === 4 && run.state === 'merging' && 'bg-merge!'
+                            )}
+                        />
+                    );
+                })}
+            </div>
+            {labels && (
+                <div className='mt-1.5 flex gap-[3px] text-[11px] text-ink-3'>
+                    {RUN_STAGES.map((st, i) => (
+                        <span key={st} className={cx('flex-1 truncate', i === current && 'font-medium text-ink')}>
+                            {st}
+                        </span>
+                    ))}
+                </div>
+            )}
+        </div>
     );
 }
 

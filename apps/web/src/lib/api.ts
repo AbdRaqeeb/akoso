@@ -1,4 +1,4 @@
-import type { Comment, Issue, IssueDetail, NewIssueInput, Project } from './types';
+import type { Comment, Issue, IssueDetail, NewIssueInput, Project, Run, RunAction, RunDetail, RunEvent } from './types';
 
 export class ApiError extends Error {
     constructor(
@@ -20,6 +20,15 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
     return data as T;
 }
 
+async function textRequest(path: string): Promise<string> {
+    const res = await fetch(path);
+    if (!res.ok) {
+        const data = (await res.json().catch(() => ({}))) as { error?: string };
+        throw new ApiError(data.error ?? `${res.status} ${res.statusText}`, res.status);
+    }
+    return res.text();
+}
+
 const enc = encodeURIComponent;
 const issuePath = (project: string, key: string) => `/api/projects/${enc(project)}/issues/${enc(key)}`;
 
@@ -39,4 +48,20 @@ export const api = {
         request<Issue>('POST', `${issuePath(project, key)}/blockers`, { key: blocker }),
     removeBlocker: (project: string, key: string, blocker: string) =>
         request<Issue>('DELETE', `${issuePath(project, key)}/blockers/${enc(blocker)}`),
+    action: (project: string, key: string, action: RunAction, note?: string) =>
+        request<{ ok: true; action: RunAction }>(
+            'POST',
+            `${issuePath(project, key)}/run`,
+            note === undefined ? { action } : { action, note }
+        ),
+    runs: (project?: string, task?: string) => {
+        const params = new URLSearchParams();
+        if (project) params.set('project', project);
+        if (task) params.set('task', task);
+        const query = params.toString();
+        return request<Run[]>('GET', `/api/runs${query ? `?${query}` : ''}`);
+    },
+    run: (id: number) => request<RunDetail>('GET', `/api/runs/${id}`),
+    runEvents: (id: number, after = 0) => request<RunEvent[]>('GET', `/api/runs/${id}/events?after=${after}`),
+    runFile: (id: number, name: string) => textRequest(`/api/runs/${id}/files/${enc(name)}`),
 };

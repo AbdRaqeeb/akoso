@@ -5,7 +5,7 @@ import { loadSettings } from '@alakoso/config';
 import { clearToken, isLoopback, loadToken, newToken, startServer, tokenFile } from '@alakoso/server';
 import { setProcessTitle } from '@alakoso/shared';
 import pkg from '../../../../package.json';
-import { UsageError } from '../context';
+import { builtins, UsageError } from '../context';
 
 /**
  * Where the built dashboard is: ALAKOSO_WEB, then `web/` next to the
@@ -40,7 +40,15 @@ export async function ui(argv: string[]): Promise<number> {
     setProcessTitle('ui');
     let server: ReturnType<typeof startServer>;
     try {
-        server = startServer({ host, port, version: pkg.version, webDir });
+        const registry = builtins();
+        server = startServer({
+            host,
+            port,
+            version: pkg.version,
+            webDir,
+            registry,
+            bus: registry.bus,
+        });
     } catch (error) {
         const code = (error as { code?: string }).code;
         if (code === 'EADDRINUSE') {

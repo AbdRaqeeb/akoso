@@ -14,10 +14,25 @@
  *   GET    /api/changes                               server-sent events: "change" on any write
  */
 
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join, normalize, sep } from 'node:path';
-import { getProject, listProjects } from '@alakoso/config';
-import { type EventBus, IssueError, type IssuePatch, Issues, type NewIssue } from '@alakoso/core';
+import { getProject, listProjects, loadProject } from '@alakoso/config';
+import {
+    cleanTask,
+    type EventBus,
+    IssueError,
+    type IssuePatch,
+    Issues,
+    mergeTask,
+    type NewIssue,
+    type PipelineContext,
+    Registry,
+    type Run,
+    Runs,
+    readEvents,
+    runTask,
+    verifyTask,
+} from '@alakoso/core';
 import { type Database, ISSUE_STATUSES, type IssueStatus, writeTx } from '@alakoso/db';
 import { Hono } from 'hono';
 import { HTTPException } from 'hono/http-exception';
@@ -29,6 +44,8 @@ export interface AppOptions {
     db: Database;
     feed: ChangeFeed;
     bus?: EventBus;
+    /** Runners and sources for dashboard-started actions. */
+    registry?: Registry;
     /** Built dashboard (index.html + assets). Omit to serve the API only. */
     webDir?: string;
     version: string;
@@ -64,10 +81,19 @@ const strList = (v: unknown, name: string): string[] | undefined => {
     return v as string[];
 };
 
+const RUN_FILES = new Set(['brief.md', 'verify.md', 'diff.patch', 'notes.md']);
+const RUN_ACTIONS = new Set(['run', 'resume', 'verify', 'merge', 'clean']);
+
 export function createApp(opts: AppOptions): Hono {
     const { db, feed } = opts;
-    const issues = new Issues(db, opts.bus);
+    const registry = opts.registry ?? new Registry();
+    const bus = opts.bus ?? registry.bus;
+    const issues = new Issues(db, bus);
     const app = new Hono();
+    bus.on('run.state_changed', () => feed.check(true));
+    bus.on('run.finished', () => feed.check(true));
+    bus.on('issue.status_changed', () => feed.check(true));
+    bus.on('issue.commented', () => feed.check(true));
 
     // Our own writes do not change data_version for our connection: announce them.
     const wrote = <T>(value: T): T => {
@@ -202,6 +228,88 @@ export function createApp(opts: AppOptions): Hono {
     app.delete('/api/projects/:project/issues/:key/blockers/:other', (c) => {
         const name = project(c.req.param('project'));
         return c.json(wrote(issues.removeBlocker(name, c.req.param('key'), c.req.param('other'))));
+    });
+
+    app.get('/api/runs', (c) => {
+        const q = c.req.query();
+        if (q.project) project(q.project);
+        const limit = q.limit === undefined ? undefined : Number(q.limit);
+        if (limit !== undefined && (!Number.isInteger(limit) || limit < 1))
+            throw bad('limit must be a positive integer');
+        return c.json(new Runs(db).list({ project: q.project, task: q.task, limit }));
+    });
+
+    app.get('/api/runs/:id', (c) => {
+        const id = Number(c.req.param('id'));
+        const run = Number.isInteger(id) ? new Runs(db).get(id) : undefined;
+        if (!run) throw bad(`no run ${c.req.param('id')}`, 404);
+        const detail: Run & { events: ReturnType<typeof readEvents> } = {
+            ...run,
+            events: run.artifactDir ? readEvents(run.artifactDir, 0) : [],
+        };
+        return c.json(detail);
+    });
+
+    app.get('/api/runs/:id/events', (c) => {
+        const id = Number(c.req.param('id'));
+        const run = Number.isInteger(id) ? new Runs(db).get(id) : undefined;
+        if (!run) throw bad(`no run ${c.req.param('id')}`, 404);
+        const afterRaw = c.req.query('after');
+        const after = afterRaw === undefined ? 0 : Number(afterRaw);
+        if (!Number.isInteger(after) || after < 0) throw bad('after must be a non-negative integer');
+        return c.json(run.artifactDir ? readEvents(run.artifactDir, after) : []);
+    });
+
+    app.get('/api/runs/:id/files/:name', (c) => {
+        const id = Number(c.req.param('id'));
+        const run = Number.isInteger(id) ? new Runs(db).get(id) : undefined;
+        if (!run) throw bad(`no run ${c.req.param('id')}`, 404);
+        const name = c.req.param('name');
+        if (!RUN_FILES.has(name)) throw bad(`file not allowed: ${name}`, 404);
+        if (!run.artifactDir) throw bad(`no ${name}`, 404);
+        const path = join(run.artifactDir, name);
+        if (!existsSync(path)) throw bad(`no ${name}`, 404);
+        const body = readFileSync(path, 'utf8');
+        return c.text(body, 200, {
+            'content-type': name.endsWith('.md') ? 'text/markdown; charset=utf-8' : 'text/plain; charset=utf-8',
+        });
+    });
+
+    app.post('/api/projects/:project/issues/:key/run', async (c) => {
+        const name = project(c.req.param('project'));
+        const key = c.req.param('key');
+        const input = await body<Record<string, unknown>>(c);
+        const action = str(input.action, 'action');
+        if (!action || !RUN_ACTIONS.has(action)) {
+            throw bad(`unknown action: ${action ?? ''} (use run, resume, verify, merge, clean)`);
+        }
+        const note = str(input.note, 'note');
+        issues.require(name, key);
+        const row = getProject(db, name);
+        if (!row) throw bad(`unknown project: ${name}`, 404);
+        const ctx: PipelineContext = {
+            db,
+            registry,
+            project: loadProject(row.path),
+            bus,
+        };
+        void (async () => {
+            try {
+                if (action === 'run') await runTask(ctx, key, { note });
+                else if (action === 'resume') await runTask(ctx, key, { resume: true, note });
+                else if (action === 'verify') await verifyTask(ctx, key);
+                else if (action === 'merge') await mergeTask(ctx, key, { autoFix: true });
+                else cleanTask(ctx, key);
+            } catch (error) {
+                console.error(
+                    `[alakoso] ${name}/${key} ${action} failed:`,
+                    error instanceof Error ? error.message : error
+                );
+            } finally {
+                feed.check(true);
+            }
+        })();
+        return c.json(wrote({ ok: true, action }), 202);
     });
 
     app.get('/api/changes', (c) =>

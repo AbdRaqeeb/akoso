@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { Runs } from '@alakoso/core';
 import { type Database, openDb } from '@alakoso/db';
 import { nowIso } from '@alakoso/shared';
 import type { Hono } from 'hono';
@@ -108,6 +109,57 @@ describe('issues API', () => {
         const loop = await call('POST', '/api/projects/demo/issues/T-1/blockers', { key: 'T-2' });
         expect(loop.status).toBe(409);
         expect(loop.body.error).toContain('loop');
+    });
+});
+
+describe('runs API', () => {
+    test('lists runs, streams events and serves allowed artifact files only', async () => {
+        const artifactDir = join(dir, 'run-1');
+        mkdirSync(artifactDir, { recursive: true });
+        const run = new Runs(db).create({
+            project: 'demo',
+            task: 'T-1',
+            state: 'building',
+            step: 'builder round 1',
+            artifactDir,
+        });
+        const events = [
+            { ts: '2026-12-15T10:00:00+00:00', actor: 'builder', kind: 'start', text: 'first' },
+            { ts: '2026-12-15T10:00:01+00:00', actor: 'builder', kind: 'log', text: 'second' },
+        ];
+        writeFileSync(join(artifactDir, 'events.ndjson'), `${events.map((e) => JSON.stringify(e)).join('\n')}\n`);
+        writeFileSync(join(artifactDir, 'verify.md'), '# Verify\n\nVerdict: PASS\n');
+        writeFileSync(join(artifactDir, 'brief.md'), '# Brief\n');
+        writeFileSync(join(artifactDir, 'diff.patch'), 'diff --git a/x b/x\n');
+        writeFileSync(join(artifactDir, 'notes.md'), 'notes\n');
+        writeFileSync(join(artifactDir, 'secret.txt'), 'secret\n');
+
+        const list = await call('GET', '/api/runs?project=demo&task=T-1');
+        expect(list.body.map((r: { id: number }) => r.id)).toEqual([run.id]);
+        expect((await call('GET', `/api/runs/${run.id}`)).body).toMatchObject({
+            id: run.id,
+            state: 'building',
+            step: 'builder round 1',
+            events,
+        });
+        const after = await call('GET', `/api/runs/${run.id}/events?after=1`);
+        expect(after.body).toEqual([events[1]]);
+        const verify = await app.request(`/api/runs/${run.id}/files/verify.md`);
+        expect(verify.status).toBe(200);
+        expect(await verify.text()).toContain('Verdict: PASS');
+        expect((await call('GET', `/api/runs/${run.id}/files/secret.txt`)).status).toBe(404);
+        expect((await call('GET', `/api/runs/${run.id}/files/..%2Fsecret.txt`)).status).toBe(404);
+        expect((await call('GET', '/api/runs/999')).status).toBe(404);
+        expect((await call('GET', `/api/runs/${run.id}/events?after=-1`)).status).toBe(400);
+    });
+
+    test('issue action validates the request and returns 202', async () => {
+        await call('POST', '/api/projects/demo/issues', { title: 'Run me' });
+        expect((await call('POST', '/api/projects/demo/issues/T-1/run', { action: 'bogus' })).status).toBe(400);
+        expect((await call('POST', '/api/projects/demo/issues/T-9/run', { action: 'clean' })).status).toBe(404);
+        const res = await call('POST', '/api/projects/demo/issues/T-1/run', { action: 'clean' });
+        expect(res.status).toBe(202);
+        expect(res.body).toEqual({ ok: true, action: 'clean' });
     });
 });
 

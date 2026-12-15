@@ -2,12 +2,17 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { api } from './api';
 import { toast } from './toast';
-import type { Issue, IssueStatus, NewIssueInput } from './types';
+import type { Issue, IssueStatus, NewIssueInput, RunAction } from './types';
 
 export const keys = {
     projects: ['projects'] as const,
     issues: ['issues'] as const,
     issue: (project: string, key: string) => ['issue', project, key] as const,
+    runs: ['runs'] as const,
+    latestRun: (project: string, key: string) => ['runs', project, key] as const,
+    run: (id: number) => ['run', id] as const,
+    runEvents: (id: number) => ['run-events', id] as const,
+    runFile: (id: number, name: string) => ['run-file', id, name] as const,
 };
 
 export const useProjects = () => useQuery({ queryKey: keys.projects, queryFn: api.projects });
@@ -106,6 +111,62 @@ export function useMoveIssue() {
             void client.invalidateQueries({ queryKey: keys.issues });
             void client.invalidateQueries({ queryKey: keys.projects });
         },
+    });
+}
+
+export const useRuns = () => useQuery({ queryKey: keys.runs, queryFn: () => api.runs(), refetchInterval: 2000 });
+
+export const useLatestRun = (project: string | undefined, key: string | undefined) =>
+    useQuery({
+        queryKey: keys.latestRun(project ?? '', key ?? ''),
+        queryFn: async () => (await api.runs(project as string, key as string))[0] ?? null,
+        enabled: Boolean(project && key),
+        refetchInterval: 1500,
+    });
+
+export const useRunEvents = (id: number | undefined) =>
+    useQuery({
+        queryKey: keys.runEvents(id ?? 0),
+        queryFn: () => api.runEvents(id as number),
+        enabled: Boolean(id),
+        refetchInterval: 1500,
+    });
+
+export const useRunFile = (id: number | undefined, name: string) =>
+    useQuery({
+        queryKey: keys.runFile(id ?? 0, name),
+        queryFn: () => api.runFile(id as number, name),
+        enabled: Boolean(id),
+        retry: false,
+        refetchInterval: 3000,
+    });
+
+export function useRunAction() {
+    const client = useQueryClient();
+    return useMutation({
+        mutationFn: ({
+            project,
+            key,
+            action,
+            note,
+        }: {
+            project: string;
+            key: string;
+            action: RunAction;
+            note?: string;
+        }) => api.action(project, key, action, note),
+        onSuccess: (_res, { action }) => {
+            const label: Record<RunAction, string> = {
+                run: 'Run started',
+                resume: 'Resumed',
+                verify: 'Verification started',
+                merge: 'Merge started',
+                clean: 'Cleaning up',
+            };
+            toast(label[action]);
+            void client.invalidateQueries();
+        },
+        onError: (error) => toast(error.message, true),
     });
 }
 
