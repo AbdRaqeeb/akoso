@@ -34,7 +34,7 @@ with `Accept:` lines.
   - Accept: `alakoso init` on an aroom-managed repo produces an equivalent config.
 - [x] **P0.6 Git** — `packages/git`: worktrees, branches, squash merge with reset on conflict, push fast-forward only, inventory.
   - Accept: tests on temp repos for merge, conflict reset, and refusing a forced push.
-- [ ] **P0.7 Native issues** — issue repository in core: create, edit, status, priority, assignee, parent, blocked-by, labels, comments; checkout lock so one run owns an issue; `alakoso issue new|list|edit|close`.
+- [x] **P0.7 Native issues** — issue repository in core: create, edit, status, priority, assignee, parent, blocked-by, labels, comments; checkout lock so one run owns an issue; `alakoso issue new|list|edit|close`.
   - Accept: next issue skips open blockers; two schedulers never claim the same issue.
 - [ ] **P0.8 Task sources** — `adapters/sources/markdown`, `files`, `github` sync into issues; completion written back.
   - Accept: aroom's PLAN.md formats parse the same; a merge ticks the box.

@@ -10,6 +10,7 @@ import pkg from '../../../package.json';
 import { adapters } from './commands/adapters';
 import { config } from './commands/config';
 import { doctor } from './commands/doctor';
+import { issue } from './commands/issue';
 import { add, init, projects, remove, track } from './commands/projects';
 import { UsageError } from './context';
 
@@ -22,6 +23,7 @@ const COMMANDS: Record<string, Command> = {
     remove: { run: remove, help: 'remove <project>            Unregister (the repo is untouched)' },
     projects: { run: projects, help: 'projects [--json]           List registered projects' },
     config: { run: config, help: 'config <project> [key] [v]  Show, read or set a config key' },
+    issue: { run: issue, help: 'issue <command>             Create, list, edit, close, comment on issues' },
     adapters: { run: adapters, help: 'adapters                    List runners and task sources' },
     doctor: { run: doctor, help: 'doctor                      Check database, git, bash, runners, projects' },
 };

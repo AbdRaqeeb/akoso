@@ -63,3 +63,36 @@ test('friendly errors, no stack traces', () => {
     expect(cli('nonsense').code).toBe(2);
     expect(cli('--version').out).toMatch(/^alakoso \d+\.\d+\.\d+/);
 });
+
+test('issue commands', () => {
+    const repo = join(root, 'issues-repo');
+    git(root, 'init', '-q', '-b', 'main', repo);
+    git(repo, '-c', 'user.email=t@e.com', '-c', 'user.name=t', 'commit', '-q', '--allow-empty', '-m', 'init');
+    expect(cli('init', repo).code).toBe(0);
+    const p = ['-p', 'issues-repo'];
+    expect(
+        cli('issue', 'new', 'Set up auth', ...p, '--priority', 'high', '--label', 'api', '--accept', 'login works').out
+    ).toContain('Created T-1');
+    expect(cli('issue', 'new', 'Profile page', ...p, '--blocked-by', 'T-1').out).toContain('Created T-2');
+    expect(cli('issue', 'next', ...p).out).toContain('T-1');
+    const list = cli('issue', 'list', ...p).out;
+    expect(list).toContain('T-1');
+    expect(list).toContain('waits on T-1');
+    expect(cli('issue', 'comment', 'T-1', 'Use', 'sessions', ...p, '--author', 'me').code).toBe(0);
+    const shown = cli('issue', 'show', 'T-1', ...p).out;
+    expect(shown).toContain('priority high');
+    expect(shown).toContain('login works');
+    expect(shown).toContain('me: Use sessions');
+    expect(cli('issue', 'close', 'T-1', ...p).out).toContain('T-1 is done');
+    expect(cli('issue', 'next', ...p).out).toContain('T-2');
+    expect(cli('issue', 'edit', 'T-2', ...p, '--status', 'in_review', '--assignee', 'verifier').out).toContain(
+        '@verifier'
+    );
+    expect(JSON.parse(cli('issue', 'list', ...p, '--all', '--json').out)).toHaveLength(2);
+    const loop = cli('issue', 'edit', 'T-1', ...p, '--blocked-by', 'T-2');
+    expect(loop.code).toBe(1);
+    expect(loop.err).toContain('loop');
+    const bad = cli('issue', 'edit', 'T-9', ...p, '--title', 'x');
+    expect(bad.code).toBe(1);
+    expect(bad.err).toContain('no issue T-9');
+});
