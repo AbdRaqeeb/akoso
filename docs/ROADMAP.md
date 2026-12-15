@@ -32,7 +32,7 @@ with `Accept:` lines.
   - Accept: kill-tree test leaves no children on macOS and Linux; Windows path covered in CI.
 - [x] **P0.5 Config and registry** — `packages/config`: projects in the DB, `.alakoso/config.json` per repo, detection for `alakoso init`, import of aroom's `.agent/config.json`.
   - Accept: `alakoso init` on an aroom-managed repo produces an equivalent config.
-- [ ] **P0.6 Git** — `packages/git`: worktrees, branches, squash merge with reset on conflict, push fast-forward only, inventory.
+- [x] **P0.6 Git** — `packages/git`: worktrees, branches, squash merge with reset on conflict, push fast-forward only, inventory.
   - Accept: tests on temp repos for merge, conflict reset, and refusing a forced push.
 - [ ] **P0.7 Native issues** — issue repository in core: create, edit, status, priority, assignee, parent, blocked-by, labels, comments; checkout lock so one run owns an issue; `alakoso issue new|list|edit|close`.
   - Accept: next issue skips open blockers; two schedulers never claim the same issue.

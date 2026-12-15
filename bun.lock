@@ -57,6 +57,13 @@
         "@alakoso/shared": "workspace:*",
       },
     },
+    "packages/git": {
+      "name": "@alakoso/git",
+      "version": "0.1.0",
+      "dependencies": {
+        "@alakoso/shared": "workspace:*",
+      },
+    },
     "packages/plugin-sdk": {
       "name": "@alakoso/plugin-sdk",
       "version": "0.1.0",
@@ -79,6 +86,8 @@
     "@alakoso/core": ["@alakoso/core@workspace:packages/core"],
 
     "@alakoso/db": ["@alakoso/db@workspace:packages/db"],
+
+    "@alakoso/git": ["@alakoso/git@workspace:packages/git"],
 
     "@alakoso/plugin-sdk": ["@alakoso/plugin-sdk@workspace:packages/plugin-sdk"],
 

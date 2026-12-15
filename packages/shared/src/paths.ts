@@ -9,6 +9,7 @@
  * Windows keeps all three under %LOCALAPPDATA%\alakoso.
  */
 
+import { realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 
@@ -38,4 +39,24 @@ export const stateDir = (): string => base('XDG_STATE_HOME', ['.local', 'state']
 export function dbPath(): string {
     const override = process.env.ALAKOSO_DB;
     return override ? expand(override) : join(dataDir(), `${APP}.db`);
+}
+
+/** The real path (symlinks resolved) if the path exists, else the expanded path. */
+export function realPath(path: string): string {
+    try {
+        return realpathSync(expand(path));
+    } catch {
+        return expand(path);
+    }
+}
+
+/**
+ * True if two paths name the same place. Compares real paths, because tools
+ * report them (on macOS /var is a symlink to /private/var), and ignores case
+ * on Windows.
+ */
+export function samePath(a: string, b: string): boolean {
+    const x = realPath(a);
+    const y = realPath(b);
+    return process.platform === 'win32' ? x.toLowerCase() === y.toLowerCase() : x === y;
 }

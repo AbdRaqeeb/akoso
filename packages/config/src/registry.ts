@@ -3,7 +3,7 @@
 import { existsSync } from 'node:fs';
 import { basename, join, sep } from 'node:path';
 import { type Database, writeTx } from '@alakoso/db';
-import { expand, nowIso } from '@alakoso/shared';
+import { nowIso, realPath } from '@alakoso/shared';
 
 export type ProjectMode = 'managed' | 'track';
 
@@ -42,7 +42,8 @@ export const getProject = (db: Database, name: string): ProjectRow | null =>
  * already points at the same path is replaced, so renaming works.
  */
 export function registerProject(db: Database, path: string, name?: string, mode: ProjectMode = 'managed'): ProjectRow {
-    const repo = expand(path);
+    // Real paths, so a repo reached through a symlink is still the same project.
+    const repo = realPath(path);
     assertGitRepo(repo);
     const project = name || basename(repo);
     if (!/^[A-Za-z0-9._-]+$/.test(project)) {
@@ -76,7 +77,7 @@ export function unregisterProject(db: Database, name: string): boolean {
 
 /** The registered project containing `cwd`, deepest first. */
 export function projectForPath(db: Database, cwd: string): ProjectRow | null {
-    const here = expand(cwd);
+    const here = realPath(cwd);
     const matches = listProjects(db).filter((p) => here === p.path || here.startsWith(p.path + sep));
     return matches.sort((a, b) => b.path.length - a.path.length)[0] ?? null;
 }

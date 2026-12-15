@@ -1,0 +1,13 @@
+{
+    "name": "@alakoso/git",
+    "version": "0.1.0",
+    "private": true,
+    "type": "module",
+    "description": "Git operations: worktrees, squash merges, conflict resolution, fast-forward push, inventory",
+    "exports": {
+        ".": "./src/index.ts"
+    },
+    "dependencies": {
+        "@alakoso/shared": "workspace:*"
+    }
+}
