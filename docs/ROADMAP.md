@@ -45,7 +45,7 @@ with `Accept:` lines.
   - Done: parsers and host tested against recorded stream shapes and a fake CLI. Still to do by hand once: `alakoso agent claude "…" --model haiku --cwd <scratch dir>`.
 - [x] **P0.11 Pipeline** — brief → research → build → checks → verify → fix loop → integration gate → merge → push; run state in the DB; artifacts on disk.
   - Accept: `alakoso run --mock` takes a task from todo to done on a temp repo, and the card moves across the board.
-- [ ] **P0.12 Scheduler and supervisor** — builder and verifier pools, merge queue, reboot recovery, stall detection, model rotation (everything in PORTING.md "Behaviour that must survive").
+- [x] **P0.12 Scheduler and supervisor** — builder and verifier pools, merge queue, reboot recovery, stall detection, model rotation (everything in PORTING.md "Behaviour that must survive").
   - Accept: kill the scheduler mid-build and mid-merge; after restart both recover.
 - [ ] **P0.13 Dashboard parity** — every aroom page and API endpoint: overview, needs you with diagnosis and fixes, conflict resolver, activity, git, preview, chat, token auth.
   - Accept: side by side with aroom on a test repo, the same problems show with the same fixes.

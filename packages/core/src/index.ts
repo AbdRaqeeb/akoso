@@ -5,4 +5,5 @@ export * from './registry';
 export * from './runner-host';
 export * from './runs';
 export * from './scheduler';
+export * from './supervisor';
 export * from './sync';

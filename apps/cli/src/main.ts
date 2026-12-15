@@ -14,6 +14,7 @@ import { doctor } from './commands/doctor';
 import { issue } from './commands/issue';
 import { add, init, projects, remove, track } from './commands/projects';
 import { clean, merge, run, runs } from './commands/run';
+import { pause, start, supervise, verify } from './commands/supervise';
 import { sync } from './commands/sync';
 import { token, ui } from './commands/ui';
 import { UsageError } from './context';
@@ -32,6 +33,13 @@ const COMMANDS: Record<string, Command> = {
     ui: { run: ui, help: 'ui [--host H] [--port P]    Serve the dashboard and board (default 127.0.0.1:4500)' },
     token: { run: token, help: 'token [--new | --clear]     Show, rotate or remove the dashboard sign-in token' },
     run: { run, help: 'run [task] [--mock] [--merge] Build, check, verify a task (the next ready one if omitted)' },
+    verify: { run: verify, help: 'verify <task> [-p project]  Verify a built run and mark it passed or fixing' },
+    start: { run: start, help: 'start <project>             Turn autopilot on for a project' },
+    pause: { run: pause, help: 'pause <project>             Turn autopilot off for a project' },
+    supervise: {
+        run: supervise,
+        help: 'supervise [--once]          Run the scheduler supervisor in the foreground',
+    },
     merge: {
         run: merge,
         help: 'merge <task>                Squash-merge a passed task, mark it done, push if enabled',

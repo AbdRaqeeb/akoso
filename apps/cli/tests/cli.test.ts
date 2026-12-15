@@ -96,3 +96,34 @@ test('issue commands', () => {
     expect(bad.code).toBe(1);
     expect(bad.err).toContain('no issue T-9');
 });
+
+test('start, pause and verify', () => {
+    const repo = join(root, 'auto');
+    mkdirSync(join(repo, 'docs'), { recursive: true });
+    git(root, 'init', '-q', '-b', 'main', repo);
+    git(repo, 'config', 'user.email', 't@e.com');
+    git(repo, 'config', 'user.name', 't');
+    writeFileSync(join(repo, 'docs', 'PLAN.md'), '- [ ] **M1.1 First** — go\n');
+    git(repo, 'add', '.');
+    git(repo, 'commit', '-q', '-m', 'init');
+    expect(cli('init', repo).code).toBe(0);
+    git(repo, 'add', '-A');
+    git(repo, 'commit', '-q', '-m', 'alakoso config');
+
+    const on = cli('start', 'auto');
+    expect(on.code).toBe(0);
+    expect(on.out).toContain('Autopilot on');
+    expect(JSON.parse(readFileSync(join(repo, '.alakoso', 'config.json'), 'utf8')).limits.autopilot).toBe(true);
+    const commit = Bun.spawnSync(['git', '-C', repo, 'log', '-1', '--format=%s']);
+    expect(commit.stdout.toString().trim()).toBe('chore: update alakoso config');
+
+    const off = cli('pause', 'auto');
+    expect(off.code).toBe(0);
+    expect(off.out).toContain('Autopilot off');
+    expect(cli('config', 'auto', 'limits.autopilot').out.trim()).toBe('false');
+
+    const none = cli('verify', 'T-1', '-p', 'auto');
+    expect(none.code).toBe(1);
+    expect(none.err).toContain('no run for T-1');
+    expect(cli('supervise', '--once').code).toBe(0);
+});

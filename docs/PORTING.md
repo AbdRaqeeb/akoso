@@ -77,6 +77,7 @@ Each was a real bug fix in aroom; each needs a test in the port.
 - When a run ends in needs-human or failed, the reason is also posted to the
   issue's thread, so it shows on the card.
 - Prompts end with `ALAKOSO_DONE` instead of `AGENT_ROOM_DONE`.
+- The scheduler runs in process: each builder, verifier and merge lane is a promise with its own `AbortController` instead of a child process, and active runs carry the scheduler's pid (recovery treats a run with this process's pid and no lane as orphaned).
 
 ## Order
 
