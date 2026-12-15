@@ -1,6 +1,6 @@
 /** Issue SQL: issues, deps, labels and comments. No events, no business rules. */
 
-import { type Database, ISSUE_STATUSES, type IssueStatus, writeTx } from '@alakoso/db';
+import { ISSUE_STATUSES, type IssueStatus, writeTx } from '@alakoso/db';
 import { appError, dumps, loads, nowIso, pidAlive } from '@alakoso/shared';
 import {
     CLOSED_STATUSES,
@@ -96,7 +96,9 @@ export function newIssueRepository({ DB }: IssueStore): IssueRepository {
     const db = DB;
 
     function idOf(project: string, key: string): number {
-        const row = db.query('SELECT id FROM issues WHERE project = ? AND key = ?').get(project, key) as { id: number } | null;
+        const row = db.query('SELECT id FROM issues WHERE project = ? AND key = ?').get(project, key) as {
+            id: number;
+        } | null;
         if (!row) throw appError('issue/not-found', `no issue ${key} in ${project}`);
         return row.id;
     }
@@ -150,7 +152,9 @@ export function newIssueRepository({ DB }: IssueStore): IssueRepository {
     }
 
     function nextKey(project: string): string {
-        const rows = db.query("SELECT key FROM issues WHERE project = ? AND key GLOB 'T-[0-9]*'").all(project) as { key: string }[];
+        const rows = db.query("SELECT key FROM issues WHERE project = ? AND key GLOB 'T-[0-9]*'").all(project) as {
+            key: string;
+        }[];
         const max = rows.reduce((m, r) => Math.max(m, Number(r.key.slice(2)) || 0), 0);
         return `T-${max + 1}`;
     }
@@ -186,7 +190,10 @@ export function newIssueRepository({ DB }: IssueStore): IssueRepository {
         if (id === blockerId) throw appError('issue/conflict', 'an issue cannot block itself');
         if (waitsOn(blockerId, id)) {
             const blocker = db.query('SELECT key FROM issues WHERE id = ?').get(blockerId) as { key: string };
-            throw appError('issue/conflict', `${blocker.key} already waits on this issue in ${project}; that would make a loop`);
+            throw appError(
+                'issue/conflict',
+                `${blocker.key} already waits on this issue in ${project}; that would make a loop`
+            );
         }
         db.run('INSERT OR IGNORE INTO issue_deps (issue_id, blocked_by_id) VALUES (?, ?)', [id, blockerId]);
     }
@@ -196,12 +203,17 @@ export function newIssueRepository({ DB }: IssueStore): IssueRepository {
         if (!title) throw appError('issue/invalid', 'an issue needs a title');
         const issue = writeTx(db, () => {
             const key = input.key?.trim() || nextKey(input.project);
-            if (get(input.project, key)) throw appError('issue/conflict', `issue ${key} already exists in ${input.project}`);
+            if (get(input.project, key))
+                throw appError('issue/conflict', `issue ${key} already exists in ${input.project}`);
             const now = nowIso();
             const parentId = input.parentKey ? idOf(input.project, input.parentKey) : null;
             const position =
                 input.position ??
-                (db.query('SELECT COALESCE(MAX(position), 0) + 1 AS p FROM issues WHERE project = ?').get(input.project) as { p: number }).p;
+                (
+                    db
+                        .query('SELECT COALESCE(MAX(position), 0) + 1 AS p FROM issues WHERE project = ?')
+                        .get(input.project) as { p: number }
+                ).p;
             const status = checkStatus(input.status ?? 'todo');
             db.run(
                 `INSERT INTO issues (project, key, title, body, acceptance, status, priority, assignee, parent_id, source, source_ref, position, created_at, updated_at, closed_at)
@@ -226,7 +238,8 @@ export function newIssueRepository({ DB }: IssueStore): IssueRepository {
             );
             const id = idOf(input.project, key);
             setLabelsById(id, input.labels ?? []);
-            for (const blocker of input.blockedBy ?? []) addBlockerById(input.project, id, idOf(input.project, blocker));
+            for (const blocker of input.blockedBy ?? [])
+                addBlockerById(input.project, id, idOf(input.project, blocker));
             return require(input.project, key);
         });
         return issue;
@@ -254,7 +267,10 @@ export function newIssueRepository({ DB }: IssueStore): IssueRepository {
             if (patch.parentKey !== undefined) {
                 const parentId = patch.parentKey ? idOf(project, patch.parentKey) : null;
                 if (parentId !== null && isDescendantOrSelf(parentId, before.id)) {
-                    throw appError('issue/conflict', `${patch.parentKey} is ${key} or one of its sub-issues; that would make a loop`);
+                    throw appError(
+                        'issue/conflict',
+                        `${patch.parentKey} is ${key} or one of its sub-issues; that would make a loop`
+                    );
                 }
                 set('parent_id', parentId);
             }
@@ -291,7 +307,10 @@ export function newIssueRepository({ DB }: IssueStore): IssueRepository {
     }
 
     function removeBlocker(project: string, key: string, blockerKey: string): Issue {
-        db.run('DELETE FROM issue_deps WHERE issue_id = ? AND blocked_by_id = ?', [idOf(project, key), idOf(project, blockerKey)]);
+        db.run('DELETE FROM issue_deps WHERE issue_id = ? AND blocked_by_id = ?', [
+            idOf(project, key),
+            idOf(project, blockerKey),
+        ]);
         return require(project, key);
     }
 
@@ -305,7 +324,11 @@ export function newIssueRepository({ DB }: IssueStore): IssueRepository {
         return rows.map((r) => r.key);
     }
 
-    function comment(project: string, key: string, input: { author: string; body: string; authorKind?: Comment['authorKind']; runId?: number | null }): Comment {
+    function comment(
+        project: string,
+        key: string,
+        input: { author: string; body: string; authorKind?: Comment['authorKind']; runId?: number | null }
+    ): Comment {
         const body = input.body.trim();
         if (!body) throw appError('issue/invalid', 'a comment needs text');
         const id = idOf(project, key);
@@ -348,7 +371,10 @@ export function newIssueRepository({ DB }: IssueStore): IssueRepository {
         }));
     }
 
-    function ready(project: string, opts: { assignee?: string; isStale?: (owner: string | null) => boolean } = {}): Issue[] {
+    function ready(
+        project: string,
+        opts: { assignee?: string; isStale?: (owner: string | null) => boolean } = {}
+    ): Issue[] {
         const isStale = opts.isStale ?? lockIsStale;
         const rows = db
             .query(
@@ -365,7 +391,12 @@ export function newIssueRepository({ DB }: IssueStore): IssueRepository {
             .filter((i) => !i.lockedBy || isStale(i.lockedBy));
     }
 
-    function checkout(project: string, key: string, owner: string, isStale: (owner: string | null) => boolean = lockIsStale): Issue | null {
+    function checkout(
+        project: string,
+        key: string,
+        owner: string,
+        isStale: (owner: string | null) => boolean = lockIsStale
+    ): Issue | null {
         const result = writeTx(db, () => {
             const issue = require(project, key);
             if (CLOSED_STATUSES.includes(issue.status)) throw appError('issue/conflict', `${key} is ${issue.status}`);
@@ -381,7 +412,11 @@ export function newIssueRepository({ DB }: IssueStore): IssueRepository {
         return result.after;
     }
 
-    function claimNext(project: string, owner: string, opts: { assignee?: string; isStale?: (owner: string | null) => boolean } = {}): Issue | null {
+    function claimNext(
+        project: string,
+        owner: string,
+        opts: { assignee?: string; isStale?: (owner: string | null) => boolean } = {}
+    ): Issue | null {
         const result = writeTx(db, () => {
             const next = ready(project, opts)[0];
             if (!next) return null;
@@ -401,7 +436,10 @@ export function newIssueRepository({ DB }: IssueStore): IssueRepository {
         if (issue.lockedBy && issue.lockedBy !== owner) {
             throw appError('issue/conflict', `${key} is checked out by ${issue.lockedBy}, not ${owner}`);
         }
-        db.run('UPDATE issues SET locked_by = NULL, locked_at = NULL, updated_at = ? WHERE id = ?', [nowIso(), issue.id]);
+        db.run('UPDATE issues SET locked_by = NULL, locked_at = NULL, updated_at = ? WHERE id = ?', [
+            nowIso(),
+            issue.id,
+        ]);
         return status && status !== issue.status ? setStatus(project, key, status) : require(project, key);
     }
 

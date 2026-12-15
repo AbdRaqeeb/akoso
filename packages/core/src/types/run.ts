@@ -1,5 +1,5 @@
-import type { Database } from '@alakoso/db';
 import type { AgentRole, RunnerAdapter, RunnerEvent, RunResult } from '@alakoso/adapter-sdk';
+import type { Database } from '@alakoso/db';
 import type { HostOptions } from '../runner-host';
 
 export type EventKind = 'start' | 'say' | 'tool' | 'warn' | 'done' | 'exit' | 'log';
@@ -87,4 +87,3 @@ export interface RunService extends RunRepository {
 }
 
 export type { AgentRole };
-

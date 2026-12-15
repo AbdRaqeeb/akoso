@@ -1,11 +1,11 @@
 import type { EventBus, Registry } from '@alakoso/core';
 import { openDb } from '@alakoso/db';
-import { createApp } from './app';
-import { ChangeFeed } from './changes';
+import { createApplication } from './app';
+import { newChangeFeed } from './changes';
 
-export { createApp } from './app';
-export * from './auth';
-export { ChangeFeed } from './changes';
+export { COOKIE, clearToken, isLoopback, loadToken, newToken, sessionValue, tokenFile } from './api/middlewares/auth';
+export { createApplication } from './app';
+export { type ChangeFeed, newChangeFeed } from './changes';
 
 export interface ServeOptions {
     host: string;
@@ -21,9 +21,9 @@ export interface ServeOptions {
 /** Start the dashboard server. Returns a handle to stop it. */
 export function startServer(opts: ServeOptions) {
     const db = openDb(opts.dbPath);
-    const feed = new ChangeFeed(db);
+    const feed = newChangeFeed(db);
     feed.start();
-    const app = createApp({
+    const { app } = createApplication({
         db,
         feed,
         bus: opts.bus,

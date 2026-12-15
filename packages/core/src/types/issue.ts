@@ -54,7 +54,19 @@ export interface NewIssue {
 }
 
 export type IssuePatch = Partial<
-    Pick<NewIssue, 'title' | 'body' | 'acceptance' | 'status' | 'priority' | 'assignee' | 'parentKey' | 'labels' | 'position' | 'sourceRef'>
+    Pick<
+        NewIssue,
+        | 'title'
+        | 'body'
+        | 'acceptance'
+        | 'status'
+        | 'priority'
+        | 'assignee'
+        | 'parentKey'
+        | 'labels'
+        | 'position'
+        | 'sourceRef'
+    >
 >;
 
 export interface IssueFilter {
@@ -79,11 +91,19 @@ export interface IssueRepository {
     addBlocker(project: string, key: string, blockerKey: string): Issue;
     removeBlocker(project: string, key: string, blockerKey: string): Issue;
     openBlockers(project: string, key: string): string[];
-    comment(project: string, key: string, input: { author: string; body: string; authorKind?: Comment['authorKind']; runId?: number | null }): Comment;
+    comment(
+        project: string,
+        key: string,
+        input: { author: string; body: string; authorKind?: Comment['authorKind']; runId?: number | null }
+    ): Comment;
     comments(project: string, key: string): Comment[];
     ready(project: string, opts?: { assignee?: string; isStale?: (owner: string | null) => boolean }): Issue[];
     checkout(project: string, key: string, owner: string, isStale?: (owner: string | null) => boolean): Issue | null;
-    claimNext(project: string, owner: string, opts?: { assignee?: string; isStale?: (owner: string | null) => boolean }): Issue | null;
+    claimNext(
+        project: string,
+        owner: string,
+        opts?: { assignee?: string; isStale?: (owner: string | null) => boolean }
+    ): Issue | null;
     release(project: string, key: string, owner: string, status?: IssueStatus): Issue;
     counts(project: string): Record<IssueStatus, number>;
 }

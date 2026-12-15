@@ -28,16 +28,16 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
         headers: body === undefined ? {} : { 'content-type': 'application/json' },
         body: body === undefined ? undefined : JSON.stringify(body),
     });
-    const data = (await res.json().catch(() => ({}))) as { error?: string };
-    if (!res.ok) throw new ApiError(data.error ?? `${res.status} ${res.statusText}`, res.status);
-    return data as T;
+    const payload = (await res.json().catch(() => ({}))) as { message?: string; data?: T };
+    if (!res.ok) throw new ApiError(payload.message ?? `${res.status} ${res.statusText}`, res.status);
+    return payload.data as T;
 }
 
 async function textRequest(path: string): Promise<string> {
     const res = await fetch(path);
     if (!res.ok) {
-        const data = (await res.json().catch(() => ({}))) as { error?: string };
-        throw new ApiError(data.error ?? `${res.status} ${res.statusText}`, res.status);
+        const payload = (await res.json().catch(() => ({}))) as { message?: string };
+        throw new ApiError(payload.message ?? `${res.status} ${res.statusText}`, res.status);
     }
     return res.text();
 }

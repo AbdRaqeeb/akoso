@@ -16,5 +16,9 @@ export function appError(code: string, message: string, extra?: unknown): AppErr
 
 /** True when `error` carries a code (optionally matching `code`). */
 export function isAppError(error: unknown, code?: string): error is AppError {
-    return error instanceof Error && typeof (error as AppError).code === 'string' && (code === undefined || (error as AppError).code === code);
+    return (
+        error instanceof Error &&
+        typeof (error as AppError).code === 'string' &&
+        (code === undefined || (error as AppError).code === code)
+    );
 }

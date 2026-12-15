@@ -18,16 +18,17 @@
  */
 
 import { join, normalize, sep } from 'node:path';
+import type { EventBus } from '@alakoso/core';
 import { createRepositories, createServices, newEventBus, Registry } from '@alakoso/core';
-import type { Database, EventBus } from '@alakoso/core';
+import type { Database } from '@alakoso/db';
 import { isAppError } from '@alakoso/shared';
 import { Hono } from 'hono';
 import { HTTPException } from 'hono/http-exception';
 import * as httpServices from './api';
 import { authMiddleware, loadToken } from './api/middlewares';
-import { newChangeFeed, type ChangeFeed } from './changes';
-import type { Server } from './types/server';
+import { type ChangeFeed, newChangeFeed } from './changes';
 import { HttpStatusCode } from './types/enums';
+import type { Server } from './types/server';
 
 export interface ApplicationOptions {
     db: Database;
@@ -79,14 +80,16 @@ export function createApplication(opts: ApplicationOptions): Server {
 
     app.onError((error, c) => {
         if (error instanceof HTTPException) {
-            return c.json({ message: error.message, data: null }, error.status);
+            c.status(error.status as import('hono/utils/http-status').ContentfulStatusCode);
+            return c.json({ message: error.message, data: null });
         }
         if (isAppError(error)) {
-            const status = statusForCode(error.code);
-            return c.json({ message: error.message, data: null }, status);
+            c.status(statusForCode(error.code) as import('hono/utils/http-status').ContentfulStatusCode);
+            return c.json({ message: error.message, data: null });
         }
         console.error(error);
-        return c.json({ message: 'internal error', data: null }, 500);
+        c.status(500);
+        return c.json({ message: 'internal error', data: null });
     });
 
     app.use('*', authMiddleware(opts.token ?? loadToken));

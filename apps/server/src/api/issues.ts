@@ -1,16 +1,8 @@
-import type { Context } from 'hono';
 import { getProject, loadProject } from '@alakoso/config';
-import {
-    cleanTask,
-    type IssuePatch,
-    Issues,
-    mergeTask,
-    type PipelineContext,
-    runTask,
-    verifyTask,
-} from '@alakoso/core';
+import { cleanTask, type IssuePatch, mergeTask, type PipelineContext, runTask, verifyTask } from '@alakoso/core';
 import { type Database, ISSUE_STATUSES, type IssueStatus, writeTx } from '@alakoso/db';
-import { errorResponse, serverErrorResponse, successResponse, bad } from '../lib/response';
+import type { Context } from 'hono';
+import { bad, errorResponse, serverErrorResponse, successResponse } from '../lib/response';
 import { issueCreateSchema, issuePatchSchema, runActionSchema } from '../lib/validations';
 import type { Router, Server } from '../types';
 import { HttpStatusCode } from '../types/enums';
@@ -28,12 +20,12 @@ export function issuesHttpService(server: Server) {
         router.post('/projects/:project/issues/:key/run', runAction);
     }
 
-    function repo(): Issues {
-        return new Issues(server.db, server.bus);
+    function repo() {
+        return server.services.issue;
     }
 
-    function project(name: string): string {
-        if (!getProject(server.db, name)) throw bad(`unknown project: ${name}`, HttpStatusCode.NotFound);
+    function project(name: string | undefined): string {
+        if (!name || !getProject(server.db, name)) throw bad(`unknown project: ${name ?? ''}`, HttpStatusCode.NotFound);
         return name;
     }
 
@@ -76,7 +68,11 @@ export function issuesHttpService(server: Server) {
             const name = project(context.req.param('project'));
             const parsed = issueCreateSchema.safeParse(await body<unknown>(context));
             if (!parsed.success) {
-                return errorResponse(context, HttpStatusCode.BadRequest, parsed.error.issues[0]?.message ?? 'invalid body');
+                return errorResponse(
+                    context,
+                    HttpStatusCode.BadRequest,
+                    parsed.error.issues[0]?.message ?? 'invalid body'
+                );
             }
             const input = parsed.data;
             const created = repo().create({
@@ -102,7 +98,10 @@ export function issuesHttpService(server: Server) {
         try {
             const name = project(context.req.param('project'));
             const input = await body<{ keys?: unknown }>(context);
-            const keys = Array.isArray(input.keys) && input.keys.every((k) => typeof k === 'string') ? (input.keys as string[]) : [];
+            const keys =
+                Array.isArray(input.keys) && input.keys.every((k) => typeof k === 'string')
+                    ? (input.keys as string[])
+                    : [];
             writeTx(server.db, () => {
                 const found = keys.map((key) => repo().require(name, key));
                 const slots = found.map((i) => i.position).sort((a, b) => a - b);
@@ -122,7 +121,7 @@ export function issuesHttpService(server: Server) {
     function get(context: Context) {
         try {
             const name = project(context.req.param('project'));
-            const key = context.req.param('key');
+            const key = context.req.param('key') ?? '';
             const data = {
                 ...repo().require(name, key),
                 comments: repo().comments(name, key),
@@ -139,7 +138,11 @@ export function issuesHttpService(server: Server) {
             const name = project(context.req.param('project'));
             const parsed = issuePatchSchema.safeParse(await body<unknown>(context));
             if (!parsed.success) {
-                return errorResponse(context, HttpStatusCode.BadRequest, parsed.error.issues[0]?.message ?? 'invalid body');
+                return errorResponse(
+                    context,
+                    HttpStatusCode.BadRequest,
+                    parsed.error.issues[0]?.message ?? 'invalid body'
+                );
             }
             const patchBody: IssuePatch = {
                 title: parsed.data.title,
@@ -151,7 +154,7 @@ export function issuesHttpService(server: Server) {
                 assignee: parsed.data.assignee,
                 parentKey: parsed.data.parentKey,
             };
-            const data = repo().update(name, context.req.param('key'), patchBody);
+            const data = repo().update(name, context.req.param('key') ?? '', patchBody);
             server.feed.check(true);
             return successResponse(context, HttpStatusCode.Ok, 'Issue updated', data);
         } catch (error) {
@@ -166,7 +169,7 @@ export function issuesHttpService(server: Server) {
             const text = typeof input.body === 'string' ? input.body : undefined;
             if (!text?.trim()) throw bad('comment text is required');
             const author = (typeof input.author === 'string' && input.author) || 'you';
-            const data = repo().comment(name, context.req.param('key'), { author, body: text });
+            const data = repo().comment(name, context.req.param('key') ?? '', { author, body: text });
             server.feed.check(true);
             return successResponse(context, HttpStatusCode.Created, 'Comment added', data);
         } catch (error) {
@@ -180,7 +183,7 @@ export function issuesHttpService(server: Server) {
             const input = await body<{ key?: unknown }>(context);
             const blocker = typeof input.key === 'string' ? input.key : undefined;
             if (!blocker) throw bad('key is required');
-            const data = repo().addBlocker(name, context.req.param('key'), blocker);
+            const data = repo().addBlocker(name, context.req.param('key') ?? '', blocker);
             server.feed.check(true);
             return successResponse(context, HttpStatusCode.Ok, 'Blocker added', data);
         } catch (error) {
@@ -191,7 +194,7 @@ export function issuesHttpService(server: Server) {
     function removeBlocker(context: Context) {
         try {
             const name = project(context.req.param('project'));
-            const data = repo().removeBlocker(name, context.req.param('key'), context.req.param('other'));
+            const data = repo().removeBlocker(name, context.req.param('key') ?? '', context.req.param('other') ?? '');
             server.feed.check(true);
             return successResponse(context, HttpStatusCode.Ok, 'Blocker removed', data);
         } catch (error) {
@@ -202,10 +205,14 @@ export function issuesHttpService(server: Server) {
     async function runAction(context: Context) {
         try {
             const name = project(context.req.param('project'));
-            const key = context.req.param('key');
+            const key = context.req.param('key') ?? '';
             const parsed = runActionSchema.safeParse(await body<unknown>(context));
             if (!parsed.success) {
-                return errorResponse(context, HttpStatusCode.BadRequest, parsed.error.issues[0]?.message ?? 'invalid action');
+                return errorResponse(
+                    context,
+                    HttpStatusCode.BadRequest,
+                    parsed.error.issues[0]?.message ?? 'invalid action'
+                );
             }
             const { action, note } = parsed.data;
             repo().require(name, key);
@@ -225,7 +232,10 @@ export function issuesHttpService(server: Server) {
                     else if (action === 'merge') await mergeTask(ctx, key, { autoFix: true });
                     else cleanTask(ctx, key);
                 } catch (error) {
-                    console.error(`[alakoso] ${name}/${key} ${action} failed:`, error instanceof Error ? error.message : error);
+                    console.error(
+                        `[alakoso] ${name}/${key} ${action} failed:`,
+                        error instanceof Error ? error.message : error
+                    );
                 } finally {
                     server.feed.check(true);
                 }

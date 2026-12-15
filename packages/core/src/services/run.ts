@@ -5,10 +5,10 @@ import { join } from 'node:path';
 import type { RunnerEvent } from '@alakoso/adapter-sdk';
 import type { Database } from '@alakoso/db';
 import { nowIso } from '@alakoso/shared';
+import { newRunRepository } from '../repositories/run';
 import { startRun } from '../runner-host';
 import type { Repository } from '../types/repository';
 import type { AgentSessionInput, EventKind, RunEvent, RunService } from '../types/run';
-import { newRunRepository } from '../repositories/run';
 
 /** One line of event text: whitespace collapsed, at most 300 characters. */
 export function eventText(text: string): string {

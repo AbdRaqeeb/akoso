@@ -2,21 +2,20 @@ import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { type Database, openDb } from '@alakoso/db';
-import type { Hono } from 'hono';
-import { ChangeFeed, COOKIE, createApp, isLoopback, sessionValue } from '../src';
+import { openDb } from '@alakoso/db';
+import { COOKIE, createApplication, isLoopback, newChangeFeed, sessionValue } from '../../src';
 
 const TOKEN = 'secret-token-123';
 let dir: string;
-let db: Database;
-let app: Hono;
+let db: ReturnType<typeof openDb>;
+let app: ReturnType<typeof createApplication>['app'];
 let token = TOKEN;
 
 beforeEach(() => {
     dir = mkdtempSync(join(tmpdir(), 'alakoso-auth-'));
     db = openDb(join(dir, 'a.db'));
     token = TOKEN;
-    app = createApp({ db, feed: new ChangeFeed(db), version: 't', token: () => token });
+    app = createApplication({ db, feed: newChangeFeed(db), version: 't', token: () => token }).app;
 });
 afterEach(() => {
     db.close();
@@ -50,7 +49,6 @@ describe('dashboard access', () => {
         const cookie = sessionCookie(res);
         expect(cookie).toBe(`${COOKIE}=${sessionValue(TOKEN)}`);
         expect((await app.request(`${H}/api/projects`, { headers: { cookie } })).status).toBe(200);
-        // Rotating the token signs everyone out.
         token = 'rotated';
         expect((await app.request(`${H}/api/projects`, { headers: { cookie } })).status).toBe(401);
     });

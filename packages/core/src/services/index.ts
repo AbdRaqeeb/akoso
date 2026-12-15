@@ -5,7 +5,7 @@ import { newIssueService } from './issue';
 import { newRunService } from './run';
 
 export { newIssueService, newIssueServiceFromDb } from './issue';
-export { newRunService, eventText, toRunEvent } from './run';
+export { eventText, newRunService, toRunEvent } from './run';
 
 /** Build every service over the repositories plus shared dependencies. */
 export function createServices(repo: Repository, deps: { bus?: EventBus }): Services {

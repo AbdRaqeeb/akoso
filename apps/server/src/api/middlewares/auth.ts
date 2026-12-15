@@ -14,8 +14,8 @@ import { chmodSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:
 import { isIP } from 'node:net';
 import { dirname, join } from 'node:path';
 import { configDir } from '@alakoso/shared';
-import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
 import type { Context, MiddlewareHandler } from 'hono';
+import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
 import { project } from '../../project';
 
 export const COOKIE = project.cookieName;

@@ -3,7 +3,7 @@ import type { Repository } from '../types/repository';
 import { newIssueRepository } from './issue';
 import { newRunRepository } from './run';
 
-export { newIssueRepository, lockOwner, lockIsStale } from './issue';
+export { lockIsStale, lockOwner, newIssueRepository } from './issue';
 export { newRunRepository } from './run';
 
 /** Build every repository over one database handle. */

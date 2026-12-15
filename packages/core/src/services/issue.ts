@@ -1,9 +1,9 @@
 /** Issue service: the repository plus events on the bus. */
 
 import type { EventBus } from '../events';
+import { newIssueRepository } from '../repositories/issue';
 import type { IssueService, IssueStore } from '../types/issue';
 import type { Repository } from '../types/repository';
-import { newIssueRepository } from '../repositories/issue';
 
 export function newIssueService(repo: Repository, deps: { bus?: EventBus }): IssueService {
     const issues = repo.issue;
@@ -23,7 +23,13 @@ export function newIssueService(repo: Repository, deps: { bus?: EventBus }): Iss
         const before = issues.get(project, key);
         const after = issues.update(project, key, patch);
         if (after.status !== before?.status) {
-            emit({ type: 'issue.status_changed', project, key, from: before?.status ?? after.status, to: after.status });
+            emit({
+                type: 'issue.status_changed',
+                project,
+                key,
+                from: before?.status ?? after.status,
+                to: after.status,
+            });
         }
         return after;
     }
@@ -32,12 +38,7 @@ export function newIssueService(repo: Repository, deps: { bus?: EventBus }): Iss
         return update(project, key, { status });
     }
 
-    function checkout(
-        project: string,
-        key: string,
-        owner: string,
-        isStale?: (owner: string | null) => boolean
-    ) {
+    function checkout(project: string, key: string, owner: string, isStale?: (owner: string | null) => boolean) {
         const before = issues.get(project, key);
         const after = issues.checkout(project, key, owner, isStale);
         if (after && before && before.status !== 'in_progress') {
@@ -46,7 +47,11 @@ export function newIssueService(repo: Repository, deps: { bus?: EventBus }): Iss
         return after;
     }
 
-    function claimNext(project: string, owner: string, opts?: { assignee?: string; isStale?: (owner: string | null) => boolean }) {
+    function claimNext(
+        project: string,
+        owner: string,
+        opts?: { assignee?: string; isStale?: (owner: string | null) => boolean }
+    ) {
         const after = issues.claimNext(project, owner, opts);
         if (after) {
             emit({ type: 'issue.status_changed', project, key: after.key, from: 'todo', to: 'in_progress' });

@@ -1,6 +1,6 @@
-import type { Hono } from 'hono';
 import type { createRepositories, createServices, EventBus, Registry } from '@alakoso/core';
 import type { Database } from '@alakoso/db';
+import type { Hono } from 'hono';
 import type { ChangeFeed } from '../changes';
 
 export type App = Hono;

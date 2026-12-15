@@ -1,8 +1,8 @@
 /** Run rows and the costs table: SQL only. */
 
+import type { RunResult } from '@alakoso/adapter-sdk';
 import { type Database, writeTx } from '@alakoso/db';
 import { nowIso } from '@alakoso/shared';
-import type { RunResult } from '@alakoso/adapter-sdk';
 import type { Run, RunCreate, RunRepository, RunStore, RunUpdate } from '../types/run';
 
 interface RunRow {
@@ -130,7 +130,11 @@ export function newRunRepository({ DB }: RunStore): RunRepository {
                     u.costUsd,
                 ]
             );
-            db.run('UPDATE runs SET cost_usd = round(cost_usd + ?, 6), updated_at = ? WHERE id = ?', [u.costUsd, nowIso(), run.id]);
+            db.run('UPDATE runs SET cost_usd = round(cost_usd + ?, 6), updated_at = ? WHERE id = ?', [
+                u.costUsd,
+                nowIso(),
+                run.id,
+            ]);
         });
     }
 
