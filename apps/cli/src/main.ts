@@ -7,6 +7,7 @@
 import { Registry } from '@alakoso/core';
 import { dbInfo } from '@alakoso/db';
 import mockRunner from '@alakoso/runner-mock';
+import { findBash, setProcessTitle } from '@alakoso/shared';
 import pkg from '../../../package.json';
 
 const HELP = `Alákòóso ${pkg.version}: a coordinator for teams of coding agents
@@ -39,6 +40,12 @@ async function doctor(): Promise<number> {
     console.log(`bun        ${Bun.version} (${process.platform}-${process.arch})`);
     console.log(`git        ${Bun.which('git') ?? 'MISSING'}`);
     if (!Bun.which('git')) ok = false;
+    try {
+        console.log(`bash       ${Bun.which(findBash()) ?? findBash()}`);
+    } catch (error) {
+        ok = false;
+        console.log(`bash       MISSING: ${error instanceof Error ? error.message : String(error)}`);
+    }
     for (const runner of builtins().runners.values()) {
         const env = await runner.checkEnv();
         console.log(
@@ -61,6 +68,7 @@ function adapters(): number {
 
 async function main(argv: string[]): Promise<number> {
     const [command] = argv;
+    if (command && !command.startsWith('-')) setProcessTitle(command);
     switch (command) {
         case '--version':
         case '-v':

@@ -28,7 +28,7 @@ with `Accept:` lines.
   - Accept: concurrent creation and concurrent writers from several processes never fail; tests cover migrations from empty.
 - [x] **P0.3 Adapter and plugin SDKs** — CLI and custom runners, task sources, plugins with events; Registry and EventBus in core; mock runner.
   - Accept: a plugin loaded from a file path registers a source and receives events; a failing handler never stops the others.
-- [ ] **P0.4 Process helpers** — `packages/shared/process.ts`: spawn through login bash (Git Bash on Windows), env script, timeout, kill process tree, UTF-8 output, process titles.
+- [x] **P0.4 Process helpers** — `packages/shared/process.ts`: spawn through login bash (Git Bash on Windows), env script, timeout, kill process tree, UTF-8 output, process titles.
   - Accept: kill-tree test leaves no children on macOS and Linux; Windows path covered in CI.
 - [ ] **P0.5 Config and registry** — `packages/config`: projects in the DB, `.alakoso/config.json` per repo, detection for `alakoso init`, import of aroom's `.agent/config.json`.
   - Accept: `alakoso init` on an aroom-managed repo produces an equivalent config.
