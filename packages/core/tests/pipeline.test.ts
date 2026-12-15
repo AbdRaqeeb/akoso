@@ -23,6 +23,7 @@ import {
     readEvents,
     runTask,
     syncSource,
+    verifyTask,
 } from '../src';
 
 const PLAN = `# Plan
@@ -286,6 +287,41 @@ describe('resume and failure kinds', () => {
             (e) => e.actor === 'alakoso' && e.kind === 'start'
         );
         expect(starts).toHaveLength(2);
+    });
+
+    test('verifyTask verifies a built run in the same row; the card is in review', async () => {
+        const built = await runTask(ctx, 'M1.1', { stopAfterChecks: true });
+        expect(built.state).toBe('built');
+        const verified = await verifyTask(ctx, 'M1.1');
+        expect(verified.id).toBe(built.id);
+        expect(verified).toMatchObject({ state: 'passed', step: 'ready to merge', data: { verdict: 'PASS' } });
+        expect(new Issues(db).require('app', 'M1.1').status).toBe('in_review');
+        expect(new Issues(db).require('app', 'M1.1').lockedBy).toBeNull();
+        expect(existsSync(join(verified.artifactDir as string, 'diff.patch'))).toBe(true);
+        expect(existsSync(join(verified.artifactDir as string, 'verify.md'))).toBe(true);
+        // Already passed: returned unchanged.
+        expect((await verifyTask(ctx, 'M1.1')).state).toBe('passed');
+    });
+
+    test('verifyTask sends a failing verification to fixing with the mock blocker', async () => {
+        const built = await runTask(ctx, 'M1.1', { stopAfterChecks: true });
+        process.env.ALAKOSO_MOCK_FAIL_FIRST = '1';
+        const failed = await verifyTask(ctx, 'M1.1');
+        expect(failed.id).toBe(built.id);
+        expect(failed).toMatchObject({ state: 'fixing', step: 'fix round 1', data: { verdict: 'FAIL' } });
+        expect(String(failed.data.issues)).toContain('mock failure');
+    });
+
+    test('verifyTask refuses a missing or non-built run and a missing worktree', async () => {
+        await expect(verifyTask(ctx, 'M1.3')).rejects.toBeInstanceOf(PipelineError);
+        const built = await runTask(ctx, 'M1.1', { stopAfterChecks: true });
+        await expect(verifyTask(ctx, 'M1.3')).rejects.toThrow(/no run/);
+        // A merged/done run is not built.
+        const passed = await verifyTask(ctx, 'M1.1');
+        expect(passed.state).toBe('passed');
+        await mergeTask(ctx, 'M1.1');
+        await expect(verifyTask(ctx, 'M1.1')).rejects.toThrow(/not built/);
+        expect(built.state).toBe('built');
     });
 
     test('a quota failure is recorded as transient; a plain failure is not', async () => {

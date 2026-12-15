@@ -671,6 +671,142 @@ export async function runTask(ctx: PipelineContext, key: string, opts: RunTaskOp
     }
 }
 
+export interface VerifyTaskOptions {
+    /** Per-role runner/model for this run only. */
+    overrides?: RunTaskOptions['overrides'];
+}
+
+/**
+ * Verify a run that has already been built, without rebuilding it (the
+ * scheduler calls this when a builder lane stops after its checks pass).
+ */
+export async function verifyTask(ctx: PipelineContext, key: string, opts: VerifyTaskOptions = {}): Promise<Run> {
+    const { db, project } = ctx;
+    const runs = new Runs(db);
+    const issues = new Issues(db, ctx.bus);
+    const latest = latestRun(db, project.project, key);
+    if (!latest) throw new PipelineError(`no run for ${key}`);
+    if (latest.state === 'passed') return latest;
+    if (latest.state !== 'built') throw new PipelineError(`${key} is ${latest.state}, not built`);
+    const worktree = latest.worktree || worktreeFor(project, key);
+    const branch = latest.branch || branchFor(key);
+    if (!worktreeExists(project.repo, worktree)) throw new PipelineError(`${key} has no worktree`);
+    if (!branchExists(project.repo, branch)) throw new PipelineError(`${key} has no branch`);
+    abortMerge(worktree);
+
+    const owner = lockOwner(`run:${key}`);
+    if (!issues.checkout(project.project, key, owner)) {
+        throw new PipelineError(`${key} is checked out by ${issues.require(project.project, key).lockedBy}`);
+    }
+    try {
+        if (!latest.artifactDir) {
+            const dir = join(runsRootOf(ctx), slug(key), String(latest.id));
+            mkdirSync(dir, { recursive: true });
+            db.run('UPDATE runs SET artifact_dir = ? WHERE id = ?', [dir, latest.id]);
+        }
+        const c = new RunControl(ctx, runs.get(latest.id) as Run);
+        const round = Number(c.data.round ?? 1) || 1;
+        const baseSha = String(c.data.base_sha ?? '');
+        const fixRounds = project.limits.fix_rounds;
+        try {
+            c.state('verifying', `verifier round ${round}`, { pid: process.pid });
+            c.event('alakoso', 'log', `verifier round ${round}`);
+            const includeE2e = needsE2e(project, worktree, baseSha);
+            writeFileSync(join(c.dir, 'diff.patch'), diff(worktree, baseSha));
+            const verifyPath = join(c.dir, 'verify.md');
+            if (existsSync(verifyPath)) unlinkSync(verifyPath);
+            const quote = (list: string[]) => list.map((x) => `\`${x}\``).join(', ');
+            const researchPath = typeof c.data.research === 'string' ? c.data.research : undefined;
+            const checked = await session(
+                c,
+                'verifier',
+                verifierPrompt({
+                    PROJECT: project.project,
+                    TASK: key,
+                    WORKTREE: worktree,
+                    BRANCH: branch,
+                    BASE: project.base_branch,
+                    BASE_SHA: baseSha,
+                    DIFF: join(c.dir, 'diff.patch'),
+                    BRIEF: join(c.dir, 'brief.md'),
+                    VERIFY: verifyPath,
+                    CHECKS: quote(checkCommands(project, includeE2e)) || '(none)',
+                    ROUND: round,
+                    RESEARCH_SECTION: researchPath
+                        ? `## Research\n\nThe builder was given \`${researchPath}\`. Check that the implementation matches the documented API/limits and does not rely on guessed behaviour.\n`
+                        : '',
+                }),
+                worktree,
+                { overrides: opts.overrides },
+                { ALAKOSO_VERIFY: verifyPath }
+            );
+            if (!checked.ok) {
+                const detail = checked.error?.message ?? `exit ${checked.exitCode}`;
+                c.event('verifier', 'warn', `verifier failed: ${detail}`);
+                if (!existsSync(verifyPath)) {
+                    throw new PipelineError(`verifier failed: ${detail}`, checked.error?.kind);
+                }
+            }
+            if (c.overBudget()) throw new PipelineError(`run budget exceeded ($${c.run.costUsd.toFixed(2)})`);
+            const verifierCommitted = commitVerifierChanges(worktree, key);
+            let { verdict, issues: issuesText } = parseVerify(verifyPath);
+            if (verdict === 'PASS' && verifierCommitted) {
+                if (!(await runChecks(c, worktree, needsE2e(project, worktree, baseSha)))) {
+                    verdict = 'FAIL';
+                    issuesText = `The verifier's added tests failed:\n\n${failedCheckLogs(c.data.checks as Record<string, CheckResult>)}`;
+                }
+            }
+            if (verdict === 'PASS') {
+                const gate = await integrationGate(
+                    project,
+                    worktree,
+                    join(c.dir, 'pre-merge'),
+                    (t) => c.event('integration', 'log', t),
+                    ctx.signal
+                );
+                if (!gate.ok) {
+                    verdict = 'FAIL';
+                    issuesText = gate.detail;
+                }
+            }
+            if (verdict === 'PASS') {
+                c.state('passed', 'ready to merge', { verdict: 'PASS', issues: null }, true);
+                c.event('alakoso', 'done', 'PASS: branch ready to merge');
+                return c.run;
+            }
+            let exhausted = round > fixRounds;
+            const integrationConflict = verdict === 'FAIL' && issuesText.includes('conflicts with the current');
+            const integrationAttempts = Number(c.data.integration_failures ?? 0);
+            const extra: Record<string, unknown> = {};
+            if (exhausted && integrationConflict && integrationAttempts < 1) {
+                exhausted = false;
+                extra.integration_failures = integrationAttempts + 1;
+            }
+            if (exhausted) {
+                c.state('needs-human', 'verification failed', { verdict: 'FAIL', issues: issuesText, ...extra }, true);
+                c.event('alakoso', 'warn', 'FAIL — needs a human');
+                c.say(
+                    `Verification failed after ${round} round${round === 1 ? '' : 's'}.\n\n${issuesText.slice(0, 3000)}`
+                );
+            } else {
+                c.state('fixing', `fix round ${round}`, { verdict: 'FAIL', issues: issuesText, ...extra });
+                c.event('alakoso', 'warn', 'FAIL — sending back to builder');
+            }
+            return c.run;
+        } catch (error) {
+            const message = error instanceof Error ? error.message : String(error);
+            const kind = error instanceof PipelineError ? (error.kind ?? null) : null;
+            c.state('failed', 'verifier error', { error: message.slice(0, 3000), error_kind: kind }, true);
+            c.event('alakoso', 'warn', message.slice(0, 280));
+            c.say(`The verification failed: ${message.slice(0, 2000)}`);
+            return c.run;
+        }
+    } finally {
+        const now = issues.get(project.project, key);
+        if (now?.lockedBy === owner) issues.release(project.project, key, owner);
+    }
+}
+
 /** A cross-process lock for merging into a project's base branch. */
 function withMergeLock<T>(root: string, key: string, fn: () => Promise<T>): Promise<T> {
     const path = join(root, 'merge.lock');
