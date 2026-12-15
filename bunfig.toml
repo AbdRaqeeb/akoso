@@ -1,0 +1,3 @@
+[test]
+# Git-heavy tests (worktrees, merges, schedulers) are slow on Windows runners.
+timeout = 60000

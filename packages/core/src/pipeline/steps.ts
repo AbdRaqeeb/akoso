@@ -13,7 +13,7 @@ import {
     readFileSync,
     writeFileSync,
 } from 'node:fs';
-import { dirname, join, relative } from 'node:path';
+import { dirname, join, relative, sep } from 'node:path';
 import type { ResolvedProject } from '@alakoso/config';
 import { abortMerge, changedFiles, git, trialMerge } from '@alakoso/git';
 import { bashCommand, slug, stream, tail } from '@alakoso/shared';
@@ -202,7 +202,7 @@ export function existingResearch(project: ResolvedProject, worktree: string, key
     const found = readdirSync(dir)
         .filter((f) => f.startsWith(prefix) && f.endsWith('.md'))
         .sort();
-    return found[0] ? relative(worktree, join(dir, found[0])) : undefined;
+    return found[0] ? relative(worktree, join(dir, found[0])).split(sep).join('/') : undefined;
 }
 
 export function commitMessage(issue: Pick<Issue, 'key' | 'title'>, kind = 'feat'): string {

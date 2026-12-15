@@ -11,7 +11,7 @@
  */
 
 import { existsSync, mkdirSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, relative, sep } from 'node:path';
 import type { AgentRole, RunnerAdapter } from '@alakoso/adapter-sdk';
 import type { ResolvedProject } from '@alakoso/config';
 import type { Database, IssueStatus } from '@alakoso/db';
@@ -311,7 +311,8 @@ async function research(
         return found;
     }
     const output = join(worktree, project.research.dir, `${slug(issue.key)}-${slug(issue.title).slice(0, 50)}.md`);
-    const rel = output.slice(worktree.length + 1);
+    // Forward slashes on every platform: this path goes into prompts, the brief and git.
+    const rel = relative(worktree, output).split(sep).join('/');
     mkdirSync(join(worktree, project.research.dir), { recursive: true });
     c.state('researching', 'research', { research: rel });
     c.event('alakoso', 'log', `researching ${issue.key} → ${rel}`);

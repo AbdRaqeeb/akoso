@@ -46,6 +46,8 @@ interface Lane {
     controller: AbortController;
     startedAt: number;
     stalled: boolean;
+    /** Settles when the lane's work has finished (never rejects). */
+    done?: Promise<void>;
 }
 
 interface Completion {
@@ -673,7 +675,7 @@ export class Scheduler {
         const laneCtx: PipelineContext = { ...ctx, signal: controller.signal };
         const lane: Lane = { kind, task, controller, startedAt: this.nowMs(), stalled: false };
         this.lanes.set(task, lane);
-        void (async () => {
+        lane.done = (async () => {
             let completion: Completion;
             try {
                 const run = await fn(laneCtx);
@@ -693,6 +695,13 @@ export class Scheduler {
                 this.wake();
             }
         })();
+    }
+
+    /** Stop, and wait until every lane has let go of the database and its processes. */
+    async shutdown(): Promise<void> {
+        const pending = [...this.lanes.values()].map((l) => l.done);
+        this.stop();
+        await Promise.all(pending);
     }
 
     private updateRun(
