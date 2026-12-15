@@ -12,6 +12,7 @@ import { config } from './commands/config';
 import { doctor } from './commands/doctor';
 import { issue } from './commands/issue';
 import { add, init, projects, remove, track } from './commands/projects';
+import { sync } from './commands/sync';
 import { UsageError } from './context';
 
 type Command = { run: (argv: string[]) => number | Promise<number>; help: string };
@@ -23,6 +24,7 @@ const COMMANDS: Record<string, Command> = {
     remove: { run: remove, help: 'remove <project>            Unregister (the repo is untouched)' },
     projects: { run: projects, help: 'projects [--json]           List registered projects' },
     config: { run: config, help: 'config <project> [key] [v]  Show, read or set a config key' },
+    sync: { run: sync, help: 'sync [project] [--all]      Import tasks from PLAN.md / files / GitHub into issues' },
     issue: { run: issue, help: 'issue <command>             Create, list, edit, close, comment on issues' },
     adapters: { run: adapters, help: 'adapters                    List runners and task sources' },
     doctor: { run: doctor, help: 'doctor                      Check database, git, bash, runners, projects' },

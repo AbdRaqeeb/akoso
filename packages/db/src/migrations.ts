@@ -143,6 +143,15 @@ export const MIGRATIONS: Migration[] = [
         CREATE INDEX approvals_status ON approvals(status, created_at);
         `,
     },
+    {
+        version: 2,
+        sql: `
+        -- The state the task source last reported (open, done, blocked, cancelled).
+        -- Sync changes an issue's status only when this changes, so a source never
+        -- overrides a decision made on the board.
+        ALTER TABLE issues ADD COLUMN source_state TEXT;
+        `,
+    },
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.at(-1)?.version ?? 0;

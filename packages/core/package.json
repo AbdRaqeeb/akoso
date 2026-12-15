@@ -12,5 +12,8 @@
         "@alakoso/db": "workspace:*",
         "@alakoso/adapter-sdk": "workspace:*",
         "@alakoso/plugin-sdk": "workspace:*"
+    },
+    "devDependencies": {
+        "@alakoso/source-markdown": "workspace:*"
     }
 }

@@ -4,14 +4,16 @@
  * and later Linear or Jira. Native issues need no source.
  */
 
+export type SourceTaskState = 'open' | 'done' | 'blocked' | 'cancelled';
+
 export interface SourceTask {
     /** Stable human id, e.g. M1.9 or 42. Becomes the issue key. */
     key: string;
     title: string;
     body: string;
     acceptance: string[];
-    done: boolean;
-    blocked: boolean;
+    /** open: still to do. blocked: marked blocked in the source. cancelled: dropped (e.g. struck through). */
+    state: SourceTaskState;
     /** Order within the source, used for "next task". */
     position: number;
     /** Where it came from: file:line or a URL. */
@@ -31,8 +33,11 @@ export interface TaskSourceAdapter {
     id: string;
     displayName: string;
     load(ctx: SourceContext): Promise<SourceTask[]>;
-    /** Write completion back (tick a checkbox, close an issue). Optional: read-only sources skip it. */
-    markDone?(ctx: SourceContext, key: string): Promise<void>;
+    /**
+     * Write completion back (tick a checkbox, close an issue). Returns true if
+     * the source changed. Optional: read-only sources leave it out.
+     */
+    markDone?(ctx: SourceContext, task: Pick<SourceTask, 'key' | 'ref'>): Promise<boolean>;
 }
 
 export function defineSource(spec: Omit<TaskSourceAdapter, 'kind'>): TaskSourceAdapter {

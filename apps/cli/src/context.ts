@@ -4,11 +4,17 @@ import { ConfigError, getProject, loadProject, projectForPath, type ResolvedProj
 import { Registry } from '@alakoso/core';
 import { type Database, openDb } from '@alakoso/db';
 import mockRunner from '@alakoso/runner-mock';
+import filesSource from '@alakoso/source-files';
+import githubSource from '@alakoso/source-github';
+import markdownSource from '@alakoso/source-markdown';
 
 /** Built-in adapters, registered exactly like plugin-provided ones. */
 export function builtins(): Registry {
     const registry = new Registry();
     registry.registerRunner(mockRunner);
+    registry.registerSource(markdownSource);
+    registry.registerSource(filesSource);
+    registry.registerSource(githubSource);
     return registry;
 }
 
@@ -25,11 +31,16 @@ export class UsageError extends Error {
 
 export function withDatabase<T>(fn: (db: Database) => T): T {
     const db = openDb();
+    let result: T;
     try {
-        return fn(db);
-    } finally {
+        result = fn(db);
+    } catch (error) {
         db.close();
+        throw error;
     }
+    if (result instanceof Promise) return result.finally(() => db.close()) as T;
+    db.close();
+    return result;
 }
 
 /** Resolve a project by name, or by the current directory when no name is given. */

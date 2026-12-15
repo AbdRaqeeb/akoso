@@ -17,15 +17,43 @@
         "@alakoso/adapter-sdk": "workspace:*",
       },
     },
+    "adapters/sources/files": {
+      "name": "@alakoso/source-files",
+      "version": "0.1.0",
+      "dependencies": {
+        "@alakoso/adapter-sdk": "workspace:*",
+        "@alakoso/shared": "workspace:*",
+      },
+    },
+    "adapters/sources/github": {
+      "name": "@alakoso/source-github",
+      "version": "0.1.0",
+      "dependencies": {
+        "@alakoso/adapter-sdk": "workspace:*",
+        "@alakoso/shared": "workspace:*",
+      },
+    },
+    "adapters/sources/markdown": {
+      "name": "@alakoso/source-markdown",
+      "version": "0.1.0",
+      "dependencies": {
+        "@alakoso/adapter-sdk": "workspace:*",
+        "@alakoso/shared": "workspace:*",
+      },
+    },
     "apps/cli": {
       "name": "@alakoso/cli",
       "version": "0.1.0",
       "dependencies": {
+        "@alakoso/adapter-sdk": "workspace:*",
         "@alakoso/config": "workspace:*",
         "@alakoso/core": "workspace:*",
         "@alakoso/db": "workspace:*",
         "@alakoso/runner-mock": "workspace:*",
         "@alakoso/shared": "workspace:*",
+        "@alakoso/source-files": "workspace:*",
+        "@alakoso/source-github": "workspace:*",
+        "@alakoso/source-markdown": "workspace:*",
       },
     },
     "packages/adapter-sdk": {
@@ -48,6 +76,9 @@
         "@alakoso/db": "workspace:*",
         "@alakoso/plugin-sdk": "workspace:*",
         "@alakoso/shared": "workspace:*",
+      },
+      "devDependencies": {
+        "@alakoso/source-markdown": "workspace:*",
       },
     },
     "packages/db": {
@@ -94,6 +125,12 @@
     "@alakoso/runner-mock": ["@alakoso/runner-mock@workspace:adapters/runners/mock"],
 
     "@alakoso/shared": ["@alakoso/shared@workspace:packages/shared"],
+
+    "@alakoso/source-files": ["@alakoso/source-files@workspace:adapters/sources/files"],
+
+    "@alakoso/source-github": ["@alakoso/source-github@workspace:adapters/sources/github"],
+
+    "@alakoso/source-markdown": ["@alakoso/source-markdown@workspace:adapters/sources/markdown"],
 
     "@biomejs/biome": ["@biomejs/biome@2.6.11", "", { "optionalDependencies": { "@biomejs/cli-android-arm64": "2.6.11", "@biomejs/cli-android-x64": "2.6.11", "@biomejs/cli-darwin-arm64": "2.6.11", "@biomejs/cli-darwin-x64": "2.6.11", "@biomejs/cli-linux-arm64": "2.6.11", "@biomejs/cli-linux-arm64-musl": "2.6.11", "@biomejs/cli-linux-x64": "2.6.11", "@biomejs/cli-linux-x64-musl": "2.6.11", "@biomejs/cli-win32-arm64": "2.6.11", "@biomejs/cli-win32-x64": "2.6.11" }, "bin": { "biome": "bin/biome" } }, "sha512-wq+B0OXvf8+cCQZmkkxA86PGQnzoDnfi5H3fKGMxVSR01eM9ujMHddkTbxGjt1uiUey/H7R6+7NJo7Z6HMY3uA=="],
 

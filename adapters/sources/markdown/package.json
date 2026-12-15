@@ -1,0 +1,14 @@
+{
+    "name": "@alakoso/source-markdown",
+    "version": "0.1.0",
+    "private": true,
+    "type": "module",
+    "description": "Task source: markdown",
+    "exports": {
+        ".": "./src/index.ts"
+    },
+    "dependencies": {
+        "@alakoso/adapter-sdk": "workspace:*",
+        "@alakoso/shared": "workspace:*"
+    }
+}

@@ -55,6 +55,13 @@ Each was a real bug fix in aroom; each needs a test in the port.
   branches: Alákòóso uses its own worktree folder and the `alakoso/<task>` branch prefix (aroom uses `agent/<task>`).
 - Process names: `alakoso-ui`, `alakoso-supervisor`, `alakoso-build`, … (`process.title`).
 
+## Deliberate differences
+
+- Plan lines that start with `~~` or 🔒 (for example `- [ ] ~~T-034 …~~ dropped`)
+  were skipped by aroom's parser; they are now imported as cancelled or
+  blocked issues so the board can show them. Every other line parses the same:
+  checked against aworin (115 tasks) and sureplug (93 tasks), identical.
+
 ## Order
 
 See Phase 0 in [ROADMAP.md](ROADMAP.md).

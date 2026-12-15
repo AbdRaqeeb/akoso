@@ -36,7 +36,7 @@ with `Accept:` lines.
   - Accept: tests on temp repos for merge, conflict reset, and refusing a forced push.
 - [x] **P0.7 Native issues** — issue repository in core: create, edit, status, priority, assignee, parent, blocked-by, labels, comments; checkout lock so one run owns an issue; `alakoso issue new|list|edit|close`.
   - Accept: next issue skips open blockers; two schedulers never claim the same issue.
-- [ ] **P0.8 Task sources** — `adapters/sources/markdown`, `files`, `github` sync into issues; completion written back.
+- [x] **P0.8 Task sources** — `adapters/sources/markdown`, `files`, `github` sync into issues; completion written back.
   - Accept: aroom's PLAN.md formats parse the same; a merge ticks the box.
 - [ ] **P0.9 Server and board** — `apps/server` (Hono) with the issues API; `apps/web` copied from aroom plus a Kanban board per project and across projects (backlog, todo, in progress, in review, done, blocked), drag to change status, create from phone, card detail with thread.
   - Accept: works at 390px; cards move when status changes without a reload; deep link `?project=x&issue=y`.
