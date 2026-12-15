@@ -1,0 +1,65 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import {
+    createRootRoute,
+    createRoute,
+    createRouter,
+    type ErrorComponentProps,
+    RouterProvider,
+} from '@tanstack/react-router';
+import { StrictMode } from 'react';
+import { createRoot } from 'react-dom/client';
+import { Shell } from './components/shell';
+import { BoardPage, type BoardSearch } from './routes/board';
+import './styles.css';
+
+const text = (v: unknown) => (typeof v === 'string' && v ? v : undefined);
+
+const rootRoute = createRootRoute({ component: Shell });
+
+const boardRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: '/',
+    component: BoardPage,
+    // Deep links: /?project=x&issue=y opens that issue.
+    validateSearch: (s: Record<string, unknown>): BoardSearch => ({
+        project: text(s.project),
+        issue: text(s.issue),
+        ip: text(s.ip),
+    }),
+});
+
+function PageError({ error, reset }: ErrorComponentProps) {
+    return (
+        <div className='mx-auto max-w-xl px-4 pt-16 text-center md:pt-24'>
+            <h1 className='text-xl font-semibold text-ink'>This page hit an error</h1>
+            <pre className='mt-5 overflow-auto rounded-xl border border-line bg-sunken p-3 text-left font-mono text-xs whitespace-pre-wrap text-bad'>
+                {String((error as Error)?.message ?? error)}
+            </pre>
+            <button
+                type='button'
+                onClick={reset}
+                className='mt-5 inline-flex h-10 items-center rounded-[10px] bg-accent px-4 text-sm font-medium text-accent-ink'
+            >
+                Try again
+            </button>
+        </div>
+    );
+}
+
+const router = createRouter({ routeTree: rootRoute.addChildren([boardRoute]), defaultErrorComponent: PageError });
+
+declare module '@tanstack/react-router' {
+    interface Register {
+        router: typeof router;
+    }
+}
+
+const queryClient = new QueryClient({ defaultOptions: { queries: { refetchOnWindowFocus: true, retry: 1 } } });
+
+createRoot(document.getElementById('root') as HTMLElement).render(
+    <StrictMode>
+        <QueryClientProvider client={queryClient}>
+            <RouterProvider router={router} />
+        </QueryClientProvider>
+    </StrictMode>
+);

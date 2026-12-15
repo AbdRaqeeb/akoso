@@ -57,7 +57,7 @@ export function defaultProject(): ProjectConfig {
 export function defaultSettings(): Settings {
     return {
         version: 1,
-        ui: { host: '127.0.0.1', port: 4400 },
+        ui: { host: '127.0.0.1', port: 4500 },
         defaults: { worktree_root: join(dataDir(), 'worktrees'), fix_rounds: 2, auto_merge: false },
         plugins: [],
     };

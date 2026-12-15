@@ -8,6 +8,8 @@
         "adapters/*/*/src",
         "adapters/*/*/tests",
         "plugins/*/src",
-        "plugins/*/tests"
-    ]
+        "plugins/*/tests",
+        "scripts"
+    ],
+    "exclude": ["apps/web"]
 }

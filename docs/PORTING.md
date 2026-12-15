@@ -61,6 +61,15 @@ Each was a real bug fix in aroom; each needs a test in the port.
   were skipped by aroom's parser; they are now imported as cancelled or
   blocked issues so the board can show them. Every other line parses the same:
   checked against aworin (115 tasks) and sureplug (93 tasks), identical.
+- The dashboard listens on port 4500 (aroom: 4400) so both can run during the
+  switch-over. Token, cookie (`alakoso_session`), `?token=` links, login page
+  and the same-origin check on writes work as in aroom; the token file is
+  `<config>/ui-token` and `ALAKOSO_TOKEN` overrides it.
+- Dashboards update from a server-sent event stream (`/api/changes`) that fires
+  on any database write, including other processes (via `PRAGMA data_version`),
+  instead of polling every few seconds. They fall back to polling if it drops.
+- Order within a board column is the order agents take work in: dragging a
+  card up the To do column makes it next.
 
 ## Order
 

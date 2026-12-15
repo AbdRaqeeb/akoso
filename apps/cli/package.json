@@ -16,6 +16,7 @@
         "@alakoso/source-markdown": "workspace:*",
         "@alakoso/source-files": "workspace:*",
         "@alakoso/source-github": "workspace:*",
-        "@alakoso/adapter-sdk": "workspace:*"
+        "@alakoso/adapter-sdk": "workspace:*",
+        "@alakoso/server": "workspace:*"
     }
 }

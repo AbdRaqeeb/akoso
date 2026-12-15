@@ -3,7 +3,7 @@
     "version": "0.1.0",
     "private": true,
     "type": "module",
-    "description": "Alákòóso: a coordinator for teams of coding agents across many git repos",
+    "description": "Al\u00e1k\u00f2\u00f3so: a coordinator for teams of coding agents across many git repos",
     "workspaces": [
         "apps/*",
         "packages/*",
@@ -15,9 +15,11 @@
         "test": "bun test",
         "lint": "biome check .",
         "lint:fix": "biome check --write .",
-        "typecheck": "tsc -p tsconfig.json",
+        "typecheck": "tsc -p tsconfig.json && tsc -p apps/web/tsconfig.json",
         "check": "bun run lint && bun run typecheck && bun test",
-        "build": "bun build apps/cli/src/main.ts --compile --outfile dist/alakoso"
+        "build": "bun run build:web && bun build apps/cli/src/main.ts --compile --outfile dist/alakoso && bun scripts/copy-web.ts",
+        "build:web": "cd apps/web && bunx vite build",
+        "dev:web": "cd apps/web && bunx vite"
     },
     "devDependencies": {
         "@biomejs/biome": "^2.6.11",

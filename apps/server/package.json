@@ -1,0 +1,17 @@
+{
+    "name": "@alakoso/server",
+    "version": "0.1.0",
+    "private": true,
+    "type": "module",
+    "description": "HTTP API and dashboard host",
+    "exports": {
+        ".": "./src/index.ts"
+    },
+    "dependencies": {
+        "@alakoso/config": "workspace:*",
+        "@alakoso/core": "workspace:*",
+        "@alakoso/db": "workspace:*",
+        "@alakoso/shared": "workspace:*",
+        "hono": "^5.0.3"
+    }
+}

@@ -38,7 +38,7 @@ with `Accept:` lines.
   - Accept: next issue skips open blockers; two schedulers never claim the same issue.
 - [x] **P0.8 Task sources** — `adapters/sources/markdown`, `files`, `github` sync into issues; completion written back.
   - Accept: aroom's PLAN.md formats parse the same; a merge ticks the box.
-- [ ] **P0.9 Server and board** — `apps/server` (Hono) with the issues API; `apps/web` copied from aroom plus a Kanban board per project and across projects (backlog, todo, in progress, in review, done, blocked), drag to change status, create from phone, card detail with thread.
+- [x] **P0.9 Server and board** — `apps/server` (Hono) with the issues API; `apps/web` copied from aroom plus a Kanban board per project and across projects (backlog, todo, in progress, in review, done, blocked), drag to change status, create from phone, card detail with thread.
   - Accept: works at 390px; cards move when status changes without a reload; deep link `?project=x&issue=y`.
 - [ ] **P0.10 Runner host and adapters** — CLI runner host in core; `adapters/runners/claude` and `opencode` ported, with usage recorded in `costs`.
   - Accept: a real Claude Code run streams tool calls into the run's events and records its cost.

@@ -17,8 +17,13 @@ Needs [Bun](https://bun.sh) 1.3 or newer and git.
 bun install
 bun run check            # biome lint + tsc + bun test
 bun run dev doctor       # run the CLI from source
-bun run build            # single executable: dist/alakoso
+bun run build            # single executable dist/alakoso, dashboard in dist/web
+bun run dev ui           # dashboard and board on http://127.0.0.1:4500
+bun run dev:web          # dashboard with hot reload (proxies /api to :4500)
 ```
+
+To open the board from a phone, listen on all interfaces (`alakoso ui --host 0.0.0.0`):
+a sign-in token is created on first start, and `alakoso token` prints it.
 
 `ALAKOSO_DB=/tmp/test.db` points everything at a throwaway database.
 
@@ -27,8 +32,8 @@ bun run build            # single executable: dist/alakoso
 ```
 apps/
   cli/                 the alakoso command (compiled into one executable)
-  server/              HTTP API + dashboard host            (coming)
-  web/                 React dashboard: board, inbox, runs  (coming)
+  server/              HTTP API, live change stream, token auth
+  web/                 React dashboard: the board (more pages coming)
 packages/
   shared/              paths, time, JSON helpers
   db/                  SQLite store and migrations
