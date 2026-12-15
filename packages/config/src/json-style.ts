@@ -1,6 +1,6 @@
 /**
  * Write JSON into someone else's repo the way that repo's formatter would,
- * so files Alákòóso writes (like .alakoso/config.json) never fail its lint.
+ * so files Akoso writes (like .akoso/config.json) never fail its lint.
  *
  * The style comes from biome.json(c), then .prettierrc(.json), then .editorconfig,
  * and otherwise uses the defaults both Biome and Prettier share (2 spaces, 80 columns).

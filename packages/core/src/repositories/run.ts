@@ -1,8 +1,8 @@
 /** Run rows and the costs table: SQL only. */
 
-import type { RunResult } from '@alakoso/adapter-sdk';
-import { type Database, writeTx } from '@alakoso/db';
-import { nowIso } from '@alakoso/shared';
+import type { RunResult } from '@akoso/adapter-sdk';
+import { type Database, writeTx } from '@akoso/db';
+import { nowIso } from '@akoso/shared';
 import type { Run, RunCreate, RunRepository, RunStore, RunUpdate } from '../types/run';
 
 interface RunRow {

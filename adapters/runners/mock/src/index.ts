@@ -1,12 +1,12 @@
 /**
- * Deterministic fake runner for tests and `alakoso run --mock`. Costs nothing
+ * Deterministic fake runner for tests and `akoso run --mock`. Costs nothing
  * and needs no agent CLI.
  *
- * - builder: appends to alakoso-mock/<task>.md in the worktree and commits it
+ * - builder: appends to akoso-mock/<task>.md in the worktree and commits it
  * - verifier: writes verify.md (PASS, or FAIL on the first round when
- *   ALAKOSO_MOCK_FAIL_FIRST=1)
- * - researcher: writes ALAKOSO_RESEARCH_OUTPUT, or docs/research/mock-research.md
- * - ALAKOSO_MOCK_DELAY (seconds) slows every step, to watch the board move
+ *   AKOSO_MOCK_FAIL_FIRST=1)
+ * - researcher: writes AKOSO_RESEARCH_OUTPUT, or docs/research/mock-research.md
+ * - AKOSO_MOCK_DELAY (seconds) slows every step, to watch the board move
  */
 
 import { appendFileSync, mkdirSync, writeFileSync } from 'node:fs';
@@ -18,7 +18,7 @@ import {
     type RunnerEvent,
     type RunRequest,
     type RunResult,
-} from '@alakoso/adapter-sdk';
+} from '@akoso/adapter-sdk';
 
 const slug = (s: string) =>
     s
@@ -31,7 +31,7 @@ async function git(cwd: string, ...args: string[]): Promise<number> {
 }
 
 async function work(req: RunRequest, emit: (e: RunnerEvent) => void, stopped: () => boolean): Promise<RunResult> {
-    const delay = Number(process.env.ALAKOSO_MOCK_DELAY ?? 0) * 1000;
+    const delay = Number(process.env.AKOSO_MOCK_DELAY ?? 0) * 1000;
     if (delay) await Bun.sleep(delay);
     if (stopped())
         return {
@@ -41,12 +41,12 @@ async function work(req: RunRequest, emit: (e: RunnerEvent) => void, stopped: ()
             usage: emptyUsage(),
             error: { kind: 'stopped', message: 'stopped' },
         };
-    const round = Number(req.env.ALAKOSO_ROUND ?? 1);
+    const round = Number(req.env.AKOSO_ROUND ?? 1);
     let finalText = `mock ${req.role} finished`;
 
     if (req.role === 'builder') {
-        const rel = join('alakoso-mock', `${slug(req.task)}.md`);
-        mkdirSync(join(req.cwd, 'alakoso-mock'), { recursive: true });
+        const rel = join('akoso-mock', `${slug(req.task)}.md`);
+        mkdirSync(join(req.cwd, 'akoso-mock'), { recursive: true });
         appendFileSync(
             join(req.cwd, rel),
             `# mock output for ${req.task} (round ${round})\n\n${req.prompt.slice(0, 400)}\n`
@@ -57,16 +57,16 @@ async function work(req: RunRequest, emit: (e: RunnerEvent) => void, stopped: ()
             emit({ type: 'tool_call', name: 'Bash', summary: `Commit feat(mock): ${req.task}` });
         }
     } else if (req.role === 'verifier') {
-        const verdict = process.env.ALAKOSO_MOCK_FAIL_FIRST === '1' && round <= 1 ? 'FAIL' : 'PASS';
+        const verdict = process.env.AKOSO_MOCK_FAIL_FIRST === '1' && round <= 1 ? 'FAIL' : 'PASS';
         let body = `# Verify ${req.task}\n\nVerdict: ${verdict}\n\n- [x] mock criterion one — evidence: mock file\n\nChecks: mock ok\n`;
         if (verdict === 'FAIL')
-            body += '\n## Issues\n\n- [blocker] alakoso-mock/mock.md:1 — mock failure for the fix loop\n';
+            body += '\n## Issues\n\n- [blocker] akoso-mock/mock.md:1 — mock failure for the fix loop\n';
         mkdirSync(req.artifactDir, { recursive: true });
         writeFileSync(join(req.artifactDir, 'verify.md'), body);
         finalText = `verdict ${verdict}`;
     } else if (req.role === 'researcher') {
         // The pipeline names the note it wants; ad-hoc runs get a default.
-        const target = req.env.ALAKOSO_RESEARCH_OUTPUT || join(req.cwd, 'docs', 'research', 'mock-research.md');
+        const target = req.env.AKOSO_RESEARCH_OUTPUT || join(req.cwd, 'docs', 'research', 'mock-research.md');
         mkdirSync(dirname(target), { recursive: true });
         writeFileSync(target, `# Mock research\n\nPrompt: ${req.prompt.slice(0, 200)}\n`);
         emit({ type: 'tool_call', name: 'Write', summary: `Write ${relative(req.cwd, target)}` });

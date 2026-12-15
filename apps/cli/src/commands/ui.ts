@@ -1,27 +1,27 @@
 import { existsSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
-import { loadSettings } from '@alakoso/config';
-import { clearToken, isLoopback, loadToken, newToken, startServer, tokenFile } from '@alakoso/server';
-import { setProcessTitle } from '@alakoso/shared';
+import { loadSettings } from '@akoso/config';
+import { clearToken, isLoopback, loadToken, newToken, startServer, tokenFile } from '@akoso/server';
+import { setProcessTitle } from '@akoso/shared';
 import pkg from '../../../../package.json';
 import { builtins, UsageError } from '../context';
 import { output } from '../output';
 
 /**
- * Where the built dashboard is: ALAKOSO_WEB, then `web/` next to the
+ * Where the built dashboard is: AKOSO_WEB, then `web/` next to the
  * compiled binary, then the repo's apps/web/dist when run from source.
  */
 export function findWebDir(): string | undefined {
     const candidates = [
-        process.env.ALAKOSO_WEB,
+        process.env.AKOSO_WEB,
         join(dirname(process.execPath), 'web'),
         resolve(import.meta.dir, '../../../web/dist'),
     ];
     return candidates.find((dir) => dir && existsSync(join(dir, 'index.html')));
 }
 
-/** alakoso ui [--host H] [--port P] [--open]: serve the dashboard and API. */
+/** akoso ui [--host H] [--port P] [--open]: serve the dashboard and API. */
 export async function ui(argv: string[]): Promise<number> {
     const { values } = parseArgs({
         args: argv,
@@ -34,7 +34,7 @@ export async function ui(argv: string[]): Promise<number> {
     if (!isLoopback(host) && !loadToken()) {
         newToken();
         output.log(`Other devices can reach this address, so it needs a sign-in token.`);
-        output.log(`Created one in ${tokenFile()}. Show it with \`alakoso token\`.`);
+        output.log(`Created one in ${tokenFile()}. Show it with \`akoso token\`.`);
     }
     const webDir = findWebDir();
     if (!webDir) output.log('The dashboard is not built (run `bun run build:web`); serving the API only.');
@@ -59,9 +59,7 @@ export async function ui(argv: string[]): Promise<number> {
         throw error;
     }
     const shown = host === '0.0.0.0' || host === '::' ? 'localhost' : host;
-    output.log(
-        `Alákòóso ${pkg.version} dashboard: http://${shown.includes(':') ? `[${shown}]` : shown}:${server.port}`
-    );
+    output.log(`Akoso ${pkg.version} dashboard: http://${shown.includes(':') ? `[${shown}]` : shown}:${server.port}`);
     if (values.open) {
         const opener = process.platform === 'darwin' ? 'open' : process.platform === 'win32' ? 'explorer' : 'xdg-open';
         Bun.spawn([opener, `http://${shown}:${server.port}`], { stdio: ['ignore', 'ignore', 'ignore'] });
@@ -77,7 +75,7 @@ export async function ui(argv: string[]): Promise<number> {
     return 0;
 }
 
-/** alakoso token [--new | --clear]: show, rotate or remove the dashboard sign-in token. */
+/** akoso token [--new | --clear]: show, rotate or remove the dashboard sign-in token. */
 export function token(argv: string[]): number {
     const { values } = parseArgs({ args: argv, options: { new: { type: 'boolean' }, clear: { type: 'boolean' } } });
     if (values.clear) {
@@ -88,13 +86,13 @@ export function token(argv: string[]): number {
         );
         return 0;
     }
-    if (process.env.ALAKOSO_TOKEN && !values.new) {
-        output.log(process.env.ALAKOSO_TOKEN);
+    if (process.env.AKOSO_TOKEN && !values.new) {
+        output.log(process.env.AKOSO_TOKEN);
         return 0;
     }
     const current = values.new ? newToken() : loadToken();
     if (!current) {
-        output.log('No token yet. Create one with `alakoso token --new`.');
+        output.log('No token yet. Create one with `akoso token --new`.');
         return 1;
     }
     output.log(current);

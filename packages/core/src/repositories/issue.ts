@@ -1,7 +1,7 @@
 /** Issue SQL: issues, deps, labels and comments. No events, no business rules. */
 
-import { ISSUE_STATUSES, type IssueStatus, writeTx } from '@alakoso/db';
-import { appError, dumps, loads, nowIso, pidAlive } from '@alakoso/shared';
+import { ISSUE_STATUSES, type IssueStatus, writeTx } from '@akoso/db';
+import { appError, dumps, loads, nowIso, pidAlive } from '@akoso/shared';
 import {
     CLOSED_STATUSES,
     type Comment,

@@ -2,12 +2,12 @@
 
 import { existsSync, mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
-import { expand, killCwdProcesses, samePath, slug } from '@alakoso/shared';
+import { expand, killCwdProcesses, samePath, slug } from '@akoso/shared';
 import { GitError, git, gitOk } from './exec';
 import { branchExists } from './repo';
 
-/** Alákòóso's branch prefix. Different from aroom's `agent/` so both can run one project during the switch. */
-export const BRANCH_PREFIX = 'alakoso/';
+/** Akoso's branch prefix. Different from aroom's `agent/` so both can run one project during the switch. */
+export const BRANCH_PREFIX = 'akoso/';
 export const branchFor = (task: string): string => `${BRANCH_PREFIX}${slug(task)}`;
 
 export interface WorktreeInfo {

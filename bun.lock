@@ -3,7 +3,7 @@
   "configVersion": 1,
   "workspaces": {
     "": {
-      "name": "alakoso-monorepo",
+      "name": "akoso-monorepo",
       "devDependencies": {
         "@biomejs/biome": "^2.6.11",
         "@types/bun": "latest",
@@ -11,85 +11,85 @@
       },
     },
     "adapters/runners/claude": {
-      "name": "@alakoso/runner-claude",
+      "name": "@akoso/runner-claude",
       "version": "0.1.0",
       "dependencies": {
-        "@alakoso/adapter-sdk": "workspace:*",
-        "@alakoso/shared": "workspace:*",
+        "@akoso/adapter-sdk": "workspace:*",
+        "@akoso/shared": "workspace:*",
       },
     },
     "adapters/runners/mock": {
-      "name": "@alakoso/runner-mock",
+      "name": "@akoso/runner-mock",
       "version": "0.1.0",
       "dependencies": {
-        "@alakoso/adapter-sdk": "workspace:*",
+        "@akoso/adapter-sdk": "workspace:*",
       },
     },
     "adapters/runners/opencode": {
-      "name": "@alakoso/runner-opencode",
+      "name": "@akoso/runner-opencode",
       "version": "0.1.0",
       "dependencies": {
-        "@alakoso/adapter-sdk": "workspace:*",
-        "@alakoso/shared": "workspace:*",
+        "@akoso/adapter-sdk": "workspace:*",
+        "@akoso/shared": "workspace:*",
       },
     },
     "adapters/sources/files": {
-      "name": "@alakoso/source-files",
+      "name": "@akoso/source-files",
       "version": "0.1.0",
       "dependencies": {
-        "@alakoso/adapter-sdk": "workspace:*",
-        "@alakoso/shared": "workspace:*",
+        "@akoso/adapter-sdk": "workspace:*",
+        "@akoso/shared": "workspace:*",
       },
     },
     "adapters/sources/github": {
-      "name": "@alakoso/source-github",
+      "name": "@akoso/source-github",
       "version": "0.1.0",
       "dependencies": {
-        "@alakoso/adapter-sdk": "workspace:*",
-        "@alakoso/shared": "workspace:*",
+        "@akoso/adapter-sdk": "workspace:*",
+        "@akoso/shared": "workspace:*",
       },
     },
     "adapters/sources/markdown": {
-      "name": "@alakoso/source-markdown",
+      "name": "@akoso/source-markdown",
       "version": "0.1.0",
       "dependencies": {
-        "@alakoso/adapter-sdk": "workspace:*",
-        "@alakoso/shared": "workspace:*",
+        "@akoso/adapter-sdk": "workspace:*",
+        "@akoso/shared": "workspace:*",
       },
     },
     "apps/cli": {
-      "name": "@alakoso/cli",
+      "name": "@akoso/cli",
       "version": "0.1.0",
       "dependencies": {
-        "@alakoso/adapter-sdk": "workspace:*",
-        "@alakoso/config": "workspace:*",
-        "@alakoso/core": "workspace:*",
-        "@alakoso/db": "workspace:*",
-        "@alakoso/runner-claude": "workspace:*",
-        "@alakoso/runner-mock": "workspace:*",
-        "@alakoso/runner-opencode": "workspace:*",
-        "@alakoso/server": "workspace:*",
-        "@alakoso/shared": "workspace:*",
-        "@alakoso/source-files": "workspace:*",
-        "@alakoso/source-github": "workspace:*",
-        "@alakoso/source-markdown": "workspace:*",
+        "@akoso/adapter-sdk": "workspace:*",
+        "@akoso/config": "workspace:*",
+        "@akoso/core": "workspace:*",
+        "@akoso/db": "workspace:*",
+        "@akoso/runner-claude": "workspace:*",
+        "@akoso/runner-mock": "workspace:*",
+        "@akoso/runner-opencode": "workspace:*",
+        "@akoso/server": "workspace:*",
+        "@akoso/shared": "workspace:*",
+        "@akoso/source-files": "workspace:*",
+        "@akoso/source-github": "workspace:*",
+        "@akoso/source-markdown": "workspace:*",
       },
     },
     "apps/server": {
-      "name": "@alakoso/server",
+      "name": "@akoso/server",
       "version": "0.1.0",
       "dependencies": {
-        "@alakoso/config": "workspace:*",
-        "@alakoso/core": "workspace:*",
-        "@alakoso/db": "workspace:*",
-        "@alakoso/git": "workspace:*",
-        "@alakoso/shared": "workspace:*",
+        "@akoso/config": "workspace:*",
+        "@akoso/core": "workspace:*",
+        "@akoso/db": "workspace:*",
+        "@akoso/git": "workspace:*",
+        "@akoso/shared": "workspace:*",
         "hono": "^5.0.3",
         "zod": "^3.25.0",
       },
     },
     "apps/web": {
-      "name": "@alakoso/web",
+      "name": "@akoso/web",
       "version": "0.1.0",
       "dependencies": {
         "@dnd-kit/core": "^6.3.1",
@@ -114,57 +114,57 @@
       },
     },
     "packages/adapter-sdk": {
-      "name": "@alakoso/adapter-sdk",
+      "name": "@akoso/adapter-sdk",
       "version": "0.1.0",
     },
     "packages/config": {
-      "name": "@alakoso/config",
+      "name": "@akoso/config",
       "version": "0.1.0",
       "dependencies": {
-        "@alakoso/db": "workspace:*",
-        "@alakoso/shared": "workspace:*",
+        "@akoso/db": "workspace:*",
+        "@akoso/shared": "workspace:*",
       },
     },
     "packages/core": {
-      "name": "@alakoso/core",
+      "name": "@akoso/core",
       "version": "0.1.0",
       "dependencies": {
-        "@alakoso/adapter-sdk": "workspace:*",
-        "@alakoso/config": "workspace:*",
-        "@alakoso/db": "workspace:*",
-        "@alakoso/git": "workspace:*",
-        "@alakoso/plugin-sdk": "workspace:*",
-        "@alakoso/shared": "workspace:*",
+        "@akoso/adapter-sdk": "workspace:*",
+        "@akoso/config": "workspace:*",
+        "@akoso/db": "workspace:*",
+        "@akoso/git": "workspace:*",
+        "@akoso/plugin-sdk": "workspace:*",
+        "@akoso/shared": "workspace:*",
       },
       "devDependencies": {
-        "@alakoso/runner-claude": "workspace:*",
-        "@alakoso/runner-mock": "workspace:*",
-        "@alakoso/source-markdown": "workspace:*",
+        "@akoso/runner-claude": "workspace:*",
+        "@akoso/runner-mock": "workspace:*",
+        "@akoso/source-markdown": "workspace:*",
       },
     },
     "packages/db": {
-      "name": "@alakoso/db",
+      "name": "@akoso/db",
       "version": "0.1.0",
       "dependencies": {
-        "@alakoso/shared": "workspace:*",
+        "@akoso/shared": "workspace:*",
       },
     },
     "packages/git": {
-      "name": "@alakoso/git",
+      "name": "@akoso/git",
       "version": "0.1.0",
       "dependencies": {
-        "@alakoso/shared": "workspace:*",
+        "@akoso/shared": "workspace:*",
       },
     },
     "packages/plugin-sdk": {
-      "name": "@alakoso/plugin-sdk",
+      "name": "@akoso/plugin-sdk",
       "version": "0.1.0",
       "dependencies": {
-        "@alakoso/adapter-sdk": "workspace:*",
+        "@akoso/adapter-sdk": "workspace:*",
       },
     },
     "packages/shared": {
-      "name": "@alakoso/shared",
+      "name": "@akoso/shared",
       "version": "0.1.0",
       "dependencies": {
         "pino": "^9.6.0",
@@ -173,37 +173,37 @@
     },
   },
   "packages": {
-    "@alakoso/adapter-sdk": ["@alakoso/adapter-sdk@workspace:packages/adapter-sdk"],
+    "@akoso/adapter-sdk": ["@akoso/adapter-sdk@workspace:packages/adapter-sdk"],
 
-    "@alakoso/cli": ["@alakoso/cli@workspace:apps/cli"],
+    "@akoso/cli": ["@akoso/cli@workspace:apps/cli"],
 
-    "@alakoso/config": ["@alakoso/config@workspace:packages/config"],
+    "@akoso/config": ["@akoso/config@workspace:packages/config"],
 
-    "@alakoso/core": ["@alakoso/core@workspace:packages/core"],
+    "@akoso/core": ["@akoso/core@workspace:packages/core"],
 
-    "@alakoso/db": ["@alakoso/db@workspace:packages/db"],
+    "@akoso/db": ["@akoso/db@workspace:packages/db"],
 
-    "@alakoso/git": ["@alakoso/git@workspace:packages/git"],
+    "@akoso/git": ["@akoso/git@workspace:packages/git"],
 
-    "@alakoso/plugin-sdk": ["@alakoso/plugin-sdk@workspace:packages/plugin-sdk"],
+    "@akoso/plugin-sdk": ["@akoso/plugin-sdk@workspace:packages/plugin-sdk"],
 
-    "@alakoso/runner-claude": ["@alakoso/runner-claude@workspace:adapters/runners/claude"],
+    "@akoso/runner-claude": ["@akoso/runner-claude@workspace:adapters/runners/claude"],
 
-    "@alakoso/runner-mock": ["@alakoso/runner-mock@workspace:adapters/runners/mock"],
+    "@akoso/runner-mock": ["@akoso/runner-mock@workspace:adapters/runners/mock"],
 
-    "@alakoso/runner-opencode": ["@alakoso/runner-opencode@workspace:adapters/runners/opencode"],
+    "@akoso/runner-opencode": ["@akoso/runner-opencode@workspace:adapters/runners/opencode"],
 
-    "@alakoso/server": ["@alakoso/server@workspace:apps/server"],
+    "@akoso/server": ["@akoso/server@workspace:apps/server"],
 
-    "@alakoso/shared": ["@alakoso/shared@workspace:packages/shared"],
+    "@akoso/shared": ["@akoso/shared@workspace:packages/shared"],
 
-    "@alakoso/source-files": ["@alakoso/source-files@workspace:adapters/sources/files"],
+    "@akoso/source-files": ["@akoso/source-files@workspace:adapters/sources/files"],
 
-    "@alakoso/source-github": ["@alakoso/source-github@workspace:adapters/sources/github"],
+    "@akoso/source-github": ["@akoso/source-github@workspace:adapters/sources/github"],
 
-    "@alakoso/source-markdown": ["@alakoso/source-markdown@workspace:adapters/sources/markdown"],
+    "@akoso/source-markdown": ["@akoso/source-markdown@workspace:adapters/sources/markdown"],
 
-    "@alakoso/web": ["@alakoso/web@workspace:apps/web"],
+    "@akoso/web": ["@akoso/web@workspace:apps/web"],
 
     "@biomejs/biome": ["@biomejs/biome@2.6.11", "", { "optionalDependencies": { "@biomejs/cli-android-arm64": "2.6.11", "@biomejs/cli-android-x64": "2.6.11", "@biomejs/cli-darwin-arm64": "2.6.11", "@biomejs/cli-darwin-x64": "2.6.11", "@biomejs/cli-linux-arm64": "2.6.11", "@biomejs/cli-linux-arm64-musl": "2.6.11", "@biomejs/cli-linux-x64": "2.6.11", "@biomejs/cli-linux-x64-musl": "2.6.11", "@biomejs/cli-win32-arm64": "2.6.11", "@biomejs/cli-win32-x64": "2.6.11" }, "bin": { "biome": "bin/biome" } }, "sha512-wq+B0OXvf8+cCQZmkkxA86PGQnzoDnfi5H3fKGMxVSR01eM9ujMHddkTbxGjt1uiUey/H7R6+7NJo7Z6HMY3uA=="],
 

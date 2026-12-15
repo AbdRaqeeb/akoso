@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { createRepositories } from '@alakoso/core';
-import { openDb } from '@alakoso/db';
-import { nowIso } from '@alakoso/shared';
+import { createRepositories } from '@akoso/core';
+import { openDb } from '@akoso/db';
+import { nowIso } from '@akoso/shared';
 import { startServer } from '../../src';
 import { newTestServer } from '../utils/server';
 

@@ -12,9 +12,9 @@
 
 import { existsSync, mkdirSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
-import type { AgentRole, RunnerAdapter } from '@alakoso/adapter-sdk';
-import type { ResolvedProject } from '@alakoso/config';
-import type { Database, IssueStatus } from '@alakoso/db';
+import type { AgentRole, RunnerAdapter } from '@akoso/adapter-sdk';
+import type { ResolvedProject } from '@akoso/config';
+import type { Database, IssueStatus } from '@akoso/db';
 import {
     abortMerge,
     addWorktree,
@@ -32,8 +32,8 @@ import {
     rev,
     squashMerge,
     worktreeExists,
-} from '@alakoso/git';
-import { dataDir, nowIso, pidAlive, readJson, slug } from '@alakoso/shared';
+} from '@akoso/git';
+import { dataDir, nowIso, pidAlive, readJson, slug } from '@akoso/shared';
 import type { EventBus } from '../events';
 import { type Issue, Issues, lockOwner } from '../issues';
 import type { Registry } from '../registry';
@@ -220,11 +220,11 @@ class RunControl {
             this.issues.setStatus(issue.project, issue.key, status);
     }
 
-    /** Post to the issue's thread as Alákòóso. */
+    /** Post to the issue's thread as Akoso. */
     say(body: string) {
         if (this.issues.get(this.run.project, this.run.task)) {
             this.issues.comment(this.run.project, this.run.task, {
-                author: 'alakoso',
+                author: 'akoso',
                 authorKind: 'system',
                 body,
                 runId: this.run.id,
@@ -264,7 +264,7 @@ async function session(
         artifactDir: c.dir,
         extraDirs: [c.ctx.project.repo],
         timeoutMs: agent.timeoutMs,
-        env: { ALAKOSO_ROUND: String(c.data.round ?? 1), ...extra },
+        env: { AKOSO_ROUND: String(c.data.round ?? 1), ...extra },
         signal: c.ctx.signal,
         host: { envScript: c.ctx.project.isolation.env_script || undefined },
         onEvent: c.ctx.log ? (e) => c.ctx.log?.(`${c.run.task} ${e.actor}: ${e.text}`) : undefined,
@@ -315,7 +315,7 @@ async function research(
     const rel = relative(worktree, output).split(sep).join('/');
     mkdirSync(join(worktree, project.research.dir), { recursive: true });
     c.state('researching', 'research', { research: rel });
-    c.event('alakoso', 'log', `researching ${issue.key} → ${rel}`);
+    c.event('akoso', 'log', `researching ${issue.key} → ${rel}`);
     const question = [
         `What do we need to know to implement ${issue.key} — ${issue.title}?`,
         '',
@@ -329,7 +329,7 @@ async function research(
         researcherPrompt({ PROJECT: project.project, QUESTION: question, REPO: worktree, OUTPUT: output }),
         worktree,
         opts,
-        { ALAKOSO_RESEARCH_OUTPUT: output }
+        { AKOSO_RESEARCH_OUTPUT: output }
     );
     if (!result.ok || !existsSync(output)) {
         const message = 'the researcher did not produce a note';
@@ -375,15 +375,15 @@ export async function runTask(ctx: PipelineContext, key: string, opts: RunTaskOp
     const exists = worktreeExists(repo, worktree) || branchExists(repo, branch);
     if (opts.resume) {
         if (!exists)
-            throw new PipelineError(`${key} has no worktree or branch to resume. Run it first: alakoso run ${key}`);
+            throw new PipelineError(`${key} has no worktree or branch to resume. Run it first: akoso run ${key}`);
         if (previous?.state === 'passed')
-            throw new PipelineError(`${key} passed already; merge it instead: alakoso merge ${key}`);
+            throw new PipelineError(`${key} passed already; merge it instead: akoso merge ${key}`);
     } else if (exists && !opts.fresh) {
         const state = previous?.state ?? 'unknown';
         throw new PipelineError(
             state === 'passed'
-                ? `${key} already passed and is waiting to merge.\n  Merge it:   alakoso merge ${key}\n  Discard it: alakoso clean ${key}`
-                : `${key} already has a worktree or branch (${state}).\n  Resume it:  alakoso run ${key} --resume\n  Remove it:  alakoso clean ${key}\n  Start over: alakoso run ${key} --fresh`
+                ? `${key} already passed and is waiting to merge.\n  Merge it:   akoso merge ${key}\n  Discard it: akoso clean ${key}`
+                : `${key} already has a worktree or branch (${state}).\n  Resume it:  akoso run ${key} --resume\n  Remove it:  akoso clean ${key}\n  Start over: akoso run ${key} --fresh`
         );
     }
 
@@ -437,7 +437,7 @@ export async function runTask(ctx: PipelineContext, key: string, opts: RunTaskOp
     }
     const c = new RunControl(ctx, runs.get(runId) as Run);
     void ctx.bus?.emit({ type: 'run.started', project: project.project, task: key, runId });
-    c.event('alakoso', 'start', `${project.project} · ${key}${opts.resume ? ' (resumed)' : ''}`);
+    c.event('akoso', 'start', `${project.project} · ${key}${opts.resume ? ' (resumed)' : ''}`);
 
     let finalStatus: IssueStatus | undefined;
     try {
@@ -453,7 +453,7 @@ export async function runTask(ctx: PipelineContext, key: string, opts: RunTaskOp
             baseSha = rev(worktree);
         }
         c.save({ base_sha: baseSha });
-        for (const rel of copyEnvFiles(project, worktree)) c.event('alakoso', 'log', `copied ${rel}`);
+        for (const rel of copyEnvFiles(project, worktree)) c.event('akoso', 'log', `copied ${rel}`);
 
         for (const command of project.commands.setup) {
             c.event('setup', 'log', `$ ${command}`);
@@ -482,7 +482,7 @@ export async function runTask(ctx: PipelineContext, key: string, opts: RunTaskOp
             resumeNote: opts.resume ? opts.note : undefined,
             resumed: opts.resume,
         });
-        c.event('alakoso', 'log', 'brief written');
+        c.event('akoso', 'log', 'brief written');
 
         const fixRounds = opts.maxFixRounds ?? project.limits.fix_rounds;
         let round = opts.resume && opts.continueRound ? Number(c.data.round ?? 0) : 0;
@@ -563,7 +563,7 @@ export async function runTask(ctx: PipelineContext, key: string, opts: RunTaskOp
             } else {
                 if (opts.stopAfterChecks) {
                     c.state('built', 'awaiting verifier', { verdict: null, issues: null });
-                    c.event('alakoso', 'log', 'checks passed; waiting for a verifier');
+                    c.event('akoso', 'log', 'checks passed; waiting for a verifier');
                     return c.run;
                 }
                 c.state('verifying', `verifier round ${round}`);
@@ -590,7 +590,7 @@ export async function runTask(ctx: PipelineContext, key: string, opts: RunTaskOp
                     }),
                     worktree,
                     opts,
-                    { ALAKOSO_VERIFY: verifyPath }
+                    { AKOSO_VERIFY: verifyPath }
                 );
                 if (!checked.ok) {
                     c.event(
@@ -608,7 +608,7 @@ export async function runTask(ctx: PipelineContext, key: string, opts: RunTaskOp
                 verifierCommitted = commitVerifierChanges(worktree, key);
                 ({ verdict, issues: issuesText } = parseVerify(verifyPath));
                 c.save({ verdict });
-                c.event('alakoso', verdict === 'PASS' ? 'log' : 'warn', `verdict ${verdict}`);
+                c.event('akoso', verdict === 'PASS' ? 'log' : 'warn', `verdict ${verdict}`);
                 if (verdict === 'PASS') break;
             }
             if (round > fixRounds) break;
@@ -632,7 +632,7 @@ export async function runTask(ctx: PipelineContext, key: string, opts: RunTaskOp
                 return c.run;
             }
         } else {
-            c.event('alakoso', 'log', 'checks not re-run: the tree has not changed since they passed');
+            c.event('akoso', 'log', 'checks not re-run: the tree has not changed since they passed');
         }
 
         const gate = await integrationGate(
@@ -650,7 +650,7 @@ export async function runTask(ctx: PipelineContext, key: string, opts: RunTaskOp
         }
 
         c.state('passed', 'ready to merge', { verdict: 'PASS', issues: null }, true);
-        c.event('alakoso', 'done', 'PASS: branch ready to merge');
+        c.event('akoso', 'done', 'PASS: branch ready to merge');
         finalStatus = 'in_review';
         if (opts.autoMerge ?? project.limits.auto_merge) {
             issues.release(project.project, key, owner);
@@ -662,12 +662,12 @@ export async function runTask(ctx: PipelineContext, key: string, opts: RunTaskOp
         const message = error instanceof Error ? error.message : String(error);
         if (aborted) {
             c.state('stopped', 'stopped', {}, true);
-            c.event('alakoso', 'warn', 'stopped');
+            c.event('akoso', 'warn', 'stopped');
             finalStatus = 'todo';
         } else {
             const kind = error instanceof PipelineError ? (error.kind ?? null) : null;
             c.state('failed', 'error', { error: message.slice(0, 3000), error_kind: kind }, true);
-            c.event('alakoso', 'warn', message.slice(0, 280));
+            c.event('akoso', 'warn', message.slice(0, 280));
             c.say(`The run failed: ${message.slice(0, 2000)}`);
             finalStatus = 'blocked';
         }
@@ -717,7 +717,7 @@ export async function verifyTask(ctx: PipelineContext, key: string, opts: Verify
         const fixRounds = project.limits.fix_rounds;
         try {
             c.state('verifying', `verifier round ${round}`, { pid: process.pid });
-            c.event('alakoso', 'log', `verifier round ${round}`);
+            c.event('akoso', 'log', `verifier round ${round}`);
             const includeE2e = needsE2e(project, worktree, baseSha);
             writeFileSync(join(c.dir, 'diff.patch'), diff(worktree, baseSha));
             const verifyPath = join(c.dir, 'verify.md');
@@ -745,7 +745,7 @@ export async function verifyTask(ctx: PipelineContext, key: string, opts: Verify
                 }),
                 worktree,
                 { overrides: opts.overrides },
-                { ALAKOSO_VERIFY: verifyPath }
+                { AKOSO_VERIFY: verifyPath }
             );
             if (!checked.ok) {
                 const detail = checked.error?.message ?? `exit ${checked.exitCode}`;
@@ -778,7 +778,7 @@ export async function verifyTask(ctx: PipelineContext, key: string, opts: Verify
             }
             if (verdict === 'PASS') {
                 c.state('passed', 'ready to merge', { verdict: 'PASS', issues: null }, true);
-                c.event('alakoso', 'done', 'PASS: branch ready to merge');
+                c.event('akoso', 'done', 'PASS: branch ready to merge');
                 return c.run;
             }
             let exhausted = round > fixRounds;
@@ -791,20 +791,20 @@ export async function verifyTask(ctx: PipelineContext, key: string, opts: Verify
             }
             if (exhausted) {
                 c.state('needs-human', 'verification failed', { verdict: 'FAIL', issues: issuesText, ...extra }, true);
-                c.event('alakoso', 'warn', 'FAIL — needs a human');
+                c.event('akoso', 'warn', 'FAIL — needs a human');
                 c.say(
                     `Verification failed after ${round} round${round === 1 ? '' : 's'}.\n\n${issuesText.slice(0, 3000)}`
                 );
             } else {
                 c.state('fixing', `fix round ${round}`, { verdict: 'FAIL', issues: issuesText, ...extra });
-                c.event('alakoso', 'warn', 'FAIL — sending back to builder');
+                c.event('akoso', 'warn', 'FAIL — sending back to builder');
             }
             return c.run;
         } catch (error) {
             const message = error instanceof Error ? error.message : String(error);
             const kind = error instanceof PipelineError ? (error.kind ?? null) : null;
             c.state('failed', 'verifier error', { error: message.slice(0, 3000), error_kind: kind }, true);
-            c.event('alakoso', 'warn', message.slice(0, 280));
+            c.event('akoso', 'warn', message.slice(0, 280));
             c.say(`The verification failed: ${message.slice(0, 2000)}`);
             return c.run;
         }
@@ -861,7 +861,7 @@ export async function mergeTask(ctx: PipelineContext, key: string, opts: MergeOp
     const c = new RunControl(ctx, latest);
     return withMergeLock(runsRootOf(ctx), key, async () => {
         c.state('merging', 'squash merge');
-        c.event('alakoso', 'log', `merging ${branch}`);
+        c.event('akoso', 'log', `merging ${branch}`);
         const issue = c.issues.require(project.project, key);
         try {
             const sha = squashMerge(project.repo, branch, project.base_branch, commitMessage(issue));
@@ -880,7 +880,7 @@ export async function mergeTask(ctx: PipelineContext, key: string, opts: MergeOp
                     });
                 } catch (error) {
                     c.event(
-                        'alakoso',
+                        'akoso',
                         'warn',
                         `could not mark ${key} done at its source: ${String(error).slice(0, 200)}`
                     );
@@ -902,7 +902,7 @@ export async function mergeTask(ctx: PipelineContext, key: string, opts: MergeOp
                 if (!result.ok) c.event('push', 'warn', `push failed: ${String(result.error ?? '').slice(0, 200)}`);
             }
             c.state('merged', 'merged', { error: null, merge: { sha, ticked, pushed, at: nowIso() } }, true);
-            c.event('alakoso', 'done', `merged as ${sha.slice(0, 8)}`);
+            c.event('akoso', 'done', `merged as ${sha.slice(0, 8)}`);
             c.say(`Merged into \`${project.base_branch}\` as \`${sha.slice(0, 8)}\`${pushed ? ' and pushed' : ''}.`);
             void ctx.bus?.emit({ type: 'merge.completed', project: project.project, task: key, commit: sha });
             removeWorktree(project.repo, worktreeFor(project, key), branch);
@@ -919,7 +919,7 @@ export async function mergeTask(ctx: PipelineContext, key: string, opts: MergeOp
                     error: error.message.slice(-3000),
                     merge_failures: failures,
                 });
-                c.event('alakoso', 'warn', 'merge conflict: sending back to the builder');
+                c.event('akoso', 'warn', 'merge conflict: sending back to the builder');
                 return c.run;
             }
             c.state(

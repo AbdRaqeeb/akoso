@@ -6,7 +6,7 @@ import { appendOnce, humanDuration, newestMtime, parseIso, readJson, slug, tail,
 
 let dir: string;
 beforeEach(() => {
-    dir = mkdtempSync(join(tmpdir(), 'alakoso-fs-'));
+    dir = mkdtempSync(join(tmpdir(), 'akoso-fs-'));
 });
 afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
@@ -34,9 +34,9 @@ test('tail returns the last lines', () => {
 test('appendOnce appends a block only once', () => {
     const path = join(dir, '.gitignore');
     writeFileSync(path, 'node_modules');
-    expect(appendOnce(path, '# alakoso\n.alakoso/runs/\n')).toBe(true);
-    expect(appendOnce(path, '# alakoso\n.alakoso/runs/\n')).toBe(false);
-    expect(readFileSync(path, 'utf8')).toBe('node_modules\n# alakoso\n.alakoso/runs/\n');
+    expect(appendOnce(path, '# akoso\n.akoso/runs/\n')).toBe(true);
+    expect(appendOnce(path, '# akoso\n.akoso/runs/\n')).toBe(false);
+    expect(readFileSync(path, 'utf8')).toBe('node_modules\n# akoso\n.akoso/runs/\n');
 });
 
 test('newestMtime ignores missing files', () => {

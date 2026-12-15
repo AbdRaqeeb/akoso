@@ -1,11 +1,11 @@
-import { getPath, parseCliValue, setConfigKey } from '@alakoso/config';
+import { getPath, parseCliValue, setConfigKey } from '@akoso/config';
 import { resolveProject, UsageError, withDatabase } from '../context';
 import { output } from '../output';
 
-/** alakoso config <project> [key] [value] */
+/** akoso config <project> [key] [value] */
 export function config(argv: string[]): number {
     const [name, key, raw] = argv;
-    if (!name) throw new UsageError('usage: alakoso config <project> [key] [value]');
+    if (!name) throw new UsageError('usage: akoso config <project> [key] [value]');
     const project = withDatabase((db) => resolveProject(db, name));
     if (!key) {
         const { repo: _repo, ...shown } = project;

@@ -2,12 +2,12 @@ import { afterEach, beforeEach, expect, test } from 'bun:test';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { RunnerEvent, RunRequest } from '@alakoso/adapter-sdk';
+import type { RunnerEvent, RunRequest } from '@akoso/adapter-sdk';
 import mock from '../src';
 
 let dir: string;
 beforeEach(async () => {
-    dir = mkdtempSync(join(tmpdir(), 'alakoso-mock-'));
+    dir = mkdtempSync(join(tmpdir(), 'akoso-mock-'));
     await Bun.spawn(['git', 'init', '-q', dir]).exited;
     await Bun.spawn(['git', '-C', dir, 'config', 'user.email', 'mock@example.com']).exited;
     await Bun.spawn(['git', '-C', dir, 'config', 'user.name', 'mock']).exited;

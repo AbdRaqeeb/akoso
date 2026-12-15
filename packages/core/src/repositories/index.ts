@@ -1,4 +1,4 @@
-import type { Database } from '@alakoso/db';
+import type { Database } from '@akoso/db';
 import type { Repository } from '../types/repository';
 import { newIssueRepository } from './issue';
 import { newRunRepository } from './run';

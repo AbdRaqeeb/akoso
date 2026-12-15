@@ -8,13 +8,13 @@ let env: Record<string, string>;
 const main = join(import.meta.dir, '..', 'src', 'main.ts');
 
 beforeAll(() => {
-    root = mkdtempSync(join(tmpdir(), 'alakoso-cli-'));
+    root = mkdtempSync(join(tmpdir(), 'akoso-cli-'));
     env = {
         ...(process.env as Record<string, string>),
         XDG_CONFIG_HOME: join(root, 'config'),
         XDG_DATA_HOME: join(root, 'data'),
         LOCALAPPDATA: join(root, 'local'),
-        ALAKOSO_DB: join(root, 'cli.db'),
+        AKOSO_DB: join(root, 'cli.db'),
     };
 });
 afterAll(() => rmSync(root, { recursive: true, force: true }));
@@ -45,7 +45,7 @@ test('init, projects, config get/set, remove', () => {
 
     expect(cli('config', 'demo', 'limits.builders', '3').code).toBe(0);
     expect(cli('config', 'demo', 'limits.builders').out.trim()).toBe('3');
-    expect(JSON.parse(readFileSync(join(repo, '.alakoso', 'config.json'), 'utf8')).limits.builders).toBe(3);
+    expect(JSON.parse(readFileSync(join(repo, '.akoso', 'config.json'), 'utf8')).limits.builders).toBe(3);
 
     expect(cli('config', 'demo', 'no.such.key').code).toBe(1);
     expect(cli('remove', 'demo').code).toBe(0);
@@ -61,7 +61,7 @@ test('friendly errors, no stack traces', () => {
     expect(notRepo.err).toContain('not a git repository');
     expect(notRepo.err).not.toContain('    at ');
     expect(cli('nonsense').code).toBe(2);
-    expect(cli('--version').out).toMatch(/^alakoso \d+\.\d+\.\d+/);
+    expect(cli('--version').out).toMatch(/^akoso \d+\.\d+\.\d+/);
 });
 
 test('issue commands', () => {
@@ -108,14 +108,14 @@ test('start, pause and verify', () => {
     git(repo, 'commit', '-q', '-m', 'init');
     expect(cli('init', repo).code).toBe(0);
     git(repo, 'add', '-A');
-    git(repo, 'commit', '-q', '-m', 'alakoso config');
+    git(repo, 'commit', '-q', '-m', 'akoso config');
 
     const on = cli('start', 'auto');
     expect(on.code).toBe(0);
     expect(on.out).toContain('Autopilot on');
-    expect(JSON.parse(readFileSync(join(repo, '.alakoso', 'config.json'), 'utf8')).limits.autopilot).toBe(true);
+    expect(JSON.parse(readFileSync(join(repo, '.akoso', 'config.json'), 'utf8')).limits.autopilot).toBe(true);
     const commit = Bun.spawnSync(['git', '-C', repo, 'log', '-1', '--format=%s']);
-    expect(commit.stdout.toString().trim()).toBe('chore: update alakoso config');
+    expect(commit.stdout.toString().trim()).toBe('chore: update akoso config');
 
     const off = cli('pause', 'auto');
     expect(off.code).toBe(0);

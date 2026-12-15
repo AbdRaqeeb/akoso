@@ -1,12 +1,12 @@
 import { output } from '../output';
-/** alakoso issue new|list|show|edit|close|comment|next */
+/** akoso issue new|list|show|edit|close|comment|next */
 
 import { parseArgs } from 'node:util';
-import { type Issue, IssueError, Issues, PRIORITY_LABELS } from '@alakoso/core';
-import type { IssueStatus } from '@alakoso/db';
+import { type Issue, IssueError, Issues, PRIORITY_LABELS } from '@akoso/core';
+import type { IssueStatus } from '@akoso/db';
 import { resolveProject, UsageError, withDatabase } from '../context';
 
-const USAGE = `Usage: alakoso issue <command> [options]   (-p PROJECT, or run inside the repo)
+const USAGE = `Usage: akoso issue <command> [options]   (-p PROJECT, or run inside the repo)
 
   new "Title" [--body B] [--accept A]... [--label L]... [--priority 0-4]
               [--assignee NAME] [--parent KEY] [--blocked-by KEY]... [--status S]
@@ -74,7 +74,7 @@ export function issue(argv: string[]): number {
                         key: { type: 'string' },
                     });
                     const title = positionals.join(' ');
-                    if (!title) throw new UsageError('usage: alakoso issue new "Title" [options]');
+                    if (!title) throw new UsageError('usage: akoso issue new "Title" [options]');
                     const created = issues.create({
                         project: project(values.project),
                         key: values.key,
@@ -113,14 +113,14 @@ export function issue(argv: string[]): number {
                         text: values.search,
                     });
                     if (values.json) output.log(JSON.stringify(rows, null, 2));
-                    else if (!rows.length) output.log('No issues. Create one with `alakoso issue new "Title"`.');
+                    else if (!rows.length) output.log('No issues. Create one with `akoso issue new "Title"`.');
                     else for (const row of rows) output.log(line(row));
                     return 0;
                 }
                 case 'show': {
                     const { values, positionals } = parse(rest, {});
                     const key = positionals[0];
-                    if (!key) throw new UsageError('usage: alakoso issue show KEY');
+                    if (!key) throw new UsageError('usage: akoso issue show KEY');
                     const name = project(values.project);
                     const found = issues.require(name, key);
                     const comments = issues.comments(name, key);
@@ -161,7 +161,7 @@ export function issue(argv: string[]): number {
                         unblock: { type: 'string', multiple: true },
                     });
                     const key = positionals[0];
-                    if (!key) throw new UsageError('usage: alakoso issue edit KEY [options]');
+                    if (!key) throw new UsageError('usage: akoso issue edit KEY [options]');
                     const name = project(values.project);
                     let updated = issues.update(name, key, {
                         title: values.title,
@@ -180,7 +180,7 @@ export function issue(argv: string[]): number {
                 case 'close': {
                     const { values, positionals } = parse(rest, { cancel: { type: 'boolean' } });
                     const key = positionals[0];
-                    if (!key) throw new UsageError('usage: alakoso issue close KEY [--cancel]');
+                    if (!key) throw new UsageError('usage: akoso issue close KEY [--cancel]');
                     const closed = issues.setStatus(project(values.project), key, values.cancel ? 'cancelled' : 'done');
                     output.log(`${closed.key} is ${closed.status}`);
                     return 0;
@@ -188,7 +188,7 @@ export function issue(argv: string[]): number {
                 case 'comment': {
                     const { values, positionals } = parse(rest, { author: { type: 'string' } });
                     const [key, ...words] = positionals;
-                    if (!key || !words.length) throw new UsageError('usage: alakoso issue comment KEY "text"');
+                    if (!key || !words.length) throw new UsageError('usage: akoso issue comment KEY "text"');
                     const author = values.author ?? process.env.USER ?? process.env.USERNAME ?? 'you';
                     issues.comment(project(values.project), key, { author, body: words.join(' ') });
                     output.log(`Commented on ${key}`);

@@ -22,14 +22,14 @@ breaking them. The SDKs carry an API version (`ADAPTER_API_VERSION`,
 
 ## Storage
 
-One SQLite database per install (`~/.local/share/alakoso/alakoso.db`,
-`ALAKOSO_DB` overrides). WAL mode lets the dashboard read while the scheduler
+One SQLite database per install (`~/.local/share/akoso/akoso.db`,
+`AKOSO_DB` overrides). WAL mode lets the dashboard read while the scheduler
 writes; writers wait up to 5 s for the lock. Migrations are numbered and
 applied under `BEGIN IMMEDIATE`.
 
 | In the database | On disk | In each repo (git) |
 | --- | --- | --- |
-| projects, issues, deps, labels, comments, runs, costs, activity, approvals | run artifacts: logs, events, diff, verify.md (path stored in `runs.artifact_dir`) | `.alakoso/config.json`, agent definitions, skills, goals |
+| projects, issues, deps, labels, comments, runs, costs, activity, approvals | run artifacts: logs, events, diff, verify.md (path stored in `runs.artifact_dir`) | `.akoso/config.json`, agent definitions, skills, goals |
 
 ## Runner adapters
 
@@ -43,7 +43,7 @@ A runner connects to an agent. Two shapes (`packages/adapter-sdk/src/runner.ts`)
 - **Custom runner** (`defineRunner`): implement `start(req)` and return a
   stream of events plus a result. For HTTP services and the mock runner.
 
-Each runner also has `checkEnv()` (shown in `alakoso doctor`), optional
+Each runner also has `checkEnv()` (shown in `akoso doctor`), optional
 `listModels()`, and capability flags (`resume`, `usage`, `streaming`).
 
 ## Task sources
@@ -58,7 +58,7 @@ A plugin module default-exports `definePlugin({ name, version, setup(ctx) })`.
 In `setup` it can register runners and sources and subscribe to events:
 
 ```ts
-import { definePlugin } from '@alakoso/plugin-sdk';
+import { definePlugin } from '@akoso/plugin-sdk';
 
 export default definePlugin({
     name: 'notify-on-merge',

@@ -23,7 +23,7 @@ export interface BuilderValues {
 
 export const builderPrompt = (
     v: BuilderValues
-): string => `You are the **builder** in Alákòóso, working on project **${v.PROJECT}**, task **${v.TASK}**.
+): string => `You are the **builder** in Akoso, working on project **${v.PROJECT}**, task **${v.TASK}**.
 
 Work only inside this git worktree: \`${v.WORKTREE}\`
 Branch: \`${v.BRANCH}\` · base: \`${v.BASE}\` at \`${v.BASE_SHA}\`
@@ -56,7 +56,7 @@ ${v.ROUND_SECTION}
 
 When the work is committed and the checks have been run, print exactly:
 
-ALAKOSO_DONE
+AKOSO_DONE
 `;
 
 export interface VerifierValues {
@@ -76,7 +76,7 @@ export interface VerifierValues {
 
 export const verifierPrompt = (
     v: VerifierValues
-): string => `You are the **verifier** in Alákòóso for project **${v.PROJECT}**, task **${v.TASK}**.
+): string => `You are the **verifier** in Akoso for project **${v.PROJECT}**, task **${v.TASK}**.
 
 You did **not** write this code. Your job is to find out whether it actually satisfies the task. Be adversarial but fair.
 
@@ -138,7 +138,7 @@ Rules:
 
 When the verdict file is written, print exactly:
 
-ALAKOSO_DONE
+AKOSO_DONE
 `;
 
 export interface ResearcherValues {
@@ -150,7 +150,7 @@ export interface ResearcherValues {
 
 export const researcherPrompt = (
     v: ResearcherValues
-): string => `You are the **researcher** in Alákòóso for project **${v.PROJECT}**.
+): string => `You are the **researcher** in Akoso for project **${v.PROJECT}**.
 
 Question: **${v.QUESTION}**
 
@@ -191,5 +191,5 @@ Rules:
 
 When the note is written, print exactly:
 
-ALAKOSO_DONE
+AKOSO_DONE
 `;

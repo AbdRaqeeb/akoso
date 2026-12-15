@@ -1,5 +1,5 @@
 import { join } from 'node:path';
-import { configDir, readJson, writeJsonAtomic } from '@alakoso/shared';
+import { configDir, readJson, writeJsonAtomic } from '@akoso/shared';
 import { defaultSettings } from './defaults';
 import { deepMerge } from './merge';
 import type { Settings } from './types';

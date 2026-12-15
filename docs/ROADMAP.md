@@ -15,7 +15,7 @@ checks → verify → merge stays the core loop.
 5. The Kanban board comes right after native issues.
 6. Extensible from the start: runner adapters, task source adapters and
    plugins through versioned SDKs. Core never special-cases a specific agent.
-7. aroom keeps running, frozen (bug fixes only), until Alákòóso matches it.
+7. aroom keeps running, frozen (bug fixes only), until Akoso matches it.
 
 Tasks use the plan format the markdown source reads: `- [ ] **ID Title** — …`
 with `Accept:` lines.
@@ -23,18 +23,18 @@ with `Accept:` lines.
 ## Phase 0: Foundations and port
 
 - [x] **P0.1 Monorepo** — Bun workspaces (apps, packages, adapters, plugins), strict TypeScript, Biome, `bun run check`, single-executable build.
-  - Accept: `bun run check` passes; `bun run build` produces `dist/alakoso` that runs `doctor`.
+  - Accept: `bun run check` passes; `bun run build` produces `dist/akoso` that runs `doctor`.
 - [x] **P0.2 SQLite store** — `packages/db`: WAL, busy timeout, numbered migrations under BEGIN IMMEDIATE, schema v1 (projects, issues, deps, labels, comments, runs, costs, activity, approvals), refuses newer schemas.
   - Accept: concurrent creation and concurrent writers from several processes never fail; tests cover migrations from empty.
 - [x] **P0.3 Adapter and plugin SDKs** — CLI and custom runners, task sources, plugins with events; Registry and EventBus in core; mock runner.
   - Accept: a plugin loaded from a file path registers a source and receives events; a failing handler never stops the others.
 - [x] **P0.4 Process helpers** — `packages/shared/process.ts`: spawn through login bash (Git Bash on Windows), env script, timeout, kill process tree, UTF-8 output, process titles.
   - Accept: kill-tree test leaves no children on macOS and Linux; Windows path covered in CI.
-- [x] **P0.5 Config and registry** — `packages/config`: projects in the DB, `.alakoso/config.json` per repo, detection for `alakoso init`, import of aroom's `.agent/config.json`.
-  - Accept: `alakoso init` on an aroom-managed repo produces an equivalent config.
+- [x] **P0.5 Config and registry** — `packages/config`: projects in the DB, `.akoso/config.json` per repo, detection for `akoso init`, import of aroom's `.agent/config.json`.
+  - Accept: `akoso init` on an aroom-managed repo produces an equivalent config.
 - [x] **P0.6 Git** — `packages/git`: worktrees, branches, squash merge with reset on conflict, push fast-forward only, inventory.
   - Accept: tests on temp repos for merge, conflict reset, and refusing a forced push.
-- [x] **P0.7 Native issues** — issue repository in core: create, edit, status, priority, assignee, parent, blocked-by, labels, comments; checkout lock so one run owns an issue; `alakoso issue new|list|edit|close`.
+- [x] **P0.7 Native issues** — issue repository in core: create, edit, status, priority, assignee, parent, blocked-by, labels, comments; checkout lock so one run owns an issue; `akoso issue new|list|edit|close`.
   - Accept: next issue skips open blockers; two schedulers never claim the same issue.
 - [x] **P0.8 Task sources** — `adapters/sources/markdown`, `files`, `github` sync into issues; completion written back.
   - Accept: aroom's PLAN.md formats parse the same; a merge ticks the box.
@@ -42,9 +42,9 @@ with `Accept:` lines.
   - Accept: works at 390px; cards move when status changes without a reload; deep link `?project=x&issue=y`.
 - [x] **P0.10 Runner host and adapters** — CLI runner host in core; `adapters/runners/claude` and `opencode` ported, with usage recorded in `costs`.
   - Accept: a real Claude Code run streams tool calls into the run's events and records its cost.
-  - Done: parsers and host tested against recorded stream shapes and a fake CLI. Still to do by hand once: `alakoso agent claude "…" --model haiku --cwd <scratch dir>`.
+  - Done: parsers and host tested against recorded stream shapes and a fake CLI. Still to do by hand once: `akoso agent claude "…" --model haiku --cwd <scratch dir>`.
 - [x] **P0.11 Pipeline** — brief → research → build → checks → verify → fix loop → integration gate → merge → push; run state in the DB; artifacts on disk.
-  - Accept: `alakoso run --mock` takes a task from todo to done on a temp repo, and the card moves across the board.
+  - Accept: `akoso run --mock` takes a task from todo to done on a temp repo, and the card moves across the board.
 - [x] **P0.12 Scheduler and supervisor** — builder and verifier pools, merge queue, reboot recovery, stall detection, model rotation (everything in PORTING.md "Behaviour that must survive").
   - Accept: kill the scheduler mid-build and mid-merge; after restart both recover.
 - [ ] **P0.13 Dashboard parity** — every aroom page and API endpoint: overview, needs you with diagnosis and fixes, conflict resolver, activity, git, preview, chat, token auth.
@@ -54,11 +54,11 @@ with `Accept:` lines.
 
 ## Phase 1: Team
 
-- [ ] **P1.1 Named agents** — `.alakoso/agents/<name>.md` (role, runner, model, instructions, skills, manager); builder, verifier, researcher become the default team.
-- [ ] **P1.2 Agent tools** — `alakoso agent issue new|comment|block|ask` from inside a run, plus an MCP server with the same tools.
+- [ ] **P1.1 Named agents** — `.akoso/agents/<name>.md` (role, runner, model, instructions, skills, manager); builder, verifier, researcher become the default team.
+- [ ] **P1.2 Agent tools** — `akoso agent issue new|comment|block|ask` from inside a run, plus an MCP server with the same tools.
 - [ ] **P1.3 Comment threads that resume runs** — an agent question pauses the run; your reply resumes it in the same worktree.
 - [ ] **P1.4 Cost views** — costs per agent, issue, project and month.
-- [ ] **P1.5 Retention, prune, backup** — `alakoso prune`, `alakoso backup`.
+- [ ] **P1.5 Retention, prune, backup** — `akoso prune`, `akoso backup`.
 
 ## Phase 2: Autonomy
 

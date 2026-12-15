@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { nowIso } from '@alakoso/shared';
+import { nowIso } from '@akoso/shared';
 import {
     currentVersion,
     dbInfo,
@@ -19,8 +19,8 @@ let dir: string;
 let path: string;
 
 beforeEach(() => {
-    dir = mkdtempSync(join(tmpdir(), 'alakoso-db-'));
-    path = join(dir, 'nested', 'alakoso.db');
+    dir = mkdtempSync(join(tmpdir(), 'akoso-db-'));
+    path = join(dir, 'nested', 'akoso.db');
 });
 afterEach(() => rmSync(dir, { recursive: true, force: true }));
 

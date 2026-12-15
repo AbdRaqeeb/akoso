@@ -2,13 +2,13 @@ import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { RunResult } from '@alakoso/adapter-sdk';
-import { initProject, loadProject, type ResolvedProject } from '@alakoso/config';
-import { type Database, openDb } from '@alakoso/db';
-import { addWorktree, branchFor, git, rev, worktreeExists } from '@alakoso/git';
-import mockRunner from '@alakoso/runner-mock';
-import { runSync } from '@alakoso/shared';
-import markdownSource from '@alakoso/source-markdown';
+import type { RunResult } from '@akoso/adapter-sdk';
+import { initProject, loadProject, type ResolvedProject } from '@akoso/config';
+import { type Database, openDb } from '@akoso/db';
+import { addWorktree, branchFor, git, rev, worktreeExists } from '@akoso/git';
+import mockRunner from '@akoso/runner-mock';
+import { runSync } from '@akoso/shared';
+import markdownSource from '@akoso/source-markdown';
 import {
     EventBus,
     Issues,
@@ -44,13 +44,13 @@ function sh(cwd: string, ...args: string[]) {
 }
 
 beforeEach(async () => {
-    root = mkdtempSync(join(tmpdir(), 'alakoso-sched-'));
+    root = mkdtempSync(join(tmpdir(), 'akoso-sched-'));
     saved = { ...process.env };
     process.env.XDG_CONFIG_HOME = join(root, 'config');
     process.env.XDG_DATA_HOME = join(root, 'data');
     process.env.LOCALAPPDATA = join(root, 'local');
-    delete process.env.ALAKOSO_MOCK_FAIL_FIRST;
-    delete process.env.ALAKOSO_MOCK_DELAY;
+    delete process.env.AKOSO_MOCK_FAIL_FIRST;
+    delete process.env.AKOSO_MOCK_DELAY;
     db = openDb(join(root, 'a.db'));
 
     repo = join(root, 'app');
@@ -64,7 +64,7 @@ beforeEach(async () => {
     sh(repo, 'commit', '-q', '-m', 'init');
     initProject(db, repo, 'app');
     sh(repo, 'add', '-A');
-    sh(repo, 'commit', '-q', '-m', 'alakoso config');
+    sh(repo, 'commit', '-q', '-m', 'akoso config');
 
     project = loadProject(repo);
     project.tasks.source = 'markdown';

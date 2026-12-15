@@ -1,17 +1,17 @@
 #!/usr/bin/env bash
-# Install Alákòóso: download the release executable and set up services.
+# Install Akoso: download the release executable and set up services.
 #
-#   curl -fsSL https://raw.githubusercontent.com/AbdRaqeeb/alakoso/main/scripts/install.sh | bash -s -- [--service] [--listen ADDR]
+#   curl -fsSL https://raw.githubusercontent.com/AbdRaqeeb/akoso/main/scripts/install.sh | bash -s -- [--service] [--listen ADDR]
 #
 # Options:
 #   --service      Also install the background services (systemd user units on
-#                  Linux, launchd agents on macOS) so `alakoso ui` and
-#                  `alakoso supervise` come back after a reboot.
+#                  Linux, launchd agents on macOS) so `akoso ui` and
+#                  `akoso supervise` come back after a reboot.
 #   --listen ADDR  Dashboard bind address (default 127.0.0.1).
 set -euo pipefail
 
-REPO="${ALAKOSO_REPO:-AbdRaqeeb/alakoso}"
-REF="${ALAKOSO_REF:-latest}"
+REPO="${AKOSO_REPO:-AbdRaqeeb/akoso}"
+REF="${AKOSO_REF:-latest}"
 WITH_SERVICE=0
 LISTEN="127.0.0.1"
 
@@ -36,15 +36,15 @@ esac
 
 BIN_DIR="$HOME/.local/bin"
 mkdir -p "$BIN_DIR"
-URL="https://github.com/$REPO/releases/$REF/download/alakoso-$OS"
+URL="https://github.com/$REPO/releases/$REF/download/akoso-$OS"
 echo "downloading: $URL"
 if command -v curl >/dev/null 2>&1; then
-    curl -fL --retry 3 -o "$BIN_DIR/alakoso" "$URL"
+    curl -fL --retry 3 -o "$BIN_DIR/akoso" "$URL"
 else
-    wget -q -O "$BIN_DIR/alakoso" "$URL"
+    wget -q -O "$BIN_DIR/akoso" "$URL"
 fi
-chmod +x "$BIN_DIR/alakoso"
+chmod +x "$BIN_DIR/akoso"
 
 args=(install)
 if [ "$WITH_SERVICE" = 1 ]; then args+=(--service --listen "$LISTEN"); fi
-exec "$BIN_DIR/alakoso" "${args[@]}"
+exec "$BIN_DIR/akoso" "${args[@]}"

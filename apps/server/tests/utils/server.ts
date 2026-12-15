@@ -1,13 +1,13 @@
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { openDb } from '@alakoso/db';
+import { openDb } from '@akoso/db';
 import { createApplication } from '../../src/app';
 import { newChangeFeed } from '../../src/changes';
 
 /** A test app over a temp database, plus a JSON `call` helper. */
 export function newTestServer(options: { token?: () => string } = {}) {
-    const dir = mkdtempSync(join(tmpdir(), 'alakoso-api-'));
+    const dir = mkdtempSync(join(tmpdir(), 'akoso-api-'));
     const db = openDb(join(dir, 'api.db'));
     const feed = newChangeFeed(db, 50);
     const { app } = createApplication({

@@ -1,5 +1,5 @@
 /**
- * The shape of `.alakoso/config.json`. Keys are snake_case and match aroom's
+ * The shape of `.akoso/config.json`. Keys are snake_case and match aroom's
  * `.agent/config.json`, so an aroom config imports almost unchanged.
  */
 

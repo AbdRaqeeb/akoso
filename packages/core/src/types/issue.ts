@@ -1,4 +1,4 @@
-import type { Database, IssueStatus } from '@alakoso/db';
+import type { Database, IssueStatus } from '@akoso/db';
 
 export const OPEN_STATUSES: readonly IssueStatus[] = ['backlog', 'todo', 'in_progress', 'in_review', 'blocked'];
 export const CLOSED_STATUSES: readonly IssueStatus[] = ['done', 'cancelled'];

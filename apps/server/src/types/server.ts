@@ -1,5 +1,5 @@
-import type { createRepositories, createServices, EventBus, Registry } from '@alakoso/core';
-import type { Database } from '@alakoso/db';
+import type { createRepositories, createServices, EventBus, Registry } from '@akoso/core';
+import type { Database } from '@akoso/db';
 import type { Hono } from 'hono';
 import type { ChangeFeed } from '../changes';
 

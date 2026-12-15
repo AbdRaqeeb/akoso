@@ -1,5 +1,5 @@
 // Child process for the concurrency test: claim issues until none are left.
-import { openDb } from '@alakoso/db';
+import { openDb } from '@akoso/db';
 import { Issues, lockOwner } from '../src';
 
 const [path, worker] = process.argv.slice(2);

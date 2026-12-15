@@ -1,5 +1,5 @@
 import { parseArgs } from 'node:util';
-import type { ResolvedProject } from '@alakoso/config';
+import type { ResolvedProject } from '@akoso/config';
 import {
     cleanTask,
     Issues,
@@ -9,9 +9,9 @@ import {
     type Run,
     Runs,
     runTask,
-} from '@alakoso/core';
-import type { Database } from '@alakoso/db';
-import { humanDuration } from '@alakoso/shared';
+} from '@akoso/core';
+import type { Database } from '@akoso/db';
+import { humanDuration } from '@akoso/shared';
 import { builtins, resolveProject, UsageError, withDatabase } from '../context';
 import { output } from '../output';
 
@@ -30,7 +30,7 @@ function context(db: Database, project: ResolvedProject, signal?: AbortSignal): 
 function summary(run: Run): string {
     const cost = run.costUsd ? ` · $${run.costUsd.toFixed(2)}` : '';
     const lines = [`${run.task}: ${run.state}${run.step ? ` (${run.step})` : ''}${cost}`];
-    if (run.state === 'passed') lines.push(`Merge it: alakoso merge ${run.task} -p ${run.project}`);
+    if (run.state === 'passed') lines.push(`Merge it: akoso merge ${run.task} -p ${run.project}`);
     if (run.data.error) lines.push(String(run.data.error).slice(0, 800));
     else if (run.state === 'needs-human' && run.data.issues) lines.push(String(run.data.issues).slice(0, 800));
     if (run.artifactDir) lines.push(`Run folder: ${run.artifactDir}`);
@@ -48,7 +48,7 @@ async function guarded(fn: () => Promise<number>): Promise<number> {
     }
 }
 
-/** alakoso run [task] [-p project] [--mock] [--merge] [--fresh | --resume [--note N]] [--rounds N] */
+/** akoso run [task] [-p project] [--mock] [--merge] [--fresh | --resume [--note N]] [--rounds N] */
 export async function run(argv: string[]): Promise<number> {
     const { values, positionals } = parseArgs({
         args: argv,
@@ -85,7 +85,7 @@ export async function run(argv: string[]): Promise<number> {
                 controller.abort();
             };
             process.once('SIGINT', stop);
-            const mock = values.mock || process.env.ALAKOSO_MOCK === '1';
+            const mock = values.mock || process.env.AKOSO_MOCK === '1';
             const started = Date.now();
             const result = await runTask(context(db, project, controller.signal), key, {
                 autoMerge: values.merge ? true : values['no-merge'] ? false : undefined,
@@ -104,7 +104,7 @@ export async function run(argv: string[]): Promise<number> {
     );
 }
 
-/** alakoso merge <task> [-p project] [--force] */
+/** akoso merge <task> [-p project] [--force] */
 export async function merge(argv: string[]): Promise<number> {
     const { values, positionals } = parseArgs({
         args: argv,
@@ -112,7 +112,7 @@ export async function merge(argv: string[]): Promise<number> {
         allowPositionals: true,
     });
     const key = positionals[0];
-    if (!key) throw new UsageError('Usage: alakoso merge <task> [-p project] [--force]');
+    if (!key) throw new UsageError('Usage: akoso merge <task> [-p project] [--force]');
     return withDatabase((db) =>
         guarded(async () => {
             const project = resolveProject(db, values.project);
@@ -123,7 +123,7 @@ export async function merge(argv: string[]): Promise<number> {
     );
 }
 
-/** alakoso clean <task> [-p project]: remove the worktree and branch, put the card back in To do. */
+/** akoso clean <task> [-p project]: remove the worktree and branch, put the card back in To do. */
 export function clean(argv: string[]): number {
     const { values, positionals } = parseArgs({
         args: argv,
@@ -131,7 +131,7 @@ export function clean(argv: string[]): number {
         allowPositionals: true,
     });
     const key = positionals[0];
-    if (!key) throw new UsageError('Usage: alakoso clean <task> [-p project]');
+    if (!key) throw new UsageError('Usage: akoso clean <task> [-p project]');
     return withDatabase((db) => {
         const project = resolveProject(db, values.project);
         const removed = cleanTask(context(db, project), key);
@@ -142,7 +142,7 @@ export function clean(argv: string[]): number {
     });
 }
 
-/** alakoso runs [-p project] [--all] [--json] */
+/** akoso runs [-p project] [--all] [--json] */
 export function runs(argv: string[]): number {
     const { values } = parseArgs({
         args: argv,

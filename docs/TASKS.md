@@ -11,7 +11,7 @@ Rules for every task:
 - Never run a real agent CLI (`claude`, `opencode`) in tests: use the mock runner
   (`adapters/runners/mock`) or a fake CLI script (see `packages/core/tests/runner-host.test.ts`).
 - Tests use temp dirs and set `XDG_CONFIG_HOME`, `XDG_DATA_HOME`, `LOCALAPPDATA` and
-  `ALAKOSO_DB` so they never touch real data (see `packages/core/tests/pipeline.test.ts`).
+  `AKOSO_DB` so they never touch real data (see `packages/core/tests/pipeline.test.ts`).
 - Tick the roadmap item when done, and note behaviour changes in `docs/PORTING.md`.
 - **No classes in backend code** (everything except `apps/web`). Follow the layout of
   https://github.com/AbdRaqeeb/base-api-hono (described under "Architecture" below):
@@ -106,7 +106,7 @@ The model is https://github.com/AbdRaqeeb/base-api-hono. Clone it and read `src/
    - resume reuses the run: same `run.id`, `artifactDir` and events file, `resume_count` goes up
    - `continueRound: true` keeps `data.round` and passes `data.issues` into the builder's
      fix round (check the builder's prompt: the mock writes the prompt into
-     `alakoso-mock/<task>.md`)
+     `akoso-mock/<task>.md`)
    - a builder failure with `error.kind = 'quota'` stores `error_kind: 'quota'`, and
      `isTransient(run)` is true; a plain failure is not transient
 3. Fix whatever the existing tests now catch.
@@ -135,7 +135,7 @@ is `built`, using the same run row.
 - An agent error with no verify.md → `failed`, with `data.error` and `data.error_kind`.
 
 Tests: `runTask(..., { stopAfterChecks: true })` gives `built`, then `verifyTask`
-gives `passed` and the card is in In review. With `ALAKOSO_MOCK_FAIL_FIRST=1` it gives
+gives `passed` and the card is in In review. With `AKOSO_MOCK_FAIL_FIRST=1` it gives
 `fixing`, and the issue text mentions the mock blocker.
 
 ## T3. The scheduler (P0.12, part 3) — DONE
@@ -169,7 +169,7 @@ Each tick, in this order (use the latest run per task: `Runs.list({ project, tas
    - `verifying` → `built`
    - otherwise, if the worktree exists → `fixing`, with issues "interrupted by a restart…";
      with no worktree → `failed`
-2. **Stalls**: a lane whose run folder (`newestMtime` from `@alakoso/shared`) and start time
+2. **Stalls**: a lane whose run folder (`newestMtime` from `@akoso/shared`) and start time
    are both older than `stallMs`: mark the lane stalled and abort it. Treat the result as
    a failure: "no activity for 20 minutes".
 3. **Finished lanes**: a failed build or verify is either transient (`isTransient`) or not.
@@ -220,12 +220,12 @@ Tests (`packages/core/tests/scheduler.test.ts`, mock runner, `intervalMs` small)
   schedulers as autopilot changes, catches and logs tick errors (one project never stops the
   others), and restarts a scheduler that has not ticked for 10 minutes.
 - CLI (`apps/cli/src/commands/`):
-  - `alakoso start <project>` sets `limits.autopilot = true` (use `setConfigKey` from
-    `@alakoso/config`, then commit the config)
-  - `alakoso pause <project>` sets it to false
-  - `alakoso supervise [--once]` runs the supervisor in the foreground, with
+  - `akoso start <project>` sets `limits.autopilot = true` (use `setConfigKey` from
+    `@akoso/config`, then commit the config)
+  - `akoso pause <project>` sets it to false
+  - `akoso supervise [--once]` runs the supervisor in the foreground, with
     `setProcessTitle('supervisor')`
-  - `alakoso verify <task>` runs `verifyTask`
+  - `akoso verify <task>` runs `verifyTask`
 - Tick P0.12 in `docs/ROADMAP.md`.
 
 ## T5. Dashboard parity: runs (P0.13, part 1) — DONE
@@ -263,9 +263,9 @@ and `toast.tsx`.
 Port `aroom` install and service files:
 
 - systemd user units on Linux, launchd on macOS, Task Scheduler on Windows
-- for `alakoso ui` and `alakoso supervise`
-- `alakoso install` and `alakoso uninstall`
-- The release build is `bun run build` → `dist/alakoso` plus `dist/web`.
+- for `akoso ui` and `akoso supervise`
+- `akoso install` and `akoso uninstall`
+- The release build is `bun run build` → `dist/akoso` plus `dist/web`.
 
 Accept: on a fresh machine, the install puts the binary on PATH and both services come back
 after a reboot.
@@ -320,7 +320,7 @@ Move the server tests into `tests/{unit,integration,e2e}` with `tests/utils/serv
 Accept:
 - `bun run check` is clean
 - `grep -rn "class " apps/server/src` finds nothing
-- The board, a card sheet, the inbox and settings work in the browser (`bun run build && dist/alakoso ui`)
+- The board, a card sheet, the inbox and settings work in the browser (`bun run build && dist/akoso ui`)
 
 ## T8b. Structured logging — DONE
 
@@ -331,13 +331,13 @@ single compiled binary.
   - Use pino with **no worker-thread transports**: `pino.transport` targets are files loaded
     at runtime and break in `bun build --compile`. Use `pino.multistream` with
     `pino.destination` streams instead.
-  - Level comes from `ALAKOSO_LOG_LEVEL` (default `info`).
+  - Level comes from `AKOSO_LOG_LEVEL` (default `info`).
   - The error serializer is the same as base-api-hono's.
   - `redact` covers `token`, `*.token`, `authorization`, `cookie`, `password` and
     `secret*` (secrets matter from T32 on).
   - Child loggers: `logger.child({ project, task, runId })`.
   - Pretty output (pino-pretty used as a stream, not a transport) only when
-    `ALAKOSO_LOG_PRETTY=1` or stderr is a TTY in `alakoso ui` / `supervise` run by hand.
+    `AKOSO_LOG_PRETTY=1` or stderr is a TTY in `akoso ui` / `supervise` run by hand.
 - Where logs go: long-running services (`ui`, `supervise`, the scheduler, and lanes) write
   JSON lines to `<state>/logs/<service>.log` and to stderr. Rotate it at startup when it
   is over 10 MB (keep 3). The service units from T7 already capture stderr.
@@ -355,7 +355,7 @@ single compiled binary.
 
 Accept:
 - `bun run check` is clean, including the noConsole rule
-- `ALAKOSO_LOG_LEVEL=debug dist/alakoso supervise --once` prints JSON lines with
+- `AKOSO_LOG_LEVEL=debug dist/akoso supervise --once` prints JSON lines with
   project/task fields
 - `<state>/logs/supervise.log` exists
 
@@ -432,7 +432,7 @@ Port `aroom/agentroom/preview.py`: run the project's dev server (`commands.previ
 in the config, with `port`) so the dashboard can link to the live app.
 
 - `start`, `stop`, `restart`, `status` (with a pid, port, and whether it is up via a TCP connect) and `tail(lines)`
-- A detached process named `alakoso-preview-<project>` (`setProcessTitle`) that
+- A detached process named `akoso-preview-<project>` (`setProcessTitle`) that
   outlives the server
 - State in the DB (a new table, `previews`)
 
@@ -479,7 +479,7 @@ Tests use fixture transcripts and a fake `claude` script on PATH.
 
 ## T15. Cutover from aroom (end of Phase 0)
 
-- `alakoso import aroom`:
+- `akoso import aroom`:
   - reads aroom's registry (`~/.config/agentroom` or wherever `aroom/agentroom/config.py`
     keeps it) and each repo's `.agent/config.json`
   - registers the projects, imports issues from their task files, and imports blocked
@@ -487,8 +487,8 @@ Tests use fixture transcripts and a fake `claude` script on PATH.
   - is idempotent
   - **never writes into aroom's files**
 - `docs/CUTOVER.md` explains how to run both side by side, how to stop aroom's services,
-  how to turn on autopilot in Alákòóso one project at a time, and how to roll back.
-- Walk through every aroom page and endpoint against Alákòóso and list what is
+  how to turn on autopilot in Akoso one project at a time, and how to roll back.
+- Walk through every aroom page and endpoint against Akoso and list what is
   missing at the end of `docs/PORTING.md`. It should be empty before you tick P0.13.
 
 Accept: on a copy of a real aroom project in a temp dir, after the import, the board
@@ -500,30 +500,30 @@ shows the same open, done and blocked tasks as aroom's dashboard.
 
 ## T16. Named agents (P1.1)
 
-- `.alakoso/agents/<name>.md` in each repo, with frontmatter (`role`, `runner`, `model`,
+- `.akoso/agents/<name>.md` in each repo, with frontmatter (`role`, `runner`, `model`,
   `skills[]`, `manager?`, `timeout_min?`) and a body of instructions that is added to
   every prompt for that agent.
-- `alakoso init` writes the default team: builder, verifier and researcher, which
+- `akoso init` writes the default team: builder, verifier and researcher, which
   match the current `agents` config. Existing `agents` config keeps working, with the
   files taking precedence.
 - Repository plus service: `agents` (a new table, synced from the files and keyed by
   project+name, with a `paused` flag). Issues can be assigned to a named agent. The
   pipeline uses the assignee's runner, model and instructions for the builder role.
-- CLI: `alakoso agents [-p]` and `alakoso agents show <name>`.
+- CLI: `akoso agents [-p]` and `akoso agents show <name>`.
 - API and web: an agents page per project, and an agent picker on the card sheet.
 
 ## T17. Agent tools (P1.2)
 
-From inside a run (where `ALAKOSO_PROJECT`, `ALAKOSO_TASK` and `ALAKOSO_RUN_ID` are set), an agent can call:
+From inside a run (where `AKOSO_PROJECT`, `AKOSO_TASK` and `AKOSO_RUN_ID` are set), an agent can call:
 
-- `alakoso agent issue new "title" [--body] [--blocks KEY] [--label]` — files a follow-up
+- `akoso agent issue new "title" [--body] [--blocks KEY] [--label]` — files a follow-up
   issue, with `created_by` set to the agent
-- `alakoso agent comment "text"` — posts on its own task's thread
-- `alakoso agent block KEY` — marks that its task is blocked by KEY
-- `alakoso agent ask "question"` — posts the question and pauses the run (T18 resumes it)
+- `akoso agent comment "text"` — posts on its own task's thread
+- `akoso agent block KEY` — marks that its task is blocked by KEY
+- `akoso agent ask "question"` — posts the question and pauses the run (T18 resumes it)
 
 Also add an MCP server (`apps/mcp`, stdio, using `@modelcontextprotocol/sdk`) with the
-same four tools, run as `alakoso mcp`.
+same four tools, run as `akoso mcp`.
 
 The builder prompt mentions the tools. The Claude runner adds the MCP server with `--mcp-config`.
 
@@ -534,19 +534,19 @@ Tests: the CLI commands with a fake run env, and an MCP client calling each tool
 - `ask` sets the run to state `waiting` (add it to `RunState` and the board's In review
   column, with an amber "question" badge) and stops the agent process cleanly. Store the
   question and the session id.
-- When a person replies on the thread (web, CLI `alakoso comment KEY "…"`, or a GitHub
+- When a person replies on the thread (web, CLI `akoso comment KEY "…"`, or a GitHub
   comment via the source), the scheduler resumes the same run in the same worktree with
   the runner's `resumeSession`. The reply is the prompt: "A person answered: …".
 - Questions show in the inbox as a "question" problem with a reply box.
 
-Tests: the mock runner asks (add `ALAKOSO_MOCK_ASK=1`), a reply is posted, and the run
+Tests: the mock runner asks (add `AKOSO_MOCK_ASK=1`), a reply is posted, and the run
 resumes and finishes with the same session id.
 
 ## T19. Cost views (P1.4)
 
 - `costs` already has rows per session. Add a cost service: totals by agent, issue, project,
   runner/model and month, plus tokens.
-- CLI: `alakoso costs [-p] [--by agent|issue|model|month] [--json]`.
+- CLI: `akoso costs [-p] [--by agent|issue|model|month] [--json]`.
 - API: `GET /api/costs?project&by&from&to`.
 - Web: a costs page with totals and a bar chart by month (plain SVG, no chart library),
   plus per-issue cost on the card sheet.
@@ -554,10 +554,10 @@ resumes and finishes with the same session id.
 ## T20. Retention, prune, backup (P1.5)
 
 - Config: `retention: { runs_days: 30, keep_last_per_task: 3 }`.
-- `alakoso prune [--dry-run]` deletes old run folders and event files (never the latest
+- `akoso prune [--dry-run]` deletes old run folders and event files (never the latest
   per task, nor any active run) and vacuums the DB.
-- `alakoso backup [path]` takes a consistent SQLite copy (`VACUUM INTO`) and a tar of
-  the config. `alakoso restore <file>` refuses while any service is running.
+- `akoso backup [path]` takes a consistent SQLite copy (`VACUUM INTO`) and a tar of
+  the config. `akoso restore <file>` refuses while any service is running.
 - The supervisor prunes daily.
 
 ---
@@ -571,12 +571,12 @@ resumes and finishes with the same session id.
 - The mission is a project-less goal, and project goals hang under it.
 - Every brief gets a "Why this matters" section with the goal chain (mission →
   project goal → issue).
-- CLI: `alakoso goal new|list|show|link KEY GOAL`.
+- CLI: `akoso goal new|list|show|link KEY GOAL`.
 - API, plus web: a goals page (a tree with progress = done/total issues).
 
 ## T22. Lead agent (P2.2)
 
-- A `lead` agent role (named agent with `role: lead`). `alakoso plan <goal>` (and a
+- A `lead` agent role (named agent with `role: lead`). `akoso plan <goal>` (and a
   button on the goal) runs the lead in the main checkout, read-only. It writes a plan as
   draft issues: status `backlog`, label `draft`, linked to the goal, with blockers and
   suggested assignees.
@@ -624,7 +624,7 @@ Tests use a mock runner that emits a JSON plan.
   created by the lead), `merge` (when `limits.auto_merge` is false, a passed run makes a
   merge approval instead of waiting silently) and `budget` (an override).
 - Decisions: approve, reject, or revise (with a note sent back to the requester agent).
-- CLI: `alakoso approvals`, `alakoso approve|reject|revise <id> [--note]`.
+- CLI: `akoso approvals`, `akoso approve|reject|revise <id> [--note]`.
 - Inbox section, plus a badge in the top bar. Decisions wake the requester (T23).
 
 ## T27. Execution policy (P3.3)
@@ -641,7 +641,7 @@ Tests use a mock runner that emits a JSON plan.
 
 - Every config write (`setConfigKey`, the agents files, settings from the web) stores a
   snapshot in `config_history` (who, when, diff).
-- `alakoso config history [-p]` and `alakoso config rollback <id>`.
+- `akoso config history [-p]` and `akoso config rollback <id>`.
 - A settings page tab with the diff view and Roll back.
 
 ---
@@ -671,11 +671,11 @@ adapter contract), and start fresh when it fails or is older than a config limit
 ## T31. Skills manager (P4.3)
 
 - A shared library of `SKILL.md` folders at `<config>/skills/`, plus per-repo
-  `.alakoso/skills/`.
+  `.akoso/skills/`.
 - An agent's `skills[]` are synced into the worktree before a run, where its runner looks
   for them (`.claude/skills/` for claude; documented per adapter via an optional
   `skillsDir` in the adapter).
-- CLI: `alakoso skills list|add <path|git url>|remove`.
+- CLI: `akoso skills list|add <path|git url>|remove`.
 - A web list.
 
 ## T32. Secrets (P4.4)
@@ -684,7 +684,7 @@ adapter contract), and start fresh when it fails or is older than a config limit
   AES-GCM via WebCrypto) and stored in a `secrets` table.
 - They are injected as env vars at spawn time, and masked in logs and events (replace
   values with `***`).
-- CLI: `alakoso secret set|list|remove` (`set` reads stdin, never argv). The web settings
+- CLI: `akoso secret set|list|remove` (`set` reads stdin, never argv). The web settings
   page can set a value and shows names only, never values.
 
 ---
@@ -712,14 +712,14 @@ migration with FTS tables kept in sync by triggers). Everything must work at 390
 
 ## T35. Templates (P5.3)
 
-`alakoso template export [-p] > team.json` and `alakoso template import team.json -p X`:
+`akoso template export [-p] > team.json` and `akoso template import team.json -p X`:
 agents, skills, routines, policy and budgets, **never secrets** (a test checks this).
 A web page lists and imports templates.
 
 ## T36. Multi-user (P5.4)
 
 - Users (`users` table: name, role owner|reviewer|viewer, token hash).
-- `alakoso user add|remove|list` prints a one-time login link.
+- `akoso user add|remove|list` prints a one-time login link.
 - The session cookie carries the user, and comments, approvals and activity record who.
   Reviewers can comment, approve and move cards; viewers read only. The owner does
   everything.
@@ -743,7 +743,7 @@ Add an example plugin in `plugins/example` with a panel and a route, plus tests.
 ## T38. MCP per agent (P6.2)
 
 Named agents get `mcp: { <name>: { command, args, env } }`. It is written to the
-runner's MCP config for that run (claude `--mcp-config`, opencode config). The alakoso
+runner's MCP config for that run (claude `--mcp-config`, opencode config). The akoso
 MCP server from T17 is always included. Secrets (T32) can be referenced as `${secret:NAME}`.
 
 ## T39. OpenTelemetry (P6.3)
@@ -756,7 +756,7 @@ collector.
 ## T40. Release 1.0
 
 - Update README, ARCHITECTURE, PORTING and CUTOVER to match the code.
-- `alakoso --version` → 1.0.0. Release builds for every target, run through CI, with a
+- `akoso --version` → 1.0.0. Release builds for every target, run through CI, with a
   GitHub release from a tag (`.github/workflows/release.yml`).
 - A final pass:
   - `bun run check` on all three OSes
@@ -769,5 +769,5 @@ collector.
 
 - One live Claude Code run, in a scratch folder (the permission system blocks the agent
   from launching Claude unattended):
-  `alakoso agent claude "Read README.md and summarise it" --model haiku --cwd <scratch dir>`
-  It should stream tool calls and record a cost row (`alakoso runs`).
+  `akoso agent claude "Read README.md and summarise it" --model haiku --cwd <scratch dir>`
+  It should stream tool calls and record a cost row (`akoso runs`).

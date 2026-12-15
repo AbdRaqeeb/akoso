@@ -6,8 +6,8 @@
  * `result` (final text, cost, token usage) and `rate_limit_event`.
  */
 
-import { defineCliRunner, type ErrorKind, type ModelInfo, type RunnerEvent, toolSummary } from '@alakoso/adapter-sdk';
-import { runSync } from '@alakoso/shared';
+import { defineCliRunner, type ErrorKind, type ModelInfo, type RunnerEvent, toolSummary } from '@akoso/adapter-sdk';
+import { runSync } from '@akoso/shared';
 
 type Json = Record<string, unknown>;
 const obj = (v: unknown): Json => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Json) : {});

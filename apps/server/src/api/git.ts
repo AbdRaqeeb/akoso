@@ -1,5 +1,5 @@
-import { getProject } from '@alakoso/config';
-import { detail as gitDetail, inventory as gitInventory } from '@alakoso/git';
+import { getProject } from '@akoso/config';
+import { detail as gitDetail, inventory as gitInventory } from '@akoso/git';
 import type { Context } from 'hono';
 import { bad, serverErrorResponse, successResponse } from '../lib/response';
 import type { Router, Server } from '../types';

@@ -1,5 +1,5 @@
 {
-    "name": "@alakoso/git",
+    "name": "@akoso/git",
     "version": "0.1.0",
     "private": true,
     "type": "module",
@@ -8,6 +8,6 @@
         ".": "./src/index.ts"
     },
     "dependencies": {
-        "@alakoso/shared": "workspace:*"
+        "@akoso/shared": "workspace:*"
     }
 }

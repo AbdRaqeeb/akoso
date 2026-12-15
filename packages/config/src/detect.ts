@@ -1,8 +1,8 @@
-/** Guess a repo's task file, commands and preview server for `alakoso init`. */
+/** Guess a repo's task file, commands and preview server for `akoso init`. */
 
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
-import { readJson } from '@alakoso/shared';
+import { readJson } from '@akoso/shared';
 import type { ProjectConfig } from './types';
 
 const has = (repo: string, ...names: string[]) => names.some((n) => existsSync(join(repo, n)));
@@ -115,7 +115,7 @@ export function detectPreview(repo: string): ProjectConfig['preview'] {
     return { command, url: `http://localhost:${port}`, port, cwd: '.', env_script: true };
 }
 
-const SKIP_DIRS = new Set(['.git', 'node_modules', '.next', 'dist', 'build', 'vendor', '.alakoso', '.agent']);
+const SKIP_DIRS = new Set(['.git', 'node_modules', '.next', 'dist', 'build', 'vendor', '.akoso', '.agent']);
 
 /** .env files (not .env.example) up to two folders deep: copied into each task's worktree. */
 export function findEnvFiles(repo: string, limit = 8): string[] {

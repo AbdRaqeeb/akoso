@@ -251,8 +251,8 @@ export function BoardPage() {
             {noProjects ? (
                 <div className='p-4 md:p-6'>
                     <Empty icon={<KanbanSquare className='size-8' />} title='No projects yet'>
-                        Run <code className='font-mono'>alakoso init</code> inside a git repo, then{' '}
-                        <code className='font-mono'>alakoso sync</code> to bring in its plan.
+                        Run <code className='font-mono'>akoso init</code> inside a git repo, then{' '}
+                        <code className='font-mono'>akoso sync</code> to bring in its plan.
                     </Empty>
                 </div>
             ) : (

@@ -20,7 +20,7 @@ import {
 const posix = test.skipIf(isWindows);
 let dir: string;
 beforeEach(() => {
-    dir = mkdtempSync(join(tmpdir(), 'alakoso-proc-'));
+    dir = mkdtempSync(join(tmpdir(), 'akoso-proc-'));
 });
 afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
@@ -115,10 +115,10 @@ describe('stream', () => {
     test('keeps multi-byte characters split across chunks intact', () => {
         const out: string[] = [];
         const split = lineSplitter((l) => out.push(l));
-        const bytes = new TextEncoder().encode('Alákòóso ✓\r\nnext');
+        const bytes = new TextEncoder().encode('Akoso ✓\r\nnext');
         for (const b of bytes) split.push(new Uint8Array([b]));
         split.flush();
-        expect(out).toEqual(['Alákòóso ✓', 'next']);
+        expect(out).toEqual(['Akoso ✓', 'next']);
     });
 
     posix('stop() kills the whole tree, including grandchildren', async () => {

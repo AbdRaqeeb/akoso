@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs';
-import { listProjects, readRawConfig } from '@alakoso/config';
-import { dbInfo } from '@alakoso/db';
-import { findBash } from '@alakoso/shared';
+import { listProjects, readRawConfig } from '@akoso/config';
+import { dbInfo } from '@akoso/db';
+import { findBash } from '@akoso/shared';
 import { builtins, withDatabase } from '../context';
 import { output } from '../output';
 
@@ -40,7 +40,7 @@ export async function doctor(): Promise<number> {
                   ? 'tracked'
                   : readRawConfig(row.path).exists
                     ? 'ok'
-                    : 'no .alakoso/config.json';
+                    : 'no .akoso/config.json';
             output.log(`  ${row.name}: ${state}  ${row.path}`);
         }
     }

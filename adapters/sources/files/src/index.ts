@@ -1,5 +1,5 @@
 /**
- * A folder of markdown files, one task per file (default `.alakoso/tasks`).
+ * A folder of markdown files, one task per file (default `.akoso/tasks`).
  * The file name (without .md) is the key; the first heading is the title.
  * Done when the name contains `.done` or the file has a `status: done` line.
  * Ticking writes `status: done` into the file.
@@ -7,8 +7,8 @@
 
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
-import { defineSource, type SourceTask } from '@alakoso/adapter-sdk';
-import { writeFileAtomic } from '@alakoso/shared';
+import { defineSource, type SourceTask } from '@akoso/adapter-sdk';
+import { writeFileAtomic } from '@akoso/shared';
 
 const ACCEPT_LINE = /^\s*[-*]?\s*accept(ance)?\b/i;
 const ACCEPT_PREFIX = /^accept(ance)?\s*[:\-–]?\s*/i;
@@ -47,7 +47,7 @@ interface Options {
     file?: string;
 }
 
-const dirOf = (repo: string, opts: Options) => join(repo, opts.file || '.alakoso/tasks');
+const dirOf = (repo: string, opts: Options) => join(repo, opts.file || '.akoso/tasks');
 
 export default defineSource({
     id: 'files',
@@ -63,7 +63,7 @@ export default defineSource({
                     name,
                     readFileSync(join(dir, name), 'utf8'),
                     index,
-                    join(ctx.options.file ? String(ctx.options.file) : '.alakoso/tasks', name)
+                    join(ctx.options.file ? String(ctx.options.file) : '.akoso/tasks', name)
                 )
             );
     },

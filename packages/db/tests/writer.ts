@@ -1,5 +1,5 @@
 // Child process for the concurrency test: many small write transactions.
-import { nowIso } from '@alakoso/shared';
+import { nowIso } from '@akoso/shared';
 import { openDb, writeTx } from '../src';
 
 const [path, worker, count] = process.argv.slice(2);

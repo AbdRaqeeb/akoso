@@ -6,8 +6,8 @@ import files from '../src';
 
 let repo: string;
 beforeEach(() => {
-    repo = mkdtempSync(join(tmpdir(), 'alakoso-files-'));
-    const dir = join(repo, '.alakoso', 'tasks');
+    repo = mkdtempSync(join(tmpdir(), 'akoso-files-'));
+    const dir = join(repo, '.akoso', 'tasks');
     mkdirSync(dir, { recursive: true });
     writeFileSync(join(dir, 'T-001.md'), '# Build the API\n\nDetails.\n- Accept: GET /health returns 200\n');
     writeFileSync(join(dir, 'T-002.done.md'), '# Old task\n');
@@ -26,9 +26,9 @@ test('loads files as tasks and ticks them', async () => {
     ]);
     expect(tasks[0]?.acceptance).toEqual(['GET /health returns 200']);
     expect(await files.markDone?.(ctx, { key: 'T-001' })).toBe(true);
-    expect(readFileSync(join(repo, '.alakoso', 'tasks', 'T-001.md'), 'utf8')).toContain('status: done');
+    expect(readFileSync(join(repo, '.akoso', 'tasks', 'T-001.md'), 'utf8')).toContain('status: done');
     expect(await files.markDone?.(ctx, { key: 'T-003' })).toBe(true);
-    expect(readFileSync(join(repo, '.alakoso', 'tasks', 'T-003.md'), 'utf8')).toContain('status: done');
+    expect(readFileSync(join(repo, '.akoso', 'tasks', 'T-003.md'), 'utf8')).toContain('status: done');
     expect((await files.load(ctx)).every((t) => t.state === 'done')).toBe(true);
     expect(await files.markDone?.(ctx, { key: 'T-002' })).toBe(false);
 });

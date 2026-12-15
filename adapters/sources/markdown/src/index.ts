@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { defineSource } from '@alakoso/adapter-sdk';
-import { writeFileAtomic } from '@alakoso/shared';
+import { defineSource } from '@akoso/adapter-sdk';
+import { writeFileAtomic } from '@akoso/shared';
 import { parseMarkdown, tickMarkdown } from './parse';
 
 export { cleanTitle, type ParsedTask, parseMarkdown, tickMarkdown } from './parse';

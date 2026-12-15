@@ -2,8 +2,8 @@
 
 import { existsSync } from 'node:fs';
 import { basename, join, sep } from 'node:path';
-import { type Database, writeTx } from '@alakoso/db';
-import { nowIso, realPath } from '@alakoso/shared';
+import { type Database, writeTx } from '@akoso/db';
+import { nowIso, realPath } from '@akoso/shared';
 
 export type ProjectMode = 'managed' | 'track';
 
@@ -26,7 +26,7 @@ export function assertGitRepo(repo: string): void {
     if (!existsSync(repo)) throw new ConfigError(`not a directory: ${repo}`);
     if (!existsSync(join(repo, '.git'))) {
         throw new ConfigError(
-            `${repo} is not a git repository. Alákòóso isolates every task in a git worktree, so the project must be one.\nRun: git -C ${repo} init`
+            `${repo} is not a git repository. Akoso isolates every task in a git worktree, so the project must be one.\nRun: git -C ${repo} init`
         );
     }
 }

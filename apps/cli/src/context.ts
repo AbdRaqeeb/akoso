@@ -1,14 +1,14 @@
 /** Shared setup for commands: the adapter registry and the database. */
 
-import { ConfigError, getProject, loadProject, projectForPath, type ResolvedProject } from '@alakoso/config';
-import { Registry } from '@alakoso/core';
-import { type Database, openDb } from '@alakoso/db';
-import claudeRunner from '@alakoso/runner-claude';
-import mockRunner from '@alakoso/runner-mock';
-import opencodeRunner from '@alakoso/runner-opencode';
-import filesSource from '@alakoso/source-files';
-import githubSource from '@alakoso/source-github';
-import markdownSource from '@alakoso/source-markdown';
+import { ConfigError, getProject, loadProject, projectForPath, type ResolvedProject } from '@akoso/config';
+import { Registry } from '@akoso/core';
+import { type Database, openDb } from '@akoso/db';
+import claudeRunner from '@akoso/runner-claude';
+import mockRunner from '@akoso/runner-mock';
+import opencodeRunner from '@akoso/runner-opencode';
+import filesSource from '@akoso/source-files';
+import githubSource from '@akoso/source-github';
+import markdownSource from '@akoso/source-markdown';
 
 /** Built-in adapters, registered exactly like plugin-provided ones. */
 export function builtins(): Registry {
@@ -51,12 +51,12 @@ export function withDatabase<T>(fn: (db: Database) => T): T {
 export function resolveProject(db: Database, name?: string): ResolvedProject {
     if (name) {
         const row = getProject(db, name);
-        if (!row) throw new UsageError(`unknown project: ${name}. Try \`alakoso projects\` or \`alakoso add <path>\`.`);
+        if (!row) throw new UsageError(`unknown project: ${name}. Try \`akoso projects\` or \`akoso add <path>\`.`);
         return loadProject(row.path);
     }
     const row = projectForPath(db, process.cwd());
     if (!row) {
-        throw new UsageError('No project given and the current directory is not registered. Try `alakoso init`.');
+        throw new UsageError('No project given and the current directory is not registered. Try `akoso init`.');
     }
     return loadProject(row.path);
 }

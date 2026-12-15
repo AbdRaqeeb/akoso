@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { openDb } from '@alakoso/db';
+import { openDb } from '@akoso/db';
 import { COOKIE, createApplication, isLoopback, newChangeFeed, sessionValue } from '../../src';
 
 const TOKEN = 'secret-token-123';
@@ -12,7 +12,7 @@ let app: ReturnType<typeof createApplication>['app'];
 let token = TOKEN;
 
 beforeEach(() => {
-    dir = mkdtempSync(join(tmpdir(), 'alakoso-auth-'));
+    dir = mkdtempSync(join(tmpdir(), 'akoso-auth-'));
     db = openDb(join(dir, 'a.db'));
     token = TOKEN;
     app = createApplication({ db, feed: newChangeFeed(db), version: 't', token: () => token }).app;

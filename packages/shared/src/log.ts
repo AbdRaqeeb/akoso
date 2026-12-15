@@ -41,8 +41,8 @@ export function rotateLogFile(file: string): void {
 }
 
 export function createLogger(options: LoggerOptions_): Logger {
-    const level = options.level ?? process.env.ALAKOSO_LOG_LEVEL ?? 'info';
-    const prettyOn = options.pretty ?? process.env.ALAKOSO_LOG_PRETTY === '1';
+    const level = options.level ?? process.env.AKOSO_LOG_LEVEL ?? 'info';
+    const prettyOn = options.pretty ?? process.env.AKOSO_LOG_PRETTY === '1';
 
     const streams: pino.StreamEntry[] = [];
     if (prettyOn) {
@@ -71,4 +71,4 @@ export function createLogger(options: LoggerOptions_): Logger {
     return pino(config, pino.multistream(streams));
 }
 
-export const logger = createLogger({ name: 'alakoso' });
+export const logger = createLogger({ name: 'akoso' });

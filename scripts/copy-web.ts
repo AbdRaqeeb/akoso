@@ -1,4 +1,4 @@
-/** Copy the built dashboard next to the compiled binary (dist/web), where `alakoso ui` looks for it. */
+/** Copy the built dashboard next to the compiled binary (dist/web), where `akoso ui` looks for it. */
 import { cpSync, existsSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 

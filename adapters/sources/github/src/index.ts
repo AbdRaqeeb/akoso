@@ -4,8 +4,8 @@
  * that label. Keys are `#<number>`. Ticking closes the issue with a comment.
  */
 
-import { defineSource, type SourceTask } from '@alakoso/adapter-sdk';
-import { run } from '@alakoso/shared';
+import { defineSource, type SourceTask } from '@akoso/adapter-sdk';
+import { run } from '@akoso/shared';
 
 interface GhIssue {
     number: number;
@@ -81,7 +81,7 @@ export default defineSource({
                 'close',
                 number,
                 '--comment',
-                'Done by Alákòóso: merged into the base branch.',
+                'Done by Akoso: merged into the base branch.',
                 ...repoArgs(ctx.options as Options),
             ],
             { cwd: ctx.repo, timeoutMs: 60_000 }

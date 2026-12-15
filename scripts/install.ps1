@@ -1,11 +1,11 @@
-# Install Alákòóso on Windows: download the release executable and set up services.
+# Install Akoso on Windows: download the release executable and set up services.
 #
-#   irm https://raw.githubusercontent.com/AbdRaqeeb/alakoso/main/scripts/install.ps1 | iex
-#   & ([scriptblock]::Create((irm https://raw.githubusercontent.com/AbdRaqeeb/alakoso/main/scripts/install.ps1))) -Service
+#   irm https://raw.githubusercontent.com/AbdRaqeeb/akoso/main/scripts/install.ps1 | iex
+#   & ([scriptblock]::Create((irm https://raw.githubusercontent.com/AbdRaqeeb/akoso/main/scripts/install.ps1))) -Service
 #
 # Options:
-#   -Service       Also create the Task Scheduler entries for `alakoso ui` and
-#                  `alakoso supervise` (start at logon, restart if they stop).
+#   -Service       Also create the Task Scheduler entries for `akoso ui` and
+#                  `akoso supervise` (start at logon, restart if they stop).
 #   -Listen ADDR   Dashboard bind address (default 127.0.0.1).
 
 param(
@@ -14,12 +14,12 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
-$Repo = if ($env:ALAKOSO_REPO) { $env:ALAKOSO_REPO } else { "AbdRaqeeb/alakoso" }
+$Repo = if ($env:AKOSO_REPO) { $env:AKOSO_REPO } else { "AbdRaqeeb/akoso" }
 $Arch = if ($env:PROCESSOR_ARCHITECTURE -match "ARM") { "arm64" } else { "x64" }
-$BinDir = Join-Path $env:LOCALAPPDATA "Programs\alakoso"
+$BinDir = Join-Path $env:LOCALAPPDATA "Programs\akoso"
 New-Item -ItemType Directory -Force -Path $BinDir | Out-Null
-$Exe = Join-Path $BinDir "alakoso.exe"
-$Url = "https://github.com/$Repo/releases/latest/download/alakoso-windows-$Arch.exe"
+$Exe = Join-Path $BinDir "akoso.exe"
+$Url = "https://github.com/$Repo/releases/latest/download/akoso-windows-$Arch.exe"
 Write-Host ("{0,-11} {1}" -f "downloading:", $Url)
 Invoke-WebRequest -Uri $Url -OutFile $Exe -UseBasicParsing
 

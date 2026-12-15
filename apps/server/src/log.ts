@@ -1,4 +1,4 @@
-import { logger } from '@alakoso/shared';
+import { logger } from '@akoso/shared';
 import type { Context, Next } from 'hono';
 
 export { requestId } from 'hono/request-id';

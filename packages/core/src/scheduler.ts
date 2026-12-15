@@ -8,9 +8,9 @@
 
 import { existsSync, readdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
-import type { AgentRole } from '@alakoso/adapter-sdk';
-import { branchExists, branchFor, git, pushFastForward, worktreeExists } from '@alakoso/git';
-import { dataDir, newestMtime, nowIso, parseIso, pidAlive } from '@alakoso/shared';
+import type { AgentRole } from '@akoso/adapter-sdk';
+import { branchExists, branchFor, git, pushFastForward, worktreeExists } from '@akoso/git';
+import { dataDir, newestMtime, nowIso, parseIso, pidAlive } from '@akoso/shared';
 import { type Issue, Issues, lockIsStale } from './issues';
 import {
     ACTIVE_STATES,
@@ -757,7 +757,7 @@ export class Scheduler {
         const issues = new Issues(ctx.db, ctx.bus);
         if (!issues.get(run.project, run.task)) return;
         issues.comment(run.project, run.task, {
-            author: 'alakoso',
+            author: 'akoso',
             authorKind: 'system',
             body,
             runId: run.id,

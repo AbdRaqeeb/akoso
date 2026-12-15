@@ -1,16 +1,16 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { runSync } from '@alakoso/shared';
+import { runSync } from '@akoso/shared';
 
 /** A temp home with its own config/data dirs, so tests never touch the real ones. */
 export function sandbox() {
-    const root = mkdtempSync(join(tmpdir(), 'alakoso-cfg-'));
+    const root = mkdtempSync(join(tmpdir(), 'akoso-cfg-'));
     const saved = { ...process.env };
     process.env.XDG_CONFIG_HOME = join(root, 'config');
     process.env.XDG_DATA_HOME = join(root, 'data');
     process.env.LOCALAPPDATA = join(root, 'local');
-    process.env.ALAKOSO_DB = join(root, 'test.db');
+    process.env.AKOSO_DB = join(root, 'test.db');
     return {
         root,
         cleanup() {

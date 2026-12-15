@@ -1,6 +1,6 @@
-import type { RunnerAdapter, TaskSourceAdapter } from '@alakoso/adapter-sdk';
-import { PLUGIN_API_VERSION, type Plugin, type PluginLogger } from '@alakoso/plugin-sdk';
-import { logger } from '@alakoso/shared';
+import type { RunnerAdapter, TaskSourceAdapter } from '@akoso/adapter-sdk';
+import { PLUGIN_API_VERSION, type Plugin, type PluginLogger } from '@akoso/plugin-sdk';
+import { logger } from '@akoso/shared';
 import { EventBus } from './events';
 
 export interface PluginSpec {
@@ -71,7 +71,7 @@ export class Registry {
     async use(plugin: Plugin, options: Record<string, unknown> = {}, source = plugin.name): Promise<void> {
         if (plugin.apiVersion > PLUGIN_API_VERSION) {
             throw new Error(
-                `plugin ${plugin.name} needs plugin API v${plugin.apiVersion}; this Alákòóso has v${PLUGIN_API_VERSION}`
+                `plugin ${plugin.name} needs plugin API v${plugin.apiVersion}; this Akoso has v${PLUGIN_API_VERSION}`
             );
         }
         if (this.plugins.some((p) => p.name === plugin.name)) throw new Error(`plugin ${plugin.name} is loaded twice`);

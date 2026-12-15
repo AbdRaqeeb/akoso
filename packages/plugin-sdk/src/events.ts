@@ -1,6 +1,6 @@
 /** Events core publishes. Plugins subscribe with `ctx.on(type, handler)`. */
 
-export type AlakosoEvent =
+export type AkosoEvent =
     | { type: 'project.added'; project: string; path: string }
     | { type: 'issue.created'; project: string; key: string; title: string }
     | { type: 'issue.status_changed'; project: string; key: string; from: string; to: string }
@@ -12,5 +12,5 @@ export type AlakosoEvent =
     | { type: 'approval.requested'; id: number; project?: string; kind: string; subject: string }
     | { type: 'approval.decided'; id: number; status: string };
 
-export type EventType = AlakosoEvent['type'];
-export type EventOf<T extends EventType> = Extract<AlakosoEvent, { type: T }>;
+export type EventType = AkosoEvent['type'];
+export type EventOf<T extends EventType> = Extract<AkosoEvent, { type: T }>;

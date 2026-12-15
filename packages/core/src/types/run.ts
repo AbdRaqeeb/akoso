@@ -1,5 +1,5 @@
-import type { AgentRole, RunnerAdapter, RunnerEvent, RunResult } from '@alakoso/adapter-sdk';
-import type { Database } from '@alakoso/db';
+import type { AgentRole, RunnerAdapter, RunnerEvent, RunResult } from '@akoso/adapter-sdk';
+import type { Database } from '@akoso/db';
 import type { HostOptions } from '../runner-host';
 
 export type EventKind = 'start' | 'say' | 'tool' | 'warn' | 'done' | 'exit' | 'log';

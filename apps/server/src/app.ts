@@ -18,10 +18,10 @@
  */
 
 import { join, normalize, sep } from 'node:path';
-import type { EventBus } from '@alakoso/core';
-import { createRepositories, createServices, newEventBus, Registry } from '@alakoso/core';
-import type { Database } from '@alakoso/db';
-import { isAppError, logger } from '@alakoso/shared';
+import type { EventBus } from '@akoso/core';
+import { createRepositories, createServices, newEventBus, Registry } from '@akoso/core';
+import type { Database } from '@akoso/db';
+import { isAppError, logger } from '@akoso/shared';
 import { Hono } from 'hono';
 import { HTTPException } from 'hono/http-exception';
 import * as httpServices from './api';

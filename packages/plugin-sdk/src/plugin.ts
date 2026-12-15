@@ -1,5 +1,5 @@
 /**
- * Plugins extend Alákòóso without changing core: add runners and task
+ * Plugins extend Akoso without changing core: add runners and task
  * sources, react to events (notify Slack on a merge, open a PR, post costs),
  * and later add dashboard panels and HTTP routes.
  *
@@ -7,7 +7,7 @@
  * in the config `plugins` array as a package name or a file path.
  */
 
-import type { RunnerAdapter, TaskSourceAdapter } from '@alakoso/adapter-sdk';
+import type { RunnerAdapter, TaskSourceAdapter } from '@akoso/adapter-sdk';
 import type { EventOf, EventType } from './events';
 
 export const PLUGIN_API_VERSION = 1;

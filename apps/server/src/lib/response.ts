@@ -1,6 +1,6 @@
 /** JSON response helpers. Every body is `{ message, data }`. */
 
-import { isAppError, logger } from '@alakoso/shared';
+import { isAppError, logger } from '@akoso/shared';
 import type { Context } from 'hono';
 import { HTTPException } from 'hono/http-exception';
 import type { ContentfulStatusCode } from 'hono/utils/http-status';

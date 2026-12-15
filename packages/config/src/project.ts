@@ -1,8 +1,8 @@
-/** Load and save `.alakoso/config.json`, with aroom's `.agent/config.json` as a fallback. */
+/** Load and save `.akoso/config.json`, with aroom's `.agent/config.json` as a fallback. */
 
 import { existsSync } from 'node:fs';
 import { basename, join } from 'node:path';
-import { expand, readJson, runSync, writeFileAtomic } from '@alakoso/shared';
+import { expand, readJson, runSync, writeFileAtomic } from '@akoso/shared';
 import { CONFIG_FILE, defaultProject, LEGACY_CONFIG_FILE } from './defaults';
 import { formatJson, jsonStyleFor } from './json-style';
 import { deepMerge, isPlain, setPath } from './merge';
@@ -23,7 +23,7 @@ export function currentBranch(repo: string): string {
 export function fromAroom(raw: Record<string, unknown>): Record<string, unknown> {
     const out = structuredClone(raw);
     // aroom's worktree folder must not be shared: both tools may run the same project
-    // during the switch-over. Fall back to Alákòóso's own folder.
+    // during the switch-over. Fall back to Akoso's own folder.
     delete out.worktree_root;
     // aroom ran the project's typecheck as the pre-merge gate when none was set.
     if (isPlain(out.commands) && !('pre_merge' in out.commands)) {
@@ -61,7 +61,7 @@ export function loadProject(path: string): ResolvedProject {
     const rawLimits = isPlain(raw.limits) ? raw.limits : {};
     if (!('auto_merge' in rawLimits)) cfg.limits.auto_merge = settings.defaults.auto_merge;
     if (!('fix_rounds' in rawLimits)) cfg.limits.fix_rounds = settings.defaults.fix_rounds;
-    if (process.env.ALAKOSO_MOCK) {
+    if (process.env.AKOSO_MOCK) {
         for (const agent of Object.values(cfg.agents)) agent.runner = 'mock';
     }
     return { ...cfg, repo };
@@ -117,7 +117,7 @@ export function commitConfig(repo: string): boolean {
     const status = runSync(['git', '-C', repo, 'status', '--porcelain', '--untracked-files=no']).stdout.trim();
     if (status !== `M ${CONFIG_FILE}`) return false;
     runSync(['git', '-C', repo, 'add', '--', CONFIG_FILE]);
-    return runSync(['git', '-C', repo, 'commit', '-m', 'chore: update alakoso config']).code === 0;
+    return runSync(['git', '-C', repo, 'commit', '-m', 'chore: update akoso config']).code === 0;
 }
 
 /** Write the repo's config file in the repo's own JSON style, so its formatter and lint accept it. */

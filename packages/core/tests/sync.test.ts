@@ -2,9 +2,9 @@ import { afterEach, beforeEach, expect, test } from 'bun:test';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { type Database, openDb } from '@alakoso/db';
-import { nowIso } from '@alakoso/shared';
-import markdown from '@alakoso/source-markdown';
+import { type Database, openDb } from '@akoso/db';
+import { nowIso } from '@akoso/shared';
+import markdown from '@akoso/source-markdown';
 import { Issues, lockOwner, syncSource, writeBackDone } from '../src';
 
 let dir: string;
@@ -15,7 +15,7 @@ const ctx = () => ({ repo: dir, options: { file: 'docs/PLAN.md', id_regex: 'M\\d
 const sync = () => syncSource(db, issues, 'p', markdown, ctx());
 
 beforeEach(() => {
-    dir = mkdtempSync(join(tmpdir(), 'alakoso-sync-'));
+    dir = mkdtempSync(join(tmpdir(), 'akoso-sync-'));
     mkdirSync(join(dir, 'docs'));
     writeFileSync(plan(), '- [ ] **M1.1 One**\n  - Accept: works\n- [x] **M1.2 Two**\n- [ ] 🔒 **M1.3 Three**\n');
     db = openDb(join(dir, 'test.db'));

@@ -14,9 +14,9 @@ import {
     writeFileSync,
 } from 'node:fs';
 import { dirname, join, relative, sep } from 'node:path';
-import type { ResolvedProject } from '@alakoso/config';
-import { abortMerge, changedFiles, git, trialMerge } from '@alakoso/git';
-import { bashCommand, slug, stream, tail } from '@alakoso/shared';
+import type { ResolvedProject } from '@akoso/config';
+import { abortMerge, changedFiles, git, trialMerge } from '@akoso/git';
+import { bashCommand, slug, stream, tail } from '@akoso/shared';
 import type { Issue } from '../issues';
 
 export interface CheckResult {
@@ -49,7 +49,7 @@ export async function execute(
     signal?.addEventListener('abort', onAbort, { once: true });
     const { code, timedOut } = await handle.exited;
     signal?.removeEventListener('abort', onAbort);
-    if (timedOut) out.write('\n[alakoso] timeout\n');
+    if (timedOut) out.write('\n[akoso] timeout\n');
     await new Promise<void>((done) => out.end(done));
     return { code: timedOut ? -9 : code, durationS: Math.round((Date.now() - started) / 100) / 10 };
 }
@@ -229,7 +229,7 @@ export function writeBrief(b: BriefInput): string {
     const { project, issue } = b;
     const path = join(b.artifactDir, 'brief.md');
     const allow = project.paths.allow.length ? project.paths.allow : ['the whole worktree, except the deny list'];
-    const deny = [...project.paths.deny, '.git/', '.alakoso/'];
+    const deny = [...project.paths.deny, '.git/', '.akoso/'];
     const checks = checkCommands(project, true);
     const skillsDir = join(project.repo, '.claude', 'skills');
     const skills = existsSync(skillsDir)

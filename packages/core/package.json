@@ -1,5 +1,5 @@
 {
-    "name": "@alakoso/core",
+    "name": "@akoso/core",
     "version": "0.1.0",
     "private": true,
     "type": "module",
@@ -8,16 +8,16 @@
         ".": "./src/index.ts"
     },
     "dependencies": {
-        "@alakoso/shared": "workspace:*",
-        "@alakoso/db": "workspace:*",
-        "@alakoso/adapter-sdk": "workspace:*",
-        "@alakoso/plugin-sdk": "workspace:*",
-        "@alakoso/config": "workspace:*",
-        "@alakoso/git": "workspace:*"
+        "@akoso/shared": "workspace:*",
+        "@akoso/db": "workspace:*",
+        "@akoso/adapter-sdk": "workspace:*",
+        "@akoso/plugin-sdk": "workspace:*",
+        "@akoso/config": "workspace:*",
+        "@akoso/git": "workspace:*"
     },
     "devDependencies": {
-        "@alakoso/source-markdown": "workspace:*",
-        "@alakoso/runner-claude": "workspace:*",
-        "@alakoso/runner-mock": "workspace:*"
+        "@akoso/source-markdown": "workspace:*",
+        "@akoso/runner-claude": "workspace:*",
+        "@akoso/runner-mock": "workspace:*"
     }
 }

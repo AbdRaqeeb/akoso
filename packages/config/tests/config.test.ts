@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { type Database, openDb } from '@alakoso/db';
-import { dataDir, runSync } from '@alakoso/shared';
+import { type Database, openDb } from '@akoso/db';
+import { dataDir, runSync } from '@akoso/shared';
 import {
     CONFIG_FILE,
     configPath,
@@ -19,6 +19,7 @@ import {
     parseCliValue,
     projectForPath,
     registerProject,
+    renameProject,
     setConfigKey,
     setPath,
     unregisterProject,
@@ -131,15 +132,15 @@ describe('init and project config', () => {
         expect(result.config.base_branch).toBe('master');
         expect(result.config.tasks.source).toBe('markdown');
         expect(existsSync(configPath(repo))).toBe(true);
-        expect(existsSync(join(repo, '.alakoso/env.sh'))).toBe(true);
-        expect(readFileSync(join(repo, '.gitignore'), 'utf8')).toContain('.alakoso/runs/');
+        expect(existsSync(join(repo, '.akoso/env.sh'))).toBe(true);
+        expect(readFileSync(join(repo, '.gitignore'), 'utf8')).toContain('.akoso/runs/');
         expect(existsSync(join(repo, '.gitattributes'))).toBe(true);
         expect(runSync(['git', '-C', repo, 'config', 'core.autocrlf']).stdout.trim()).toBe('false');
         expect(result.config.worktree_root).toBe(join(dataDir(), 'worktrees', 'fresh'));
         // Running init again changes nothing.
         const again = initProject(db, repo);
         expect(again.created).toBe(false);
-        expect(readFileSync(join(repo, '.gitignore'), 'utf8').match(/alakoso run artifacts/g)).toHaveLength(1);
+        expect(readFileSync(join(repo, '.gitignore'), 'utf8').match(/akoso run artifacts/g)).toHaveLength(1);
     });
 
     test('init imports an aroom config and leaves aroom files alone', () => {
@@ -185,11 +186,11 @@ describe('init and project config', () => {
         expect(loadProject(repo).tasks.source).toBe('github');
     });
 
-    test('ALAKOSO_MOCK switches every agent to the mock runner', () => {
+    test('AKOSO_MOCK switches every agent to the mock runner', () => {
         const repo = makeRepo(box.root, 'mocked');
-        process.env.ALAKOSO_MOCK = '1';
+        process.env.AKOSO_MOCK = '1';
         expect(Object.values(loadProject(repo).agents).every((a) => a.runner === 'mock')).toBe(true);
-        delete process.env.ALAKOSO_MOCK;
+        delete process.env.AKOSO_MOCK;
     });
 
     test('setConfigKey keeps the rest of the file', () => {
@@ -213,11 +214,61 @@ describe('init and project config', () => {
         expect(cfg.agents.builder).toMatchObject({ runner: 'mock', model: 'm-1' });
         expect(runSync(['git', '-C', repo, 'status', '--porcelain']).stdout.trim()).toBe('');
         expect(runSync(['git', '-C', repo, 'log', '-1', '--format=%s']).stdout.trim()).toBe(
-            'chore: update alakoso config'
+            'chore: update akoso config'
         );
         // With other uncommitted work, the config is not committed.
         writeFileSync(join(repo, 'README.md'), 'changed\n');
         updateAgents(repo, { builder: { model: 'm-2' } }, ['mock']);
         expect(runSync(['git', '-C', repo, 'status', '--porcelain']).stdout).toContain(CONFIG_FILE);
+    });
+});
+
+describe('renameProject', () => {
+    test('moves issues, runs, costs and run folders to the new name and commits the config', () => {
+        const repo = makeRepo(box.root, 'renamed');
+        initProject(db, repo, 'old-name');
+        runSync(['git', '-C', repo, 'add', '-A']);
+        runSync(['git', '-C', repo, 'commit', '-qm', 'config']);
+        const now = new Date().toISOString();
+        db.run(
+            "INSERT INTO issues (project, key, title, created_at, updated_at) VALUES ('old-name', 'T-1', 'a', ?, ?)",
+            [now, now]
+        );
+        const runDir = join(dataDir(), 'runs', 'old-name', 'T-1', '1');
+        mkdirSync(runDir, { recursive: true });
+        writeFileSync(join(runDir, 'events.ndjson'), '');
+        db.run(
+            "INSERT INTO runs (project, task, state, artifact_dir, started_at, updated_at, finished_at) VALUES ('old-name', 'T-1', 'merged', ?, ?, ?, ?)",
+            [runDir, now, now, now]
+        );
+        db.run("INSERT INTO costs (ts, project, task, cost_usd) VALUES (?, 'old-name', 'T-1', 0.5)", [now]);
+
+        const result = renameProject(db, 'old-name', 'new-name');
+
+        expect(result.project.name).toBe('new-name');
+        expect(result.configCommitted).toBe(true);
+        expect(loadProject(repo).project).toBe('new-name');
+        for (const table of ['issues', 'runs', 'costs']) {
+            expect(db.query(`SELECT count(*) AS n FROM ${table} WHERE project = 'new-name'`).get()).toEqual({ n: 1 });
+        }
+        const moved = join(dataDir(), 'runs', 'new-name', 'T-1', '1');
+        expect(db.query('SELECT artifact_dir FROM runs').get()).toEqual({ artifact_dir: moved });
+        expect(existsSync(join(moved, 'events.ndjson'))).toBe(true);
+        expect(runSync(['git', '-C', repo, 'status', '--porcelain']).stdout.trim()).toBe('');
+    });
+
+    test('refuses bad names, unknown projects, taken names and unfinished runs', () => {
+        const repo = makeRepo(box.root, 'guarded');
+        initProject(db, repo, 'guarded');
+        initProject(db, makeRepo(box.root, 'other'), 'other');
+        expect(() => renameProject(db, 'guarded', 'bad name')).toThrow(/invalid project name/);
+        expect(() => renameProject(db, 'missing', 'x')).toThrow(/no project/);
+        expect(() => renameProject(db, 'guarded', 'other')).toThrow(/already exists/);
+        const now = new Date().toISOString();
+        db.run(
+            "INSERT INTO runs (project, task, state, started_at, updated_at) VALUES ('guarded', 'T-9', 'building', ?, ?)",
+            [now, now]
+        );
+        expect(() => renameProject(db, 'guarded', 'fine')).toThrow(/unfinished runs \(T-9\)/);
     });
 });

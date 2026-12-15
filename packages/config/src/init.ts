@@ -1,9 +1,9 @@
-/** `alakoso init`: detect, write `.alakoso/`, tidy the repo, register it. */
+/** `akoso init`: detect, write `.akoso/`, tidy the repo, register it. */
 
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
-import type { Database } from '@alakoso/db';
-import { appendOnce, expand, runSync } from '@alakoso/shared';
+import type { Database } from '@akoso/db';
+import { appendOnce, expand, runSync } from '@akoso/shared';
 import { defaultProject } from './defaults';
 import { detectCommands, detectPreview, detectTasks, findEnvFiles } from './detect';
 import { deepMerge } from './merge';
@@ -13,19 +13,19 @@ import type { ProjectConfig, ResolvedProject } from './types';
 
 export const ENV_TEMPLATE = (name: string) => `#!/usr/bin/env bash
 # Sourced before setup, checks and every agent session for this project.
-# Alákòóso provides: ALAKOSO_PROJECT, ALAKOSO_TASK, ALAKOSO_RUN_ID,
-# ALAKOSO_WORKTREE, ALAKOSO_RUN_DIR.
+# Akoso provides: AKOSO_PROJECT, AKOSO_TASK, AKOSO_RUN_ID,
+# AKOSO_WORKTREE, AKOSO_RUN_DIR.
 # Use it to give each run its own database, Redis index and ports.
 #
 # example:
-# export DATABASE_URL="postgres://postgres:postgres@localhost:5432/${name}_\${ALAKOSO_RUN_ID}"
+# export DATABASE_URL="postgres://postgres:postgres@localhost:5432/${name}_\${AKOSO_RUN_ID}"
 # export WEB_PORT=3100
 `;
 
-export const GITIGNORE_BLOCK = `# alakoso run artifacts
-.alakoso/runs/
-.alakoso/*.log
-.alakoso/*.lock
+export const GITIGNORE_BLOCK = `# akoso run artifacts
+.akoso/runs/
+.akoso/*.log
+.akoso/*.lock
 `;
 
 export const GITATTRIBUTES = `# Keep text files LF in the repository and in the working tree.

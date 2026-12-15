@@ -1,5 +1,5 @@
-import { defineSource } from '@alakoso/adapter-sdk';
-import { definePlugin } from '@alakoso/plugin-sdk';
+import { defineSource } from '@akoso/adapter-sdk';
+import { definePlugin } from '@akoso/plugin-sdk';
 
 export const seen: string[] = [];
 

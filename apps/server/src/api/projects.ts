@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs';
-import { listProjects } from '@alakoso/config';
+import { listProjects } from '@akoso/config';
 import type { Context } from 'hono';
 import { serverErrorResponse, successResponse } from '../lib/response';
 import type { Router, Server } from '../types';

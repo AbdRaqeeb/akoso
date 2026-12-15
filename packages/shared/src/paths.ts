@@ -1,19 +1,19 @@
 /**
- * Where Alákòóso keeps its files.
+ * Where Akoso keeps its files.
  *
  * Linux and macOS follow the XDG layout:
- *   config  ~/.config/alakoso         (XDG_CONFIG_HOME)
- *   data    ~/.local/share/alakoso    (XDG_DATA_HOME)  database, worktrees
- *   state   ~/.local/state/alakoso    (XDG_STATE_HOME) logs, pid files
+ *   config  ~/.config/akoso         (XDG_CONFIG_HOME)
+ *   data    ~/.local/share/akoso    (XDG_DATA_HOME)  database, worktrees
+ *   state   ~/.local/state/akoso    (XDG_STATE_HOME) logs, pid files
  *
- * Windows keeps all three under %LOCALAPPDATA%\alakoso.
+ * Windows keeps all three under %LOCALAPPDATA%\akoso.
  */
 
 import { realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 
-export const APP = 'alakoso';
+export const APP = 'akoso';
 
 function base(xdgVar: string, fallback: string[]): string {
     if (process.platform === 'win32') {
@@ -35,9 +35,9 @@ export const configDir = (): string => base('XDG_CONFIG_HOME', ['.config']);
 export const dataDir = (): string => base('XDG_DATA_HOME', ['.local', 'share']);
 export const stateDir = (): string => base('XDG_STATE_HOME', ['.local', 'state']);
 
-/** The SQLite database. `ALAKOSO_DB` overrides it (tests, a second instance). */
+/** The SQLite database. `AKOSO_DB` overrides it (tests, a second instance). */
 export function dbPath(): string {
-    const override = process.env.ALAKOSO_DB;
+    const override = process.env.AKOSO_DB;
     return override ? expand(override) : join(dataDir(), `${APP}.db`);
 }
 

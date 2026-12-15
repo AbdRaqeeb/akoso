@@ -2,11 +2,11 @@ import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { initProject, listProjects, loadProject, saveProject, setConfigKey } from '@alakoso/config';
-import { type Database, openDb } from '@alakoso/db';
-import mockRunner from '@alakoso/runner-mock';
-import { runSync } from '@alakoso/shared';
-import markdownSource from '@alakoso/source-markdown';
+import { initProject, listProjects, loadProject, saveProject, setConfigKey } from '@akoso/config';
+import { type Database, openDb } from '@akoso/db';
+import mockRunner from '@akoso/runner-mock';
+import { runSync } from '@akoso/shared';
+import markdownSource from '@akoso/source-markdown';
 import { EventBus, Issues, Registry, Runs, Scheduler, Supervisor, syncSource } from '../src';
 
 let root: string;
@@ -22,13 +22,13 @@ function sh(cwd: string, ...args: string[]) {
 }
 
 beforeEach(async () => {
-    root = mkdtempSync(join(tmpdir(), 'alakoso-sup-'));
+    root = mkdtempSync(join(tmpdir(), 'akoso-sup-'));
     saved = { ...process.env };
     process.env.XDG_CONFIG_HOME = join(root, 'config');
     process.env.XDG_DATA_HOME = join(root, 'data');
     process.env.LOCALAPPDATA = join(root, 'local');
-    delete process.env.ALAKOSO_MOCK;
-    delete process.env.ALAKOSO_MOCK_FAIL_FIRST;
+    delete process.env.AKOSO_MOCK;
+    delete process.env.AKOSO_MOCK_FAIL_FIRST;
     db = openDb(join(root, 'a.db'));
 
     repo = join(root, 'app');
@@ -42,7 +42,7 @@ beforeEach(async () => {
     sh(repo, 'commit', '-q', '-m', 'init');
     initProject(db, repo, 'app');
     sh(repo, 'add', '-A');
-    sh(repo, 'commit', '-q', '-m', 'alakoso config');
+    sh(repo, 'commit', '-q', '-m', 'akoso config');
 
     const project = loadProject(repo);
     project.tasks.source = 'markdown';

@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { definePlugin } from '@alakoso/plugin-sdk';
+import { definePlugin } from '@akoso/plugin-sdk';
 import { Registry } from '../src';
 import { seen } from './fixtures-plugin';
 

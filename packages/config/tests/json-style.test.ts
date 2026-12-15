@@ -5,7 +5,7 @@ import { join, resolve } from 'node:path';
 import { defaultProject } from '../src/defaults';
 import { formatJson, jsonStyleFor } from '../src/json-style';
 
-const temp = () => mkdtempSync(join(tmpdir(), 'alakoso-json-'));
+const temp = () => mkdtempSync(join(tmpdir(), 'akoso-json-'));
 const biomeBin = resolve(import.meta.dir, '../../../node_modules/.bin/biome');
 
 describe('jsonStyleFor', () => {

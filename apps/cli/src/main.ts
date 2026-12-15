@@ -1,12 +1,12 @@
 #!/usr/bin/env bun
 import { output } from './output';
 /**
- * The `alakoso` command. Each command lives in src/commands/; add new ones
+ * The `akoso` command. Each command lives in src/commands/; add new ones
  * to COMMANDS. See docs/PORTING.md for what is still to come from aroom.
  */
 
-import { ConfigError } from '@alakoso/config';
-import { setProcessTitle } from '@alakoso/shared';
+import { ConfigError } from '@akoso/config';
+import { setProcessTitle } from '@akoso/shared';
 import pkg from '../../../package.json';
 import { adapters } from './commands/adapters';
 import { agent } from './commands/agent';
@@ -14,7 +14,7 @@ import { config } from './commands/config';
 import { doctor } from './commands/doctor';
 import { install, uninstall } from './commands/install';
 import { issue } from './commands/issue';
-import { add, init, projects, remove, track } from './commands/projects';
+import { add, init, projects, remove, rename, track } from './commands/projects';
 import { clean, merge, run, runs } from './commands/run';
 import { pause, start, supervise, verify } from './commands/supervise';
 import { sync } from './commands/sync';
@@ -24,10 +24,11 @@ import { UsageError } from './context';
 type Command = { run: (argv: string[]) => number | Promise<number>; help: string };
 
 const COMMANDS: Record<string, Command> = {
-    init: { run: init, help: 'init [path] [--name N]     Detect, write .alakoso/config.json, register' },
+    init: { run: init, help: 'init [path] [--name N]     Detect, write .akoso/config.json, register' },
     add: { run: add, help: 'add <path> [--name N]       Register a repo that already has a config' },
-    track: { run: track, help: 'track <path> [--name N]     Register read-only (no .alakoso writes)' },
+    track: { run: track, help: 'track <path> [--name N]     Register read-only (no .akoso writes)' },
     remove: { run: remove, help: 'remove <project>            Unregister (the repo is untouched)' },
+    rename: { run: rename, help: 'rename <project> <new>      Rename a project, keeping its issues and runs' },
     projects: { run: projects, help: 'projects [--json]           List registered projects' },
     config: { run: config, help: 'config <project> [key] [v]  Show, read or set a config key' },
     sync: { run: sync, help: 'sync [project] [--all]      Import tasks from PLAN.md / files / GitHub into issues' },
@@ -51,13 +52,13 @@ const COMMANDS: Record<string, Command> = {
     agent: { run: agent, help: 'agent <runner> "prompt"     Run one agent session by hand and watch it' },
     adapters: { run: adapters, help: 'adapters                    List runners and task sources' },
     doctor: { run: doctor, help: 'doctor                      Check database, git, bash, runners, projects' },
-    install: { run: install, help: 'install [--service]         Put alakoso on PATH and set up services' },
+    install: { run: install, help: 'install [--service]         Put akoso on PATH and set up services' },
     uninstall: { run: uninstall, help: 'uninstall                   Remove the launcher and services' },
 };
 
-const HELP = `Alákòóso ${pkg.version}: a coordinator for teams of coding agents
+const HELP = `Akoso ${pkg.version}: a coordinator for teams of coding agents
 
-Usage: alakoso <command> [options]
+Usage: akoso <command> [options]
 
 ${Object.values(COMMANDS)
     .map((c) => `  ${c.help}`)
@@ -68,7 +69,7 @@ ${Object.values(COMMANDS)
 export async function main(argv: string[]): Promise<number> {
     const [command, ...rest] = argv;
     if (command === '--version' || command === '-v') {
-        output.log(`alakoso ${pkg.version}`);
+        output.log(`akoso ${pkg.version}`);
         return 0;
     }
     if (!command || command === 'help' || command === '--help' || command === '-h') {

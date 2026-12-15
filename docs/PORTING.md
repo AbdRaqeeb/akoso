@@ -1,15 +1,15 @@
-# Porting aroom to Alákòóso
+# Porting aroom to Akoso
 
 aroom (Python, ~8,600 lines) keeps running the real projects, with bug fixes
-only, until Alákòóso matches it on a test repo. Then the projects switch over
+only, until Akoso matches it on a test repo. Then the projects switch over
 and aroom is archived.
 
 ## Module map
 
-| aroom (Python) | Alákòóso (TypeScript) | Notes |
+| aroom (Python) | Akoso (TypeScript) | Notes |
 | --- | --- | --- |
 | `util.py`, `osutil.py` | `packages/shared` (+ `process.ts`) | Spawn via login bash, kill process tree, Git Bash on Windows, UTF-8 decoding with replacement |
-| `config.py` | `packages/config` (new) | Registry and project config in SQLite; `.alakoso/config.json` in each repo; imports `.agent/config.json` |
+| `config.py` | `packages/config` (new) | Registry and project config in SQLite; `.akoso/config.json` in each repo; imports `.agent/config.json` |
 | `tasks.py` | `adapters/sources/{markdown,files,github}` | Become importers into native issues; ticks written back |
 | `gitops.py`, `conflicts.py` | `packages/git` (new) | Worktrees, squash merge, reset on conflict, push (never forced), inventory |
 | `runners.py` | `packages/core/runner-host.ts` + `adapters/runners/{claude,opencode,mock}` | Host spawns CLI runners; adapters only build the command and parse lines |
@@ -20,11 +20,11 @@ and aroom is archived.
 | `diagnose.py` | `packages/core/diagnose` | Plain-language problem + evidence + fix |
 | `activity.py` | `activity` table | |
 | `chat.py` | `packages/core/chat` | Per-project agent chat; later chat with any agent |
-| `sessions.py` | `adapters/runners/claude` (session discovery) | Read-only view of Claude sessions Alákòóso did not start |
+| `sessions.py` | `adapters/runners/claude` (session discovery) | Read-only view of Claude sessions Akoso did not start |
 | `preview.py` | `packages/preview` (new) | |
 | `auth.py`, `ui.py` | `apps/server` (Hono) | Same `/api/*` endpoints so the dashboard ports unchanged |
 | `web/` | `apps/web` | Copied, then extended with the board |
-| `cli.py` | `apps/cli` | Same commands, `alakoso` instead of `aroom` |
+| `cli.py` | `apps/cli` | Same commands, `akoso` instead of `aroom` |
 | `templates/*.md` | `packages/core/prompts/` | Builder, verifier, researcher prompts |
 | `install.sh`, `install.ps1` | `scripts/` | Download the release executable for the platform; service setup (systemd, launchd, Task Scheduler) |
 
@@ -52,8 +52,8 @@ Each was a real bug fix in aroom; each needs a test in the port.
 - Dashboard: access token required when not bound to 127.0.0.1; preview
   links pointing at localhost are rewritten to the dashboard's host.
 - While both tools run the same project, they must not share worktrees or
-  branches: Alákòóso uses its own worktree folder and the `alakoso/<task>` branch prefix (aroom uses `agent/<task>`).
-- Process names: `alakoso-ui`, `alakoso-supervisor`, `alakoso-build`, … (`process.title`).
+  branches: Akoso uses its own worktree folder and the `akoso/<task>` branch prefix (aroom uses `agent/<task>`).
+- Process names: `akoso-ui`, `akoso-supervisor`, `akoso-build`, … (`process.title`).
 
 ## Deliberate differences
 
@@ -62,9 +62,9 @@ Each was a real bug fix in aroom; each needs a test in the port.
   blocked issues so the board can show them. Every other line parses the same:
   checked against aworin (115 tasks) and sureplug (93 tasks), identical.
 - The dashboard listens on port 4500 (aroom: 4400) so both can run during the
-  switch-over. Token, cookie (`alakoso_session`), `?token=` links, login page
+  switch-over. Token, cookie (`akoso_session`), `?token=` links, login page
   and the same-origin check on writes work as in aroom; the token file is
-  `<config>/ui-token` and `ALAKOSO_TOKEN` overrides it.
+  `<config>/ui-token` and `AKOSO_TOKEN` overrides it.
 - Dashboards update from a server-sent event stream (`/api/changes`) that fires
   on any database write, including other processes (via `PRAGMA data_version`),
   instead of polling every few seconds. They fall back to polling if it drops.
@@ -76,7 +76,7 @@ Each was a real bug fix in aroom; each needs a test in the port.
   in the `runs` table instead of run.json.
 - When a run ends in needs-human or failed, the reason is also posted to the
   issue's thread, so it shows on the card.
-- Prompts end with `ALAKOSO_DONE` instead of `AGENT_ROOM_DONE`.
+- Prompts end with `AKOSO_DONE` instead of `AGENT_ROOM_DONE`.
 - The scheduler runs in process: each builder, verifier and merge lane is a promise with its own `AbortController` instead of a child process, and active runs carry the scheduler's pid (recovery treats a run with this process's pid and no lane as orphaned).
 
 ## Order

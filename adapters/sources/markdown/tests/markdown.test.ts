@@ -81,7 +81,7 @@ describe('tick', () => {
 describe('adapter', () => {
     let repo: string;
     beforeEach(() => {
-        repo = mkdtempSync(join(tmpdir(), 'alakoso-md-'));
+        repo = mkdtempSync(join(tmpdir(), 'akoso-md-'));
         mkdirSync(join(repo, 'docs'));
         writeFileSync(join(repo, 'docs', 'PLAN.md'), PLAN);
     });

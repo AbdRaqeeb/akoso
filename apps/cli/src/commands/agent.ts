@@ -1,11 +1,11 @@
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
-import { Runs, runAgentSession } from '@alakoso/core';
-import { dataDir } from '@alakoso/shared';
+import { Runs, runAgentSession } from '@akoso/core';
+import { dataDir } from '@akoso/shared';
 import { builtins, resolveProject, UsageError, withDatabase } from '../context';
 import { output } from '../output';
 
-const HELP = `Usage: alakoso agent <runner> "prompt" [options]
+const HELP = `Usage: akoso agent <runner> "prompt" [options]
 
 Run one agent session by hand and watch its events. It works in the project's
 repo (or --cwd) with the runner's usual permissions, so point it at a scratch
@@ -17,7 +17,7 @@ folder for experiments. The run, its events and its cost are recorded.
   --cwd DIR            where the agent works (default: the project's repo)
   --timeout MIN        stop after this many minutes (default 10)`;
 
-/** alakoso agent <runner> "prompt": one ad-hoc session, printed live. */
+/** akoso agent <runner> "prompt": one ad-hoc session, printed live. */
 export async function agent(argv: string[]): Promise<number> {
     const { values, positionals } = parseArgs({
         args: argv,

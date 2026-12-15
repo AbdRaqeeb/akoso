@@ -7,20 +7,20 @@
  *   "database is locked".
  * - Migrations run inside BEGIN IMMEDIATE, so two processes starting at once
  *   cannot apply the same migration twice.
- * - A database written by a newer Alákòóso is refused, never touched.
+ * - A database written by a newer Akoso is refused, never touched.
  */
 
 import { Database } from 'bun:sqlite';
 import { existsSync, mkdirSync, statSync } from 'node:fs';
 import { dirname } from 'node:path';
-import { dbPath, nowIso } from '@alakoso/shared';
+import { dbPath, nowIso } from '@akoso/shared';
 import { MIGRATIONS, SCHEMA_VERSION } from './migrations';
 
 export const BUSY_TIMEOUT_MS = 5000;
 
 export class SchemaTooNewError extends Error {
     constructor(found: number) {
-        super(`database schema v${found} is newer than this Alákòóso (v${SCHEMA_VERSION}); upgrade alakoso`);
+        super(`database schema v${found} is newer than this Akoso (v${SCHEMA_VERSION}); upgrade akoso`);
         this.name = 'SchemaTooNewError';
     }
 }
@@ -114,7 +114,7 @@ export interface DbInfo {
     error: string;
 }
 
-/** What `alakoso doctor` shows. Never throws. */
+/** What `akoso doctor` shows. Never throws. */
 export function dbInfo(path: string = dbPath()): DbInfo {
     const info: DbInfo = { path, version: 0, expected: SCHEMA_VERSION, journal: '', sizeBytes: 0, error: '' };
     try {

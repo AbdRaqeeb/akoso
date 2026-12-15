@@ -1,4 +1,4 @@
-import type { Run } from '@alakoso/core';
+import type { Run } from '@akoso/core';
 import type { Context } from 'hono';
 import { serverErrorResponse, successResponse } from '../lib/response';
 import type { Router, Server } from '../types';

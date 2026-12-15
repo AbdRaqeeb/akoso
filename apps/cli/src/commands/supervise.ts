@@ -2,14 +2,14 @@ import { output } from '../output';
 /** Autopilot controls, the foreground supervisor and manual verification. */
 
 import { parseArgs } from 'node:util';
-import { commitConfig, setConfigKey } from '@alakoso/config';
-import { PipelineError, Supervisor, verifyTask } from '@alakoso/core';
-import { setProcessTitle } from '@alakoso/shared';
+import { commitConfig, setConfigKey } from '@akoso/config';
+import { PipelineError, Supervisor, verifyTask } from '@akoso/core';
+import { setProcessTitle } from '@akoso/shared';
 import { builtins, resolveProject, UsageError, withDatabase } from '../context';
 
 function setAutopilot(argv: string[], on: boolean): number {
     const name = argv[0];
-    if (!name) throw new UsageError(`usage: alakoso ${on ? 'start' : 'pause'} <project>`);
+    if (!name) throw new UsageError(`usage: akoso ${on ? 'start' : 'pause'} <project>`);
     return withDatabase((db) => {
         const project = resolveProject(db, name);
         const updated = setConfigKey(project.repo, 'limits.autopilot', on);
@@ -19,13 +19,13 @@ function setAutopilot(argv: string[], on: boolean): number {
     });
 }
 
-/** alakoso start <project> — turn autopilot on and commit the config. */
+/** akoso start <project> — turn autopilot on and commit the config. */
 export const start = (argv: string[]) => setAutopilot(argv, true);
 
-/** alakoso pause <project> — turn autopilot off and commit the config. */
+/** akoso pause <project> — turn autopilot off and commit the config. */
 export const pause = (argv: string[]) => setAutopilot(argv, false);
 
-/** alakoso supervise [--once] — run the supervisor in the foreground. */
+/** akoso supervise [--once] — run the supervisor in the foreground. */
 export async function supervise(argv: string[]): Promise<number> {
     const { values } = parseArgs({
         args: argv,
@@ -54,7 +54,7 @@ export async function supervise(argv: string[]): Promise<number> {
     });
 }
 
-/** alakoso verify <task> [-p project] [--mock] — verify an already-built run. */
+/** akoso verify <task> [-p project] [--mock] — verify an already-built run. */
 export async function verify(argv: string[]): Promise<number> {
     const { values, positionals } = parseArgs({
         args: argv,
@@ -65,11 +65,11 @@ export async function verify(argv: string[]): Promise<number> {
         allowPositionals: true,
     });
     const key = positionals[0];
-    if (!key) throw new UsageError('usage: alakoso verify <task> [-p project]');
+    if (!key) throw new UsageError('usage: akoso verify <task> [-p project]');
     return withDatabase(async (db) => {
         const project = resolveProject(db, values.project);
         const registry = builtins();
-        const mock = values.mock || process.env.ALAKOSO_MOCK === '1';
+        const mock = values.mock || process.env.AKOSO_MOCK === '1';
         try {
             const result = await verifyTask({ db, registry, project, bus: registry.bus }, key, {
                 overrides: mock

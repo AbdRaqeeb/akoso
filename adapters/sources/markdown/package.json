@@ -1,5 +1,5 @@
 {
-    "name": "@alakoso/source-markdown",
+    "name": "@akoso/source-markdown",
     "version": "0.1.0",
     "private": true,
     "type": "module",
@@ -8,7 +8,7 @@
         ".": "./src/index.ts"
     },
     "dependencies": {
-        "@alakoso/adapter-sdk": "workspace:*",
-        "@alakoso/shared": "workspace:*"
+        "@akoso/adapter-sdk": "workspace:*",
+        "@akoso/shared": "workspace:*"
     }
 }

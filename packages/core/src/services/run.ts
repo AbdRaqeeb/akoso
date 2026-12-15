@@ -2,9 +2,9 @@
 
 import { appendFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import type { RunnerEvent } from '@alakoso/adapter-sdk';
-import type { Database } from '@alakoso/db';
-import { nowIso } from '@alakoso/shared';
+import type { RunnerEvent } from '@akoso/adapter-sdk';
+import type { Database } from '@akoso/db';
+import { nowIso } from '@akoso/shared';
 import { newRunRepository } from '../repositories/run';
 import { startRun } from '../runner-host';
 import type { Repository } from '../types/repository';
@@ -69,7 +69,7 @@ function readEvents(artifactDir: string, after = 0): RunEvent[] {
  * Run one agent session for a run: stream its events to events.ndjson, keep
  * the run's last event fresh for the dashboard, and record the cost.
  */
-async function runAgentSession(db: Database, s: AgentSessionInput): Promise<import('@alakoso/adapter-sdk').RunResult> {
+async function runAgentSession(db: Database, s: AgentSessionInput): Promise<import('@akoso/adapter-sdk').RunResult> {
     const runs = newRunRepository({ DB: db });
     const actor = s.role;
     const started = Date.now();
@@ -98,11 +98,11 @@ async function runAgentSession(db: Database, s: AgentSessionInput): Promise<impo
             model: s.model,
             timeoutMs: s.timeoutMs,
             env: {
-                ALAKOSO_PROJECT: s.run.project,
-                ALAKOSO_TASK: s.run.task,
-                ALAKOSO_RUN_ID: String(s.run.id),
-                ALAKOSO_WORKTREE: s.cwd,
-                ALAKOSO_RUN_DIR: s.artifactDir,
+                AKOSO_PROJECT: s.run.project,
+                AKOSO_TASK: s.run.task,
+                AKOSO_RUN_ID: String(s.run.id),
+                AKOSO_WORKTREE: s.cwd,
+                AKOSO_RUN_DIR: s.artifactDir,
                 ...s.env,
             },
             resumeSession: s.resumeSession,

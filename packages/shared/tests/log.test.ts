@@ -6,7 +6,7 @@ import { createLogger } from '../src/log';
 
 let dir: string;
 beforeEach(() => {
-    dir = mkdtempSync(join(tmpdir(), 'alakoso-log-'));
+    dir = mkdtempSync(join(tmpdir(), 'akoso-log-'));
 });
 afterEach(() => rmSync(dir, { recursive: true, force: true }));
 

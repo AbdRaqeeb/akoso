@@ -1,19 +1,19 @@
-import type { AlakosoEvent, EventOf, EventType } from '@alakoso/plugin-sdk';
+import type { AkosoEvent, EventOf, EventType } from '@akoso/plugin-sdk';
 
-type Handler = (event: AlakosoEvent) => void | Promise<void>;
+type Handler = (event: AkosoEvent) => void | Promise<void>;
 
 /**
  * In-process event bus. A failing handler is reported through `onError` and
  * never stops the others or the code that emitted the event.
  */
-export function newEventBus(onError: (error: unknown, event: AlakosoEvent) => void = () => {}): EventBus {
+export function newEventBus(onError: (error: unknown, event: AkosoEvent) => void = () => {}): EventBus {
     return new EventBus(onError);
 }
 
 export class EventBus {
     private handlers = new Map<EventType, Set<Handler>>();
 
-    constructor(private onError: (error: unknown, event: AlakosoEvent) => void = () => {}) {}
+    constructor(private onError: (error: unknown, event: AkosoEvent) => void = () => {}) {}
 
     on<T extends EventType>(type: T, handler: (event: EventOf<T>) => void | Promise<void>): () => void {
         let set = this.handlers.get(type);
@@ -27,7 +27,7 @@ export class EventBus {
     }
 
     /** Run every handler; resolves when all have settled. */
-    async emit(event: AlakosoEvent): Promise<void> {
+    async emit(event: AkosoEvent): Promise<void> {
         const set = this.handlers.get(event.type);
         if (!set) return;
         await Promise.all(

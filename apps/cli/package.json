@@ -1,24 +1,24 @@
 {
-    "name": "@alakoso/cli",
+    "name": "@akoso/cli",
     "version": "0.1.0",
     "private": true,
     "type": "module",
-    "description": "The alakoso command",
+    "description": "The akoso command",
     "exports": {
         ".": "./src/index.ts"
     },
     "dependencies": {
-        "@alakoso/shared": "workspace:*",
-        "@alakoso/db": "workspace:*",
-        "@alakoso/core": "workspace:*",
-        "@alakoso/runner-mock": "workspace:*",
-        "@alakoso/config": "workspace:*",
-        "@alakoso/source-markdown": "workspace:*",
-        "@alakoso/source-files": "workspace:*",
-        "@alakoso/source-github": "workspace:*",
-        "@alakoso/adapter-sdk": "workspace:*",
-        "@alakoso/server": "workspace:*",
-        "@alakoso/runner-claude": "workspace:*",
-        "@alakoso/runner-opencode": "workspace:*"
+        "@akoso/shared": "workspace:*",
+        "@akoso/db": "workspace:*",
+        "@akoso/core": "workspace:*",
+        "@akoso/runner-mock": "workspace:*",
+        "@akoso/config": "workspace:*",
+        "@akoso/source-markdown": "workspace:*",
+        "@akoso/source-files": "workspace:*",
+        "@akoso/source-github": "workspace:*",
+        "@akoso/adapter-sdk": "workspace:*",
+        "@akoso/server": "workspace:*",
+        "@akoso/runner-claude": "workspace:*",
+        "@akoso/runner-opencode": "workspace:*"
     }
 }

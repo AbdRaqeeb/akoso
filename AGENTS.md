@@ -1,4 +1,4 @@
-# Working on Alákòóso
+# Working on Akoso
 
 Read this before changing code. CLAUDE.md points here.
 
@@ -8,7 +8,7 @@ Read this before changing code. CLAUDE.md points here.
   each package exports `./src/index.ts`.
 - `bun run check` must pass before every commit: Biome lint/format, `tsc`, `bun test`.
 - Tests live next to each package in `tests/*.test.ts` and use `bun:test`.
-- Use `ALAKOSO_DB` with a temp path in tests; never touch the real database.
+- Use `AKOSO_DB` with a temp path in tests; never touch the real database.
 
 ## Style
 

@@ -7,7 +7,7 @@
  * it twice a second is cheap and catches everything.
  */
 
-import type { Database } from '@alakoso/db';
+import type { Database } from '@akoso/db';
 
 export type ChangeListener = (version: number) => void;
 

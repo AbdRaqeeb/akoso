@@ -1,5 +1,5 @@
-import type { EventBus, Registry } from '@alakoso/core';
-import { openDb } from '@alakoso/db';
+import type { EventBus, Registry } from '@akoso/core';
+import { openDb } from '@akoso/db';
 import { createApplication } from './app';
 import { newChangeFeed } from './changes';
 

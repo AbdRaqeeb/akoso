@@ -1,5 +1,5 @@
 /**
- * Runner adapters connect Alákòóso to an agent: a CLI (Claude Code, OpenCode,
+ * Runner adapters connect Akoso to an agent: a CLI (Claude Code, OpenCode,
  * Codex, Gemini, Cursor), a script, or an HTTP service.
  *
  * Two ways to write one:
@@ -14,7 +14,7 @@ export type AgentRole = 'builder' | 'verifier' | 'researcher' | 'lead' | (string
 
 export interface EnvCheck {
     ok: boolean;
-    /** Resolved binary or endpoint, shown by `alakoso doctor`. */
+    /** Resolved binary or endpoint, shown by `akoso doctor`. */
     location?: string;
     version?: string;
     /** Plain-language problems with the fix, e.g. "claude not on PATH: npm i -g @anthropic-ai/claude-code". */

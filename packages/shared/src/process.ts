@@ -19,8 +19,8 @@ export const isWindows = process.platform === 'win32';
 export class MissingBashError extends Error {
     constructor() {
         super(
-            'Alákòóso needs Git Bash on Windows (it runs project commands and agent CLIs through it).\n' +
-                'Install Git for Windows from https://git-scm.com/download/win, or set ALAKOSO_BASH to bash.exe.'
+            'Akoso needs Git Bash on Windows (it runs project commands and agent CLIs through it).\n' +
+                'Install Git for Windows from https://git-scm.com/download/win, or set AKOSO_BASH to bash.exe.'
         );
         this.name = 'MissingBashError';
     }
@@ -32,11 +32,11 @@ let cachedBash: string | undefined;
 export function findBash(): string {
     if (cachedBash) return cachedBash;
     if (!isWindows) {
-        cachedBash = process.env.ALAKOSO_BASH || 'bash';
+        cachedBash = process.env.AKOSO_BASH || 'bash';
         return cachedBash;
     }
     const candidates: string[] = [];
-    if (process.env.ALAKOSO_BASH) candidates.push(process.env.ALAKOSO_BASH);
+    if (process.env.AKOSO_BASH) candidates.push(process.env.AKOSO_BASH);
     const git = Bun.which('git');
     if (git) {
         // ...\Git\cmd\git.exe or ...\Git\mingw64\bin\git.exe -> ...\Git
@@ -80,7 +80,7 @@ export function resolveCommand(cmd: string[]): string[] {
 export interface BashOptions {
     /** Login shell (-l): loads the user's profile so version managers are on PATH. Default true. */
     login?: boolean;
-    /** Script (relative to cwd) whose variables are exported before the command, e.g. .alakoso/env.sh. */
+    /** Script (relative to cwd) whose variables are exported before the command, e.g. .akoso/env.sh. */
     envScript?: string;
     cwd?: string;
 }
@@ -403,19 +403,19 @@ export function killCwdProcesses(prefix: string, force = false): number {
 }
 
 /**
- * Name this process (alakoso-ui, alakoso-supervisor, alakoso-build, …) so it
+ * Name this process (akoso-ui, akoso-supervisor, akoso-build, …) so it
  * is recognisable in ps, top and Activity Monitor. Best effort: some
  * platforms show only the executable name.
  */
 export function setProcessTitle(command: string): string {
     const names: Record<string, string> = {
-        ui: 'alakoso-ui',
-        supervise: 'alakoso-supervisor',
-        _build: 'alakoso-build',
-        _verify: 'alakoso-verify',
-        _chat: 'alakoso-chat',
+        ui: 'akoso-ui',
+        supervise: 'akoso-supervisor',
+        _build: 'akoso-build',
+        _verify: 'akoso-verify',
+        _chat: 'akoso-chat',
     };
-    const name = names[command] ?? `alakoso-${command.replace(/^_+/, '')}`;
+    const name = names[command] ?? `akoso-${command.replace(/^_+/, '')}`;
     try {
         process.title = name;
     } catch {

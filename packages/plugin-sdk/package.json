@@ -1,5 +1,5 @@
 {
-    "name": "@alakoso/plugin-sdk",
+    "name": "@akoso/plugin-sdk",
     "version": "0.1.0",
     "private": true,
     "type": "module",
@@ -8,6 +8,6 @@
         ".": "./src/index.ts"
     },
     "dependencies": {
-        "@alakoso/adapter-sdk": "workspace:*"
+        "@akoso/adapter-sdk": "workspace:*"
     }
 }

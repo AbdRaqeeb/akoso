@@ -2,8 +2,8 @@ import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { type Database, openDb } from '@alakoso/db';
-import { nowIso } from '@alakoso/shared';
+import { type Database, openDb } from '@akoso/db';
+import { nowIso } from '@akoso/shared';
 import { EventBus, Issues, lockIsStale, lockOwner } from '../src';
 
 let dir: string;
@@ -13,7 +13,7 @@ let issues: Issues;
 let events: string[];
 
 beforeEach(() => {
-    dir = mkdtempSync(join(tmpdir(), 'alakoso-issues-'));
+    dir = mkdtempSync(join(tmpdir(), 'akoso-issues-'));
     dbPath = join(dir, 'test.db');
     db = openDb(dbPath);
     const now = nowIso();

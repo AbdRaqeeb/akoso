@@ -1,11 +1,11 @@
 import { join } from 'node:path';
-import { dataDir } from '@alakoso/shared';
+import { dataDir } from '@akoso/shared';
 import type { AgentSpec, ProjectConfig, Settings } from './types';
 
 const agent = (over: Partial<AgentSpec> = {}): AgentSpec => ({ runner: 'claude', model: '', timeout_min: 45, ...over });
 
-export const CONFIG_DIR = '.alakoso';
-export const CONFIG_FILE = '.alakoso/config.json';
+export const CONFIG_DIR = '.akoso';
+export const CONFIG_FILE = '.akoso/config.json';
 export const LEGACY_CONFIG_FILE = '.agent/config.json';
 
 export function defaultProject(): ProjectConfig {
@@ -23,7 +23,7 @@ export function defaultProject(): ProjectConfig {
             setup_timeout_min: 25,
             check_timeout_min: 25,
         },
-        isolation: { env_script: '.alakoso/env.sh', copy_env: [], parallel_safe: true },
+        isolation: { env_script: '.akoso/env.sh', copy_env: [], parallel_safe: true },
         agents: {
             builder: agent({ timeout_min: 60 }),
             verifier: agent({ runner: 'opencode', timeout_min: 40 }),

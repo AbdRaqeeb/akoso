@@ -1,5 +1,5 @@
 /**
- * Task source adapters import tasks from somewhere else into Alákòóso's
+ * Task source adapters import tasks from somewhere else into Akoso's
  * issues: a markdown plan (docs/PLAN.md), a folder of files, GitHub issues,
  * and later Linear or Jira. Native issues need no source.
  */

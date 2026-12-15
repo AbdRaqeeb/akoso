@@ -2,15 +2,15 @@ import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { type CliRunner, defineCliRunner, type RunnerEvent, type RunRequest } from '@alakoso/adapter-sdk';
-import { type Database, openDb } from '@alakoso/db';
-import claude from '@alakoso/runner-claude';
-import { nowIso } from '@alakoso/shared';
+import { type CliRunner, defineCliRunner, type RunnerEvent, type RunRequest } from '@akoso/adapter-sdk';
+import { type Database, openDb } from '@akoso/db';
+import claude from '@akoso/runner-claude';
+import { nowIso } from '@akoso/shared';
 import { classifyOutput, Runs, readEvents, runAgentSession, startRun } from '../src';
 
 let dir: string;
 beforeEach(() => {
-    dir = mkdtempSync(join(tmpdir(), 'alakoso-host-'));
+    dir = mkdtempSync(join(tmpdir(), 'akoso-host-'));
 });
 afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
@@ -114,7 +114,7 @@ describe('runner host', () => {
         const missing = defineCliRunner({
             ...claude,
             id: 'nope',
-            command: () => ({ bin: 'alakoso-no-such-cli', args: [] }),
+            command: () => ({ bin: 'akoso-no-such-cli', args: [] }),
         });
         const { result } = await collect(startRun(missing, request(), { login: false }));
         expect(result.ok).toBe(false);

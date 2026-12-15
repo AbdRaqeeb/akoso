@@ -5,5 +5,6 @@ export * from './json-style';
 export * from './merge';
 export * from './project';
 export * from './registry';
+export * from './rename';
 export * from './settings';
 export * from './types';

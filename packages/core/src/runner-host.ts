@@ -25,8 +25,8 @@ import {
     type RunRequest,
     type RunResult,
     type Usage,
-} from '@alakoso/adapter-sdk';
-import { bashCommand, MissingBashError, stream } from '@alakoso/shared';
+} from '@akoso/adapter-sdk';
+import { bashCommand, MissingBashError, stream } from '@akoso/shared';
 
 export interface HostOptions {
     /** The project's env script (relative to cwd), sourced before the agent starts. */

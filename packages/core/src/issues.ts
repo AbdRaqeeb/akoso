@@ -7,8 +7,8 @@
  * issue.status_changed, issue.commented), so plugins and the dashboard can react.
  */
 
-import { type Database, ISSUE_STATUSES, type IssueStatus, writeTx } from '@alakoso/db';
-import { dumps, loads, nowIso, pidAlive } from '@alakoso/shared';
+import { type Database, ISSUE_STATUSES, type IssueStatus, writeTx } from '@akoso/db';
+import { dumps, loads, nowIso, pidAlive } from '@akoso/shared';
 import type { EventBus } from './events';
 
 export const OPEN_STATUSES: readonly IssueStatus[] = ['backlog', 'todo', 'in_progress', 'in_review', 'blocked'];

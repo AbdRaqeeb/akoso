@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import type { Run } from '@alakoso/core';
+import type { Run } from '@akoso/core';
 import type { Context } from 'hono';
 import { bad, serverErrorResponse, successResponse } from '../lib/response';
 import type { Router, Server } from '../types';

@@ -1,7 +1,7 @@
-import { getProject, loadProject } from '@alakoso/config';
-import { cleanTask, type IssuePatch, mergeTask, type PipelineContext, runTask, verifyTask } from '@alakoso/core';
-import { type Database, ISSUE_STATUSES, type IssueStatus, writeTx } from '@alakoso/db';
-import { logger } from '@alakoso/shared';
+import { getProject, loadProject } from '@akoso/config';
+import { cleanTask, type IssuePatch, mergeTask, type PipelineContext, runTask, verifyTask } from '@akoso/core';
+import { type Database, ISSUE_STATUSES, type IssueStatus, writeTx } from '@akoso/db';
+import { logger } from '@akoso/shared';
 import type { Context } from 'hono';
 import { bad, errorResponse, serverErrorResponse, successResponse } from '../lib/response';
 import { issueCreateSchema, issuePatchSchema, runActionSchema } from '../lib/validations';

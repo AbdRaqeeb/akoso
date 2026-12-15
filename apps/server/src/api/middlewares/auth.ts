@@ -2,18 +2,18 @@
  * Access token for the dashboard when other devices can reach it (ported
  * from Agent Room).
  *
- * The token lives in `<config>/ui-token` (mode 0600) or in ALAKOSO_TOKEN.
+ * The token lives in `<config>/ui-token` (mode 0600) or in AKOSO_TOKEN.
  * When a token exists every request needs it: a session cookie (set by the
  * login page), an `Authorization: Bearer` header, or a one-time `?token=`
  * link that sets the cookie and redirects. Without a token the dashboard is
- * open, which `alakoso ui` only allows on a loopback address.
+ * open, which `akoso ui` only allows on a loopback address.
  */
 
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { chmodSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { isIP } from 'node:net';
 import { dirname, join } from 'node:path';
-import { configDir } from '@alakoso/shared';
+import { configDir } from '@akoso/shared';
 import type { Context, MiddlewareHandler } from 'hono';
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
 import { project } from '../../project';
@@ -24,7 +24,7 @@ const COOKIE_MAX_AGE = 60 * 60 * 24 * 90;
 export const tokenFile = () => join(configDir(), project.tokenFileName);
 
 export function loadToken(): string {
-    const env = (process.env.ALAKOSO_TOKEN ?? '').trim();
+    const env = (process.env.AKOSO_TOKEN ?? '').trim();
     if (env) return env;
     try {
         return readFileSync(tokenFile(), 'utf8').trim();
@@ -58,7 +58,7 @@ export function clearToken(): boolean {
 export const ensureToken = () => loadToken() || newToken();
 
 /** Derived from the token, so rotating the token signs every device out. */
-export const sessionValue = (token: string) => createHmac('sha256', token).update('alakoso-session-v1').digest('hex');
+export const sessionValue = (token: string) => createHmac('sha256', token).update('akoso-session-v1').digest('hex');
 
 export function isLoopback(host: string): boolean {
     if (host === '' || host === 'localhost') return true;
@@ -93,7 +93,7 @@ function loginPage(next: string, error = ''): string {
     return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Alákòóso · sign in</title>
+<title>Akoso · sign in</title>
 <style>
   :root { color-scheme: light dark; --bg: #f7f6f3; --ink: #24262b; --muted: #5d6169; --line: #d9d8d4; --field: #fff; --accent: #3a5bc7; }
   @media (prefers-color-scheme: dark) { :root { --bg: #1b1d21; --ink: #eeede9; --muted: #a9adb5; --line: #3b3e45; --field: #23262b; --accent: #8fa6ee; } }
@@ -108,8 +108,8 @@ function loginPage(next: string, error = ''): string {
   .err { color: #d0473b; }
 </style></head>
 <body><form method="post" action="/login">
-  <h1>Alákòóso</h1>
-  <p>Paste the access token. Print it on the server with <code>alakoso token</code>.</p>
+  <h1>Akoso</h1>
+  <p>Paste the access token. Print it on the server with <code>akoso token</code>.</p>
   ${error ? `<p class="err">${escapeHtml(error)}</p>` : ''}
   <input name="token" type="password" autocomplete="current-password" autofocus required placeholder="Access token">
   <input type="hidden" name="next" value="${escapeHtml(next)}">

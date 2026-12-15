@@ -61,8 +61,8 @@ function useTheme(): [Theme, (t: Theme) => void] {
         if (next === 'system') delete document.documentElement.dataset.theme;
         else document.documentElement.dataset.theme = next;
         try {
-            if (next === 'system') localStorage.removeItem('alakoso-theme');
-            else localStorage.setItem('alakoso-theme', next);
+            if (next === 'system') localStorage.removeItem('akoso-theme');
+            else localStorage.setItem('akoso-theme', next);
         } catch {
             /* private mode */
         }
@@ -138,7 +138,7 @@ export function Shell() {
             <aside className='hidden w-[248px] shrink-0 flex-col border-r border-line bg-rail md:flex'>
                 <a href='/overview' className='flex items-center gap-2.5 px-5 pt-5 pb-6'>
                     <Mark />
-                    <span className='text-[15px] font-semibold tracking-[-0.01em] text-ink'>Alákòóso</span>
+                    <span className='text-[15px] font-semibold tracking-[-0.01em] text-ink'>Akoso</span>
                 </a>
                 <nav className='space-y-0.5 px-3' aria-label='Main'>
                     {NAV.map((entry) => {
@@ -212,7 +212,7 @@ export function Shell() {
                     })}
                     {projects.data?.length === 0 && (
                         <p className='px-2.5 text-[13px] leading-5 text-ink-3'>
-                            None yet. Run <code className='font-mono text-xs'>alakoso init</code> in a repo.
+                            None yet. Run <code className='font-mono text-xs'>akoso init</code> in a repo.
                         </p>
                     )}
                 </div>
@@ -230,7 +230,7 @@ export function Shell() {
                 {/* Phone top bar */}
                 <header className='flex h-12 shrink-0 items-center gap-2.5 border-b border-line bg-rail px-4 pt-[env(safe-area-inset-top)] md:hidden'>
                     <Mark />
-                    <span className='text-[15px] font-semibold text-ink'>Alákòóso</span>
+                    <span className='text-[15px] font-semibold text-ink'>Akoso</span>
                     <span className='ml-auto'>
                         <LiveDot live={live} />
                     </span>

@@ -14,7 +14,7 @@
  * A task's body runs until the next checklist line or heading.
  */
 
-import type { SourceTask, SourceTaskState } from '@alakoso/adapter-sdk';
+import type { SourceTask, SourceTaskState } from '@akoso/adapter-sdk';
 
 const HEADER = /^\s*[-*]\s*\[(?<state>[ xX])\]\s+(?<rest>.+?)\s*$/;
 const HEADING = /^#{1,6}\s/;

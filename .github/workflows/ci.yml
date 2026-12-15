@@ -24,7 +24,7 @@ jobs:
             - run: bun run typecheck
             - run: bun run test
             - run: bun run build
-            - run: ./dist/alakoso doctor
+            - run: ./dist/akoso doctor
               shell: bash
               env:
-                  ALAKOSO_DB: ${{ runner.temp }}/ci.db
+                  AKOSO_DB: ${{ runner.temp }}/ci.db

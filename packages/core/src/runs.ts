@@ -10,9 +10,9 @@
 
 import { appendFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import type { AgentRole, RunnerAdapter, RunnerEvent, RunResult } from '@alakoso/adapter-sdk';
-import { type Database, writeTx } from '@alakoso/db';
-import { nowIso } from '@alakoso/shared';
+import type { AgentRole, RunnerAdapter, RunnerEvent, RunResult } from '@akoso/adapter-sdk';
+import { type Database, writeTx } from '@akoso/db';
+import { nowIso } from '@akoso/shared';
 import { type HostOptions, startRun } from './runner-host';
 
 export type EventKind = 'start' | 'say' | 'tool' | 'warn' | 'done' | 'exit' | 'log';
@@ -301,11 +301,11 @@ export async function runAgentSession(db: Database, s: AgentSession): Promise<Ru
             model: s.model,
             timeoutMs: s.timeoutMs,
             env: {
-                ALAKOSO_PROJECT: s.run.project,
-                ALAKOSO_TASK: s.run.task,
-                ALAKOSO_RUN_ID: String(s.run.id),
-                ALAKOSO_WORKTREE: s.cwd,
-                ALAKOSO_RUN_DIR: s.artifactDir,
+                AKOSO_PROJECT: s.run.project,
+                AKOSO_TASK: s.run.task,
+                AKOSO_RUN_ID: String(s.run.id),
+                AKOSO_WORKTREE: s.cwd,
+                AKOSO_RUN_DIR: s.artifactDir,
                 ...s.env,
             },
             resumeSession: s.resumeSession,

@@ -1,6 +1,6 @@
 import { parseArgs } from 'node:util';
-import { listProjects, loadProject, type ResolvedProject } from '@alakoso/config';
-import { Issues, syncSource } from '@alakoso/core';
+import { listProjects, loadProject, type ResolvedProject } from '@akoso/config';
+import { Issues, syncSource } from '@akoso/core';
 import { builtins, resolveProject, withDatabase } from '../context';
 import { output } from '../output';
 
@@ -10,7 +10,7 @@ export const sourceContext = (project: ResolvedProject) => ({
     options: { ...project.tasks } as Record<string, unknown>,
 });
 
-/** alakoso sync [project] [--all]: import tasks from each project's source into issues. */
+/** akoso sync [project] [--all]: import tasks from each project's source into issues. */
 export async function sync(argv: string[]): Promise<number> {
     const { values, positionals } = parseArgs({
         args: argv,

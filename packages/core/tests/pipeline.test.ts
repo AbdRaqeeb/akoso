@@ -2,12 +2,12 @@ import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { initProject, loadProject, type ResolvedProject } from '@alakoso/config';
-import { type Database, openDb } from '@alakoso/db';
-import { addWorktree, branchExists, git, worktreeExists } from '@alakoso/git';
-import mockRunner from '@alakoso/runner-mock';
-import { runSync } from '@alakoso/shared';
-import markdownSource from '@alakoso/source-markdown';
+import { initProject, loadProject, type ResolvedProject } from '@akoso/config';
+import { type Database, openDb } from '@akoso/db';
+import { addWorktree, branchExists, git, worktreeExists } from '@akoso/git';
+import mockRunner from '@akoso/runner-mock';
+import { runSync } from '@akoso/shared';
+import markdownSource from '@akoso/source-markdown';
 import {
     cleanTask,
     EventBus,
@@ -49,12 +49,12 @@ function sh(cwd: string, ...args: string[]) {
 }
 
 beforeEach(async () => {
-    root = mkdtempSync(join(tmpdir(), 'alakoso-pipe-'));
+    root = mkdtempSync(join(tmpdir(), 'akoso-pipe-'));
     saved = { ...process.env };
     process.env.XDG_CONFIG_HOME = join(root, 'config');
     process.env.XDG_DATA_HOME = join(root, 'data');
     process.env.LOCALAPPDATA = join(root, 'local');
-    delete process.env.ALAKOSO_MOCK_FAIL_FIRST;
+    delete process.env.AKOSO_MOCK_FAIL_FIRST;
     db = openDb(join(root, 'a.db'));
 
     repo = join(root, 'app');
@@ -68,7 +68,7 @@ beforeEach(async () => {
     sh(repo, 'commit', '-q', '-m', 'init');
     initProject(db, repo, 'app');
     sh(repo, 'add', '-A');
-    sh(repo, 'commit', '-q', '-m', 'alakoso config');
+    sh(repo, 'commit', '-q', '-m', 'akoso config');
 
     project = loadProject(repo);
     project.tasks.source = 'markdown';
@@ -111,11 +111,11 @@ describe('a task from todo to done', () => {
         const log = sh(repo, 'log', '--format=%s', '-3').split('\n');
         expect(log[0]).toBe('chore: mark M1.1 done');
         expect(log[1]).toBe('feat: login form (M1.1)');
-        expect(existsSync(join(repo, 'alakoso-mock', 'm1.1.md'))).toBe(true);
+        expect(existsSync(join(repo, 'akoso-mock', 'm1.1.md'))).toBe(true);
         expect(readFileSync(join(repo, 'docs', 'PLAN.md'), 'utf8')).toContain('- [x] **M1.1 Login form**');
         // Worktree and branch are gone; the main checkout is clean.
         expect(worktreeExists(repo, run.worktree as string)).toBe(false);
-        expect(branchExists(repo, 'alakoso/m1.1')).toBe(false);
+        expect(branchExists(repo, 'akoso/m1.1')).toBe(false);
         expect(sh(repo, 'status', '--porcelain')).toBe('');
         // The run kept its story.
         const kinds = readEvents(run.artifactDir as string).map((e) => `${e.actor}:${e.kind}`);
@@ -128,7 +128,7 @@ describe('a task from todo to done', () => {
     });
 
     test('a failed verification goes back to the builder, then passes', async () => {
-        process.env.ALAKOSO_MOCK_FAIL_FIRST = '1';
+        process.env.AKOSO_MOCK_FAIL_FIRST = '1';
         const run = await runTask(ctx, 'M1.1');
         expect(run).toMatchObject({ state: 'passed', data: { round: 2, verdict: 'PASS' } });
         expect(new Issues(db).require('app', 'M1.1').status).toBe('in_review');
@@ -231,7 +231,7 @@ describe('steps', () => {
     test("the integration gate catches a branch that conflicts with today's base", async () => {
         project.commands.pre_merge = ['true'];
         const wt = join(root, 'wt');
-        addWorktree(repo, wt, 'alakoso/x', 'main');
+        addWorktree(repo, wt, 'akoso/x', 'main');
         writeFileSync(join(wt, 'README.md'), '# from the branch\n');
         git(wt, 'commit', '-qam', 'branch change');
         writeFileSync(join(repo, 'README.md'), '# from main\n');
@@ -284,7 +284,7 @@ describe('resume and failure kinds', () => {
         expect(prompts[0]).toContain('unused import in src/a.ts');
         // One events file holds both attempts.
         const starts = readEvents(resumed.artifactDir as string).filter(
-            (e) => e.actor === 'alakoso' && e.kind === 'start'
+            (e) => e.actor === 'akoso' && e.kind === 'start'
         );
         expect(starts).toHaveLength(2);
     });
@@ -305,7 +305,7 @@ describe('resume and failure kinds', () => {
 
     test('verifyTask sends a failing verification to fixing with the mock blocker', async () => {
         const built = await runTask(ctx, 'M1.1', { stopAfterChecks: true });
-        process.env.ALAKOSO_MOCK_FAIL_FIRST = '1';
+        process.env.AKOSO_MOCK_FAIL_FIRST = '1';
         const failed = await verifyTask(ctx, 'M1.1');
         expect(failed.id).toBe(built.id);
         expect(failed).toMatchObject({ state: 'fixing', step: 'fix round 1', data: { verdict: 'FAIL' } });

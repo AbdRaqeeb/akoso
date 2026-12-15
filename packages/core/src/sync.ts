@@ -12,8 +12,8 @@
  * - Tasks that disappear from the source are left alone (never deleted).
  */
 
-import type { SourceContext, SourceTask, SourceTaskState, TaskSourceAdapter } from '@alakoso/adapter-sdk';
-import { type Database, type IssueStatus, writeTx } from '@alakoso/db';
+import type { SourceContext, SourceTask, SourceTaskState, TaskSourceAdapter } from '@akoso/adapter-sdk';
+import { type Database, type IssueStatus, writeTx } from '@akoso/db';
 import { CLOSED_STATUSES, type Issue, type Issues } from './issues';
 
 export interface SyncResult {

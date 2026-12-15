@@ -48,13 +48,13 @@ export function ProjectsPage() {
             <header className='mb-6'>
                 <h1 className='text-[26px] font-semibold tracking-[-0.02em] text-ink'>Projects</h1>
                 <p className='mt-1 text-sm text-ink-2'>
-                    Add one by running <code className='font-mono text-[13px]'>alakoso init</code> inside its git repo.
+                    Add one by running <code className='font-mono text-[13px]'>akoso init</code> inside its git repo.
                 </p>
             </header>
             {projects.isLoading && <Skeleton className='h-40' />}
             {projects.data?.length === 0 && (
                 <Empty icon={<FolderGit2 className='size-7' />} title='No projects yet'>
-                    Run <code className='font-mono'>alakoso init</code> in a repo to register it.
+                    Run <code className='font-mono'>akoso init</code> in a repo to register it.
                 </Empty>
             )}
             <div className='grid gap-3 sm:grid-cols-2'>

@@ -1,4 +1,4 @@
-import { commitConfig, getProject, loadProject, setConfigKey, updateAgents } from '@alakoso/config';
+import { commitConfig, getProject, loadProject, setConfigKey, updateAgents } from '@akoso/config';
 import type { Context } from 'hono';
 import { bad, errorResponse, serverErrorResponse, successResponse } from '../lib/response';
 import { settingsPatchSchema } from '../lib/validations';

@@ -1,4 +1,4 @@
-import { type RunResult, run, runSync } from '@alakoso/shared';
+import { type RunResult, run, runSync } from '@akoso/shared';
 
 export class GitError extends Error {
     constructor(

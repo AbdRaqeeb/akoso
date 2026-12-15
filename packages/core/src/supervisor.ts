@@ -5,8 +5,8 @@
  * errors per project and restarting a scheduler that has gone silent.
  */
 
-import { listProjects, loadProject } from '@alakoso/config';
-import type { Database } from '@alakoso/db';
+import { listProjects, loadProject } from '@akoso/config';
+import type { Database } from '@akoso/db';
 import type { EventBus } from './events';
 import type { PipelineContext } from './pipeline/task';
 import type { Registry } from './registry';
