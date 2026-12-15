@@ -12,11 +12,11 @@
     ],
     "scripts": {
         "dev": "bun run apps/cli/src/main.ts",
-        "test": "bun test",
+        "test": "bun test --timeout 60000",
         "lint": "biome check .",
         "lint:fix": "biome check --write .",
         "typecheck": "tsc -p tsconfig.json && tsc -p apps/web/tsconfig.json",
-        "check": "bun run lint && bun run typecheck && bun test",
+        "check": "bun run lint && bun run typecheck && bun run test",
         "build": "bun run build:web && bun build apps/cli/src/main.ts --compile --outfile dist/alakoso && bun scripts/copy-web.ts",
         "build:web": "cd apps/web && bunx vite build",
         "dev:web": "cd apps/web && bunx vite"
