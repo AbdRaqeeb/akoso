@@ -51,3 +51,9 @@ Never use `console.*` in backend code. Use the structured logger from
 `packages/shared/src/log.ts` (pino, JSON lines, with context such as
 `{ project, task, runId }`). CLI output meant for the person goes through
 `apps/cli/src/output.ts`. The details are in task T8b of `docs/TASKS.md`.
+
+## Access
+
+Every API route that names a project checks access through the access service
+(`can`/`assertCan`), and every list is filtered to the projects the user can see. A
+project the user cannot see returns 404. Details are in task T9b of `docs/TASKS.md`.

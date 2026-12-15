@@ -50,6 +50,7 @@ with `Accept:` lines.
 - [ ] **P0.13 Dashboard parity** — every aroom page and API endpoint: overview, needs you with diagnosis and fixes, conflict resolver, activity, git, preview, chat, token auth.
   - Accept: side by side with aroom on a test repo, the same problems show with the same fixes.
 - [x] **P0.14 Install and services** — release executables for linux-x64/arm64, darwin-arm64/x64, windows-x64; install.sh and install.ps1; systemd, launchd, Task Scheduler.
+- [ ] **P0.15 Users and access** — better-auth on the same SQLite file; email and password login, workspaces, per-project roles (owner, member, viewer), invites and API keys from the CLI; local by default, with room for a hosted version later.
   - Accept: fresh VPS install with one command; services survive a reboot. Then switch the projects over and archive aroom.
 
 ## Phase 1: Team
@@ -86,7 +87,7 @@ with `Accept:` lines.
 - [ ] **P5.1 Portfolios** — projects grouped under one mission, budget and org chart.
 - [ ] **P5.2 UI** — org chart, goals, costs, approvals, routines, Cmd-K search (SQLite FTS5).
 - [ ] **P5.3 Templates** — export and import a team (agents, skills, routines) without secrets.
-- [ ] **P5.4 Multi-user** — several users with roles (owner, reviewer).
+- [ ] **P5.4 Multi-user** — moved to P0.15.
 
 ## Phase 6: Ecosystem
 
@@ -96,5 +97,11 @@ with `Accept:` lines.
 
 ## Not doing
 
-Postgres, a Node server, hosted cloud, sandbox providers, a large connector
-catalog, telemetry on by default, non-coding "company" agents.
+A Node server, sandbox providers, a large connector catalog, telemetry on by
+default, non-coding "company" agents.
+
+## Later, not now
+
+A hosted (cloud) version, and Postgres with it. Akoso starts local. P0.15 leaves
+room for it (workspaces, a base URL, email behind an interface, SQL only in
+repositories); see `docs/CLOUD.md` once T9b writes it.

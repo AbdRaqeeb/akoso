@@ -383,6 +383,159 @@ Accept:
 - `grep -rnE "^(export )?(abstract )?class " apps packages adapters --include='*.ts' | grep -v apps/web` prints nothing
 - `docs/ARCHITECTURE.md` describes the layers
 
+## T9b. Users, login and per-project access (P0.15, was T36)
+
+Akoso gets real users. Sign in to the dashboard and see only the projects you have access to.
+It starts **local** (one machine, one SQLite file), but is built so a hosted
+version can come later without a rewrite (see "Room for the cloud" at the end).
+
+Read `src/lib/better_auth/`, `src/api/auth.ts` and `src/services/email/` in
+https://github.com/AbdRaqeeb/base-api-hono first: follow the same shape.
+
+### Auth library
+
+- **better-auth** (pin the version) in `packages/auth` (new package; no classes;
+  `newAuth({ db, config, email })` returns the better-auth instance plus helpers).
+- **Database:** pass the bun:sqlite `Database` that Akoso already opens.
+  - Check that the pinned better-auth version supports bun:sqlite directly. If it
+    doesn't, use its Kysely adapter with a bun:sqlite dialect.
+  - Same file (`akoso.db`). No second database.
+- **Migrations:** better-auth's tables (`user`, `session`, `account`, `verification`,
+  plus those of the plugins below) are created by **Akoso's own numbered migration**
+  in `packages/db/src/migrations.ts`, not by better-auth's CLI at runtime.
+  - Generate the SQL once with `bunx @better-auth/cli generate`, review it, and commit it as
+    the next migration.
+  - The compiled binary must set up its database without extra steps.
+- **Plugins:**
+  - `admin`: instance roles `admin` (whoever set up the install) and `user`
+  - `organization`: workspaces (see below)
+  - `apiKey`: keys for the CLI, scripts and other machines
+- **Login:** email and password. Social providers (Google, GitHub) are wired but **off** by
+  default, enabled from config when someone hosts it.
+- **No email verification locally.**
+- **Email sender:** an `EmailService` interface (`send({ to, subject, html, text })`)
+  with one implementation, `log`. It writes the message (and any link) to the logger and
+  prints it in the CLI. A hosted setup can add Resend/SMTP later, the way
+  base-api-hono does.
+- **Routes:** mounted at `/api/auth/*` (`authHttpService().registerAuthRoutes(router)`, as
+  in base-api-hono). Cookie prefix and name come from `apps/server/src/project.ts`.
+
+### Workspaces and per-project access
+
+- **Workspaces:** every project belongs to a **workspace** (better-auth organization).
+  - Locally there is one, created on first run and named after the admin (e.g.
+    "Ada's workspace").
+  - Add `projects.workspace_id` (migration). Existing projects go into it.
+- **Project members:** new table `project_members (project, user_id, role, added_by,
+  created_at)`, with `role` = `owner` | `member` | `viewer`.
+  - `owner`: everything, including members, settings, rename and remove.
+  - `member`: run, resume, merge, clean, create and edit issues, move cards, comment,
+    approve.
+  - `viewer`: read only.
+  - The instance `admin` can see and do everything on every project.
+- **Who gets added:** whoever registers a project (`akoso init`/`add`) becomes its owner.
+  `akoso init` from the CLI uses the CLI's user (see API keys below). Before any user
+  exists, projects are owned once the admin is created.
+- **One permission check:** `packages/core/src/services/access.ts` with
+  `newAccessService(repo)`. It provides `can(user, project, action)`,
+  `visibleProjects(user)` and `assertCan(...)`. Actions come from a single table (one
+  place to read the rules):
+  `view`, `run`, `edit_issue`, `move`, `comment`, `approve`, `manage_members`,
+  `settings`, `remove`.
+- **Server:**
+  - Middleware `requireUser`.
+  - Every route that names a project calls `access.assertCan`.
+  - A project you cannot see returns **404**, not 403, so names don't leak.
+  - Every list (`/api/projects`, `/api/issues`, `/api/runs`, `/api/activity`, problems,
+    costs, …) is filtered by `visibleProjects`.
+  - The SSE stream sends only a version number (keep it that way). Clients refetch the
+    filtered lists.
+- **Attribution:** comments (`author` = user name, `author_kind = 'human'`), card moves,
+  issue edits, run actions and approvals (`decided_by`) record the user, and so does the
+  activity feed.
+
+### First run, local use and the old token
+
+- **First run:** if there are no users, the dashboard shows `/setup` (create the admin:
+  name, email, password).
+  - Allowed from loopback.
+  - From any other address it requires a one-time setup code that `akoso ui` prints to
+    its log.
+- **Local bypass:** `auth.local_bypass` (config, default **true**). Requests from
+  127.0.0.1/::1 with no session act as the admin, so on your own machine you are never
+  asked to log in. Set it to false to always require login.
+- **The old shared token:** `ui-token` / `AKOSO_TOKEN` keeps working **only until the
+  admin exists**. After setup it is refused, with a message to use a login or an API key.
+  Delete the token file at setup.
+
+### CLI
+
+- **Users:**
+  - `akoso user add <email> [--name N] [--admin]` creates an invite. It prints a one-time
+    link (valid 7 days) where the person sets their password.
+  - `akoso user list`
+  - `akoso user remove <email>`
+  - `akoso user reset-password <email>` prints a reset link
+- **Access:**
+  - `akoso access <project>` lists members
+  - `akoso access grant <project> <email> <owner|member|viewer>`
+  - `akoso access revoke <project> <email>`
+- **API keys:**
+  - `akoso key new [--name N]` prints the key once; `akoso key list`; `akoso key revoke <id>`
+  - The CLI on the same machine talks to the database directly as the admin.
+  - Remote use (another machine) sends `Authorization: Bearer <key>`.
+
+### Web
+
+- Pages:
+  - `/login`
+  - `/setup`
+  - `/invite/:token` (set name and password)
+  - `/reset/:token`
+- **Sidebar footer:** the user's name and email, plus Sign out.
+- **Project page:** a **Members** tab. Owners add people by email (an existing user, or
+  create an invite), change roles and remove people. Others see the list.
+- **Settings:** a **Users** section (admin only) with users, invites, roles and API keys.
+- Buttons a role cannot use are hidden. The server still enforces every rule.
+- Everything works at 390px.
+
+### Room for the cloud (do not build hosting now)
+
+Do these so a hosted Akoso can be added later without a rewrite:
+
+- `server.base_url` and `server.trusted_origins` in config. Use secure cookies when
+  `base_url` is https. Nothing hardcodes localhost.
+- Every query that lists projects goes through workspace + membership. Never "all
+  rows".
+- All SQL stays in repositories (T9), so another store could be added behind the same
+  interfaces.
+- Email is behind `EmailService`. Social login is behind config.
+- Write a short `docs/CLOUD.md`: what a hosted version would add and what it would change
+  (a control plane with workspaces and users, and agents running next to the repos on
+  users' machines or runners, talking back over an API key). It is a design note, not
+  a promise.
+
+### Tests
+
+- The role matrix as one table-driven test: for each action and role, the expected status
+  code on the real routes.
+- A non-member gets 404 on a project's routes and does not see it in any list.
+- Setup:
+  - works from loopback
+  - needs the code from elsewhere
+  - only works once
+- Login, logout, invite accept, password reset, and an API key on a remote request.
+- Local bypass on and off.
+- The old token is accepted before setup and refused after.
+- Migrations run on an existing `akoso.db` and keep projects, issues and runs. Projects
+  land in the default workspace with the admin as owner.
+
+Accept:
+- `bun run check` is clean
+- On this machine, `akoso ui` still opens without a login on 127.0.0.1
+- From a phone on the LAN you sign in with email and password
+- A viewer you invite to one project sees only that project and cannot move its cards
+
 ## T10. "Needs you" diagnosis (P0.13)
 
 Port `aroom/agentroom/diagnose.py` (read all of it) to `packages/core/src/services/diagnosis.ts`.
@@ -716,14 +869,9 @@ migration with FTS tables kept in sync by triggers). Everything must work at 390
 agents, skills, routines, policy and budgets, **never secrets** (a test checks this).
 A web page lists and imports templates.
 
-## T36. Multi-user (P5.4)
+## T36. Multi-user (P5.4) — moved
 
-- Users (`users` table: name, role owner|reviewer|viewer, token hash).
-- `akoso user add|remove|list` prints a one-time login link.
-- The session cookie carries the user, and comments, approvals and activity record who.
-  Reviewers can comment, approve and move cards; viewers read only. The owner does
-  everything.
-- The existing single token becomes the first owner.
+Moved up and expanded as **T9b** (users, login and per-project access). Nothing to do here.
 
 ---
 
