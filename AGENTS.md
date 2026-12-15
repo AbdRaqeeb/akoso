@@ -35,3 +35,12 @@ Read this before changing code. CLAUDE.md points here.
 The Python original is at https://github.com/AbdRaqeeb/aroom. docs/PORTING.md
 maps each Python module to its new home and lists behaviour that must survive
 (Windows fixes, recovery after reboot, merge-conflict handling).
+
+## Code style: no classes
+
+No `class` in backend code (everything except `apps/web`), errors included. Follow the
+layout of https://github.com/AbdRaqeeb/base-api-hono: factory functions
+(`newIssueRepository({ DB })`, `newIssueService(repo)`,
+`issuesHttpService(server).registerIssueRoutes(router)`) that return plain objects,
+interfaces in `types/`, and `{ message, data }` responses. Errors are made with
+`appError(code, message)`. The details are under "Architecture" in `docs/TASKS.md`.

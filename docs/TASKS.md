@@ -1,6 +1,6 @@
 # Tasks for the next agent
 
-Work through these in order. Each one is small enough for one session.
+Work through these in order, T1 to T40; T40 is the last task. Each one is small enough for one session.
 Read `AGENTS.md`, `docs/ROADMAP.md`, `docs/PORTING.md` and `docs/ARCHITECTURE.md`
 first. The Python original is in `~/dev/apps/aroom/agentroom/` (read it; never edit it).
 
@@ -13,17 +13,80 @@ Rules for every task:
 - Tests use temp dirs and set `XDG_CONFIG_HOME`, `XDG_DATA_HOME`, `LOCALAPPDATA` and
   `ALAKOSO_DB` so they never touch real data (see `packages/core/tests/pipeline.test.ts`).
 - Tick the roadmap item when done, and note behaviour changes in `docs/PORTING.md`.
+- **No classes in backend code** (everything except `apps/web`). Follow the layout of
+  https://github.com/AbdRaqeeb/base-api-hono (described under "Architecture" below):
+  factory functions that return plain objects, interfaces in `types/`, and errors made with
+  `appError(code, message)`. Tasks T8 and T9 convert the existing code. Every task after
+  that must follow it.
+- When a task is done, add `— DONE` to its heading in this file.
 
 ## State when this was written
 
-- Done and on `main`: P0.1–P0.11 (store, config, git, issues, sources, server and
-  board, runner host and Claude/OpenCode adapters, the pipeline). 132 tests pass.
-- T1 is done (on `main`): `--resume` continues the same run row (same events
-  folder, counters, round and open findings); `RunTaskOptions.continueRound`;
-  `PipelineError.kind` and `data.error_kind` on failed runs; `TRANSIENT` and
-  `isTransient(run)` in `packages/core/src/pipeline/task.ts`. **Start at T2.**
-- CI: Linux and Windows pass. The macOS job never gets a runner (cancelled with
-  no steps run): GitHub's macOS minutes for private repos. Not a code problem.
+- T1–T7 are done and on `main` (P0.12 scheduler and supervisor, runs API, dashboard
+  pages, install). 150 tests pass on Linux and macOS. Windows CI was fixed after T7:
+  forward slashes for research paths, tests wait for `scheduler.shutdown()` before
+  closing the database, and a 60s test timeout in `bunfig.toml`.
+- P0.13 was ticked too early and is unticked again: the conflict resolver, preview,
+  chat, external sessions and the full "needs you" diagnosis are still missing (T10–T14).
+- **Start at T8.** T8 and T9 change no behaviour: they restructure the code. Do them
+  before anything else, so that new code is written the new way.
+
+---
+
+## Architecture (applies to every task)
+
+The model is https://github.com/AbdRaqeeb/base-api-hono. Clone it and read `src/app.ts`,
+`src/api/username.ts`, `src/repositories/user.ts`, `src/services/user.ts`,
+`src/types/server.ts` and `tests/utils/server.ts` before T8.
+
+- **No `class`** anywhere outside `apps/web`, including errors. Instead of `new Thing(db)` use
+  `newThingRepository({ DB })` or `newThingService(deps)`: a function that keeps its
+  state in a closure and returns `{ create, get, list, update, remove, ... }`. Inner
+  helpers are plain functions in the same file. Its type is an interface in `types/`
+  (`ThingRepository`, `ThingService`).
+- **Layers, in each package that has data:**
+  - `repositories/<name>.ts`: SQL only, one per table group (issues, runs, costs,
+    comments, activity, approvals, …). It takes `{ DB }` (the bun:sqlite `Database`). No
+    business rules.
+  - `services/<name>.ts`: rules and workflows. Takes repositories and other services.
+  - `types/<name>.ts`: entities, `Create`/`Update`/`Filter` shapes, and
+    `Repository`/`Service` interfaces. `types/index.ts` re-exports them all.
+  - `repositories/index.ts` has `createRepositories(DB): Repository` and
+    `services/index.ts` has `createServices(repo, deps): Services`. Each `index.ts`
+    barrel-exports its folder.
+- **apps/server** follows base-api-hono's shape:
+  - `src/app.ts`: `createApplication(opts)` builds `app` and `router` (Hono) and a
+    `Server` object `{ app, repo, services, feed, bus, config }`. It mounts every route
+    module with `api.<name>HttpService(server).register<Name>Routes(router)` and does
+    `app.route('/api', router)`.
+  - `src/api/<name>.ts`, one per resource: projects, issues, runs, activity, git,
+    settings, changes (SSE), auth, and later conflicts, preview, chat, sessions, goals,
+    approvals, … Each exports `<name>HttpService(server)`, which returns
+    `{ register<Name>Routes }`. Handlers are inner functions that wrap their body in
+    `try { … } catch (error) { return serverErrorResponse(context, '[IssueHttpService][Create]', error) }`.
+  - `src/api/middlewares/`: auth (the token and cookie logic now in `auth.ts`) and
+    same-origin.
+  - `src/lib/response.ts`: `successResponse(context, status, message, data?)`,
+    `errorResponse(context, status, message, error?, data?)` and
+    `serverErrorResponse(context, source, error)`. The JSON body is always
+    `{ message, data }`, so the web client reads `.data`.
+  - `src/lib/validations/`: request validation, one file per resource (use `zod`).
+  - `src/types/`: `Server`, `Env`, `Router`, `App` and `HttpStatusCode` (an enum in `types/enums`).
+  - `src/project.ts`: name, cookie name, token file name.
+  - The change feed becomes `newChangeFeed(db, intervalMs)`, which returns
+    `{ check, subscribe, start, stop, version }`.
+- **Errors:** add `packages/shared/src/errors.ts` with
+  `appError(code: string, message: string, extra?)`, which returns an `Error` with
+  `code` set, and `isAppError(error, code?)`. Codes replace the error classes:
+  `issue/not-found`, `issue/conflict`, `pipeline/failed` (with `kind`),
+  `config/invalid`, `git/failed`, `db/schema-too-new`, `shell/missing-bash`, `cli/usage`.
+  The server maps codes to HTTP status in one place (`lib/response.ts`): `*/not-found` →
+  404, `*/conflict` and `*/invalid` → 409/400, anything else → 500.
+- **Tests:**
+  - `apps/server/tests/{unit,integration,e2e}` and `tests/utils/{server,data,context}.ts`,
+    as in base-api-hono. `utils/server.ts` builds a test app over a temp database and
+    returns `{ get, post, patch, put, delete }`.
+  - Packages keep `tests/` and mirror the same split once they have more than a few files.
 
 ---
 
@@ -41,7 +104,7 @@ Rules for every task:
 
 Accept: `bun run check` clean.
 
-## T2. `verifyTask` (P0.12, part 2)
+## T2. `verifyTask` (P0.12, part 2) — DONE
 
 Port `verify_task_phase` from `aroom/agentroom/pipeline.py` (around line 1396) to
 `packages/core/src/pipeline/task.ts` as
@@ -66,7 +129,7 @@ Tests: `runTask(..., { stopAfterChecks: true })` gives `built`, then `verifyTask
 gives `passed` and the card is in In review. With `ALAKOSO_MOCK_FAIL_FIRST=1` it gives
 `fixing`, and the issue text mentions the mock blocker.
 
-## T3. The scheduler (P0.12, part 3)
+## T3. The scheduler (P0.12, part 3) — DONE
 
 New file `packages/core/src/scheduler.ts`, exported from `packages/core/src/index.ts`.
 It is a port of `aroom/agentroom/async_loop.py`, but runs **in process**: each lane is a
@@ -141,7 +204,7 @@ Tests (`packages/core/tests/scheduler.test.ts`, mock runner, `intervalMs` small)
 - stall: `stallMs: 200` and a fake runner that sleeps → the lane is aborted and the run
   becomes `fixing` (first failure)
 
-## T4. Supervisor and CLI (P0.12, part 4)
+## T4. Supervisor and CLI (P0.12, part 4) — DONE
 
 - `packages/core/src/supervisor.ts`: `Supervisor` runs one `Scheduler` per registered managed
   project with `limits.autopilot`. It rereads the project list every minute, starts or stops
@@ -156,7 +219,7 @@ Tests (`packages/core/tests/scheduler.test.ts`, mock runner, `intervalMs` small)
   - `alakoso verify <task>` runs `verifyTask`
 - Tick P0.12 in `docs/ROADMAP.md`.
 
-## T5. Dashboard parity: runs (P0.13, part 1)
+## T5. Dashboard parity: runs (P0.13, part 1) — DONE
 
 API in `apps/server/src/app.ts`, with tests in `apps/server/tests/api.test.ts`:
 
@@ -177,7 +240,7 @@ Web (`apps/web`):
 
 Check it at 390px and on desktop.
 
-## T6. Dashboard parity: the rest (P0.13, part 2)
+## T6. Dashboard parity: the rest (P0.13, part 2) — DONE
 
 Port the remaining aroom pages from `aroom/web/src/routes`: overview, inbox ("needs you":
 blocked issues and failed runs, with the reason and buttons to fix them), activity, git,
@@ -186,7 +249,7 @@ and settings (models per role, autopilot toggle, fallbacks).
 Add a bottom tab bar on phones. When you do, restore the 84px bottom padding in `board.tsx`
 and `toast.tsx`.
 
-## T7. Install and services (P0.14)
+## T7. Install and services (P0.14) — DONE
 
 Port `aroom` install and service files:
 
@@ -197,6 +260,429 @@ Port `aroom` install and service files:
 
 Accept: on a fresh machine, the install puts the binary on PATH and both services come back
 after a reboot.
+
+## T8. Server architecture (no behaviour change)
+
+Restructure `apps/server` to the layout under "Architecture":
+
+- `api/` route modules, `api/middlewares/`, `lib/response.ts`, `lib/validations/`,
+  `types/`, `project.ts`, and `createApplication`
+- `ChangeFeed` becomes `newChangeFeed`
+- Every response is `{ message, data }`
+
+Update `apps/web/src/lib/api.ts` to read `.data`, and check that every page still loads.
+Move the server tests into `tests/{unit,integration,e2e}` with `tests/utils/server.ts`.
+
+Accept:
+- `bun run check` is clean
+- `grep -rn "class " apps/server/src` finds nothing
+- The board, a card sheet, the inbox and settings work in the browser (`bun run build && dist/alakoso ui`)
+
+## T9. Package architecture (no behaviour change)
+
+- `packages/shared/src/errors.ts` with `appError`/`isAppError`. Replace every
+  `class … extends Error` (IssueError, PipelineError, ConfigError, MissingBashError,
+  SchemaTooNewError, GitError, UsageError), and every `instanceof` check on them, with codes.
+- `packages/core`:
+  - `repositories/` (issue, run, cost, comment, activity) and `services/` (issue,
+    run, sync, pipeline, scheduler, supervisor), with `types/`.
+  - `Issues` → `newIssueRepository({ DB })` plus `newIssueService(...)`.
+  - `Runs` → `newRunRepository({ DB })` plus `newRunService(...)`.
+  - `Registry` → `newRegistry()`; `EventBus` → `newEventBus()`.
+  - `Scheduler` → `newScheduler(load, opts)` returning `{ tick, run, stop, shutdown }`.
+  - `Supervisor` → `newSupervisor(...)`.
+  - `RunControl` → `newRunControl(ctx, run)`.
+- `packages/adapter-sdk`: `EventChannel` → `newEventChannel<T>()`, which returns
+  `{ push, end, fail, [Symbol.asyncIterator] }`. Keep `defineCliRunner`/`defineRunner`/
+  `defineSource` and the adapter contract as they are, so adapters keep working.
+- Update the CLI, the server and the tests.
+
+Accept:
+- `bun run check` is clean
+- `grep -rnE "^(export )?(abstract )?class " apps packages adapters --include='*.ts' | grep -v apps/web` prints nothing
+- `docs/ARCHITECTURE.md` describes the layers
+
+## T10. "Needs you" diagnosis (P0.13)
+
+Port `aroom/agentroom/diagnose.py` (read all of it) to `packages/core/src/services/diagnosis.ts`.
+
+- Every stuck task and every project-level blocker becomes a `Problem`
+  `{ id, project, task?, kind, headline, summary, next, actions[], primary, excerpt }`.
+  The kinds are aroom's: merge conflict (with `conflictFiles`), failing checks,
+  verifier findings, agent error, quota, stalled, dirty main checkout, failed push,
+  and missing CLI. Use plain words, and give the evidence from the run's logs
+  (`failedCheckLogs`, verify.md, the runner error).
+- `agentFixNote(problem, run)`: the note handed to an agent when you click "Let an agent fix it".
+- API: `GET /api/problems?project=` and `GET /api/problems/:id` (the full detail with logs).
+- Web: the inbox uses it. Each card shows the headline, summary, next step, an
+  excerpt and its action buttons (resolve, agent-fix, retry, merge, clean, open the
+  file). Replace the current 3-kind `ProblemCard`.
+
+Tests: one per kind, each built from a real failing run made with the mock runner.
+
+## T11. Conflict resolver (P0.13)
+
+Port `aroom/agentroom/conflicts.py`. Everything happens in the task's own worktree,
+never in the main checkout. The steps:
+
+- `status`
+- `start` (`git merge --no-commit <base>`)
+- `file(path)` returns ours, theirs, and the working copy with markers
+- `resolve(path, 'ours'|'theirs'|'content'|'delete', content?)` then `git add`
+- `finish(message)` refuses while unmerged paths or conflict markers remain, then commits
+- `abort`
+
+Put the git parts in `packages/git` and the workflow in `packages/core/src/services/conflict.ts`.
+
+API: `/api/projects/:p/issues/:key/conflicts` (`GET` status; `POST start|finish|abort`;
+`GET` and `PUT` `files/*path`).
+
+Web: a resolver page reached from the merge-conflict problem. It lists files and has a
+three-way view (ours / theirs / editable result) with "Keep task", "Keep base", "Save" and
+"Delete" buttons. Then "Finish and merge" or "Finish and re-verify". It must work on a 390px
+screen: tabs instead of three columns.
+
+Tests: make a real conflict in a temp repo, resolve one file each way, finish, then check
+that `mergeTask` is clean.
+
+## T12. Live preview (P0.13)
+
+Port `aroom/agentroom/preview.py`: run the project's dev server (`commands.preview`
+in the config, with `port`) so the dashboard can link to the live app.
+
+- `start`, `stop`, `restart`, `status` (with a pid, port, and whether it is up via a TCP connect) and `tail(lines)`
+- A detached process named `alakoso-preview-<project>` (`setProcessTitle`) that
+  outlives the server
+- State in the DB (a new table, `previews`)
+
+API: `/api/projects/:p/preview` (GET status and log tail; POST start/stop/restart).
+
+Web: a preview card on the project overview with an Open link (host from the request, so it works from a phone) and the log tail.
+
+Tests use `commands.preview = 'bun -e "Bun.serve({port: X, fetch: () => new Response(\'ok\')})"'`.
+
+## T13. Project chat (P0.13)
+
+Port `aroom/agentroom/chat.py`: a per-project chat agent, separate from task runs,
+which runs in the main checkout with `readonly` instructions unless you say otherwise.
+
+- `send(project, message)` stores the message and starts a turn in the background. A turn
+  resumes the runner's session (`resumeSession`), so the conversation carries on.
+- Messages go in a new `chat_messages` table: role, text, run events, cost.
+- Streaming goes through the change feed.
+- Use the `agents.chat` role from the config, falling back to the builder's runner.
+
+API: `GET /api/projects/:p/chat`, `POST /api/projects/:p/chat` and `DELETE` (start a new session).
+
+Web: a chat page with a message list, tool calls collapsed, markdown, and a composer
+(Cmd+Enter). It must be usable on a phone.
+
+Tests use the mock runner, and check that the second message resumes the first session.
+
+## T14. External agent sessions (P0.13)
+
+Port `aroom/agentroom/sessions.py`. It is **read-only**: it never attaches to or controls
+another process. It lists live Claude Code sessions (`claude agents --json`, cached for
+15s) and parses each one's JSONL transcript (last 120 events).
+
+- Sessions are matched to registered projects by cwd. Sessions in unregistered folders
+  are listed separately.
+- Put it in `adapters/runners/claude` as an optional `sessions()` capability on the
+  runner adapter, so other runners can add theirs later.
+
+API: `GET /api/sessions` and `GET /api/sessions/:id`.
+
+Web: a section on the overview, and a detail sheet.
+
+Tests use fixture transcripts and a fake `claude` script on PATH.
+
+## T15. Cutover from aroom (end of Phase 0)
+
+- `alakoso import aroom`:
+  - reads aroom's registry (`~/.config/agentroom` or wherever `aroom/agentroom/config.py`
+    keeps it) and each repo's `.agent/config.json`
+  - registers the projects, imports issues from their task files, and imports blocked
+    states and the last run per task as history (state, verdict, cost)
+  - is idempotent
+  - **never writes into aroom's files**
+- `docs/CUTOVER.md` explains how to run both side by side, how to stop aroom's services,
+  how to turn on autopilot in Alákòóso one project at a time, and how to roll back.
+- Walk through every aroom page and endpoint against Alákòóso and list what is
+  missing at the end of `docs/PORTING.md`. It should be empty before you tick P0.13.
+
+Accept: on a copy of a real aroom project in a temp dir, after the import, the board
+shows the same open, done and blocked tasks as aroom's dashboard.
+
+---
+
+## Phase 1: Team
+
+## T16. Named agents (P1.1)
+
+- `.alakoso/agents/<name>.md` in each repo, with frontmatter (`role`, `runner`, `model`,
+  `skills[]`, `manager?`, `timeout_min?`) and a body of instructions that is added to
+  every prompt for that agent.
+- `alakoso init` writes the default team: builder, verifier and researcher, which
+  match the current `agents` config. Existing `agents` config keeps working, with the
+  files taking precedence.
+- Repository plus service: `agents` (a new table, synced from the files and keyed by
+  project+name, with a `paused` flag). Issues can be assigned to a named agent. The
+  pipeline uses the assignee's runner, model and instructions for the builder role.
+- CLI: `alakoso agents [-p]` and `alakoso agents show <name>`.
+- API and web: an agents page per project, and an agent picker on the card sheet.
+
+## T17. Agent tools (P1.2)
+
+From inside a run (where `ALAKOSO_PROJECT`, `ALAKOSO_TASK` and `ALAKOSO_RUN_ID` are set), an agent can call:
+
+- `alakoso agent issue new "title" [--body] [--blocks KEY] [--label]` — files a follow-up
+  issue, with `created_by` set to the agent
+- `alakoso agent comment "text"` — posts on its own task's thread
+- `alakoso agent block KEY` — marks that its task is blocked by KEY
+- `alakoso agent ask "question"` — posts the question and pauses the run (T18 resumes it)
+
+Also add an MCP server (`apps/mcp`, stdio, using `@modelcontextprotocol/sdk`) with the
+same four tools, run as `alakoso mcp`.
+
+The builder prompt mentions the tools. The Claude runner adds the MCP server with `--mcp-config`.
+
+Tests: the CLI commands with a fake run env, and an MCP client calling each tool.
+
+## T18. Threads that resume runs (P1.3)
+
+- `ask` sets the run to state `waiting` (add it to `RunState` and the board's In review
+  column, with an amber "question" badge) and stops the agent process cleanly. Store the
+  question and the session id.
+- When a person replies on the thread (web, CLI `alakoso comment KEY "…"`, or a GitHub
+  comment via the source), the scheduler resumes the same run in the same worktree with
+  the runner's `resumeSession`. The reply is the prompt: "A person answered: …".
+- Questions show in the inbox as a "question" problem with a reply box.
+
+Tests: the mock runner asks (add `ALAKOSO_MOCK_ASK=1`), a reply is posted, and the run
+resumes and finishes with the same session id.
+
+## T19. Cost views (P1.4)
+
+- `costs` already has rows per session. Add a cost service: totals by agent, issue, project,
+  runner/model and month, plus tokens.
+- CLI: `alakoso costs [-p] [--by agent|issue|model|month] [--json]`.
+- API: `GET /api/costs?project&by&from&to`.
+- Web: a costs page with totals and a bar chart by month (plain SVG, no chart library),
+  plus per-issue cost on the card sheet.
+
+## T20. Retention, prune, backup (P1.5)
+
+- Config: `retention: { runs_days: 30, keep_last_per_task: 3 }`.
+- `alakoso prune [--dry-run]` deletes old run folders and event files (never the latest
+  per task, nor any active run) and vacuums the DB.
+- `alakoso backup [path]` takes a consistent SQLite copy (`VACUUM INTO`) and a tar of
+  the config. `alakoso restore <file>` refuses while any service is running.
+- The supervisor prunes daily.
+
+---
+
+## Phase 2: Autonomy
+
+## T21. Goals (P2.1)
+
+- Tables `goals` (id, project or null for the mission, parent_id, title, body, status,
+  owner agent) and `issues.goal_id`.
+- The mission is a project-less goal, and project goals hang under it.
+- Every brief gets a "Why this matters" section with the goal chain (mission →
+  project goal → issue).
+- CLI: `alakoso goal new|list|show|link KEY GOAL`.
+- API, plus web: a goals page (a tree with progress = done/total issues).
+
+## T22. Lead agent (P2.2)
+
+- A `lead` agent role (named agent with `role: lead`). `alakoso plan <goal>` (and a
+  button on the goal) runs the lead in the main checkout, read-only. It writes a plan as
+  draft issues: status `backlog`, label `draft`, linked to the goal, with blockers and
+  suggested assignees.
+- Drafts need approval (an approval of kind `plan`, from T26; until then, a "Approve
+  plan" button moves them all to `todo`).
+- Prompt template in `pipeline/prompts.ts`.
+
+Tests use a mock runner that emits a JSON plan.
+
+## T23. Heartbeats (P2.3)
+
+- A named agent can have a `heartbeat` (every N minutes) and wake triggers: `assigned`,
+  `commented`, `approved`.
+- On a wake, the agent gets a short prompt with its open assigned issues, new comments
+  and decisions. It can act through the agent tools (T17).
+- Heartbeat runs are runs with kind `heartbeat` and are not tied to a task.
+- The scheduler fires them, with one at a time per agent, and skips paused agents and
+  agents over budget (once T25 exists).
+
+## T24. Routines (P2.4)
+
+- Table `routines` (project, name, cron, webhook secret, issue template, assignee, enabled).
+- Cron uses a small parser (5 fields) in `packages/shared`, tested on its own.
+- A webhook at `POST /hooks/routines/:id` checks an HMAC signature with the secret.
+- A trigger creates an issue from the template (with `{{date}}` and `{{payload.x}}`) and
+  wakes its agent.
+- CLI, API, and a routines page.
+
+---
+
+## Phase 3: Control
+
+## T25. Budgets (P3.1)
+
+- Table `budgets` (scope: agent, project or portfolio; monthly cap in USD).
+- At 80%: an activity entry, an inbox warning, and a `budget.warning` event.
+- At 100%: the scheduler stops starting work in that scope, and running work finishes.
+  It shows as a "budget" problem with "Raise cap" and "Override once" actions (the
+  override goes through approvals, T26).
+- CLI, API, plus budget bars on the costs page.
+
+## T26. Approvals (P3.2)
+
+- The `approvals` table already exists. Kinds: `plan` (T22), `agent` (a new named agent
+  created by the lead), `merge` (when `limits.auto_merge` is false, a passed run makes a
+  merge approval instead of waiting silently) and `budget` (an override).
+- Decisions: approve, reject, or revise (with a note sent back to the requester agent).
+- CLI: `alakoso approvals`, `alakoso approve|reject|revise <id> [--note]`.
+- Inbox section, plus a badge in the top bar. Decisions wake the requester (T23).
+
+## T27. Execution policy (P3.3)
+
+- Per-label review stages in config:
+  `policy: { "security": ["verifier", "security-reviewer"], "docs": [] }`. Stages are
+  named agents that run in order after the builder, each writing verify-style output.
+  An empty list skips verification.
+- Agent controls: pause, resume, reassign (move the agent's open issues to another
+  agent) and terminate (stop its live runs and mark it paused). Available from the CLI,
+  API and the agents page.
+
+## T28. Config history (P3.4)
+
+- Every config write (`setConfigKey`, the agents files, settings from the web) stores a
+  snapshot in `config_history` (who, when, diff).
+- `alakoso config history [-p]` and `alakoso config rollback <id>`.
+- A settings page tab with the diff view and Roll back.
+
+---
+
+## Phase 4: Runtimes
+
+## T29. More runners (P4.1)
+
+Add adapters under `adapters/runners/`. Each one is a `defineCliRunner` with a
+`parseLine` and fixture tests, in the same way as claude and opencode:
+
+- `codex` (`codex exec --json`)
+- `gemini` (Gemini CLI, `--output-format stream-json`)
+- `cursor` (cursor-agent, `--output-format stream-json`)
+- `process` (any command; plain text lines become events)
+- `http` (POST the prompt to a URL and stream SSE back)
+
+Read each CLI's own docs or `--help` for the flags. Never run them in tests. `doctor`
+lists them all.
+
+## T30. Session resume across heartbeats (P4.2)
+
+Store the runner session per agent and issue (`agent_sessions`). Heartbeats, T18 replies
+and fix rounds resume it when the runner supports it (add `capabilities.resume` to the
+adapter contract), and start fresh when it fails or is older than a config limit.
+
+## T31. Skills manager (P4.3)
+
+- A shared library of `SKILL.md` folders at `<config>/skills/`, plus per-repo
+  `.alakoso/skills/`.
+- An agent's `skills[]` are synced into the worktree before a run, where its runner looks
+  for them (`.claude/skills/` for claude; documented per adapter via an optional
+  `skillsDir` in the adapter).
+- CLI: `alakoso skills list|add <path|git url>|remove`.
+- A web list.
+
+## T32. Secrets (P4.4)
+
+- Per-project secrets are encrypted with a key in `<config>/secret.key` (mode 0600,
+  AES-GCM via WebCrypto) and stored in a `secrets` table.
+- They are injected as env vars at spawn time, and masked in logs and events (replace
+  values with `***`).
+- CLI: `alakoso secret set|list|remove` (`set` reads stdin, never argv). The web settings
+  page can set a value and shows names only, never values.
+
+---
+
+## Phase 5: Organization
+
+## T33. Portfolios (P5.1)
+
+A `portfolios` table, and `projects.portfolio_id`. A portfolio has a mission goal (T21),
+a budget (T25) and an org chart (agents with `manager`, T16). It has its own
+board and overview, which combine its projects.
+
+## T34. Organization UI (P5.2)
+
+Pages:
+
+- **org chart:** agents by manager, with status and current task
+- **goals tree:** with progress
+- **costs and budgets**
+- **approvals**
+- **routines**
+
+Also a Cmd-K palette searching issues, runs, comments and agents with SQLite FTS5 (a new
+migration with FTS tables kept in sync by triggers). Everything must work at 390px.
+
+## T35. Templates (P5.3)
+
+`alakoso template export [-p] > team.json` and `alakoso template import team.json -p X`:
+agents, skills, routines, policy and budgets, **never secrets** (a test checks this).
+A web page lists and imports templates.
+
+## T36. Multi-user (P5.4)
+
+- Users (`users` table: name, role owner|reviewer|viewer, token hash).
+- `alakoso user add|remove|list` prints a one-time login link.
+- The session cookie carries the user, and comments, approvals and activity record who.
+  Reviewers can comment, approve and move cards; viewers read only. The owner does
+  everything.
+- The existing single token becomes the first owner.
+
+---
+
+## Phase 6: Ecosystem
+
+## T37. Plugin UI and routes (P6.1)
+
+Plugin API v2 in `packages/plugin-sdk`:
+
+- `routes(router, server)` mounts under `/api/plugins/<id>/`
+- `panels: [{ id, title, placement: 'overview'|'card'|'project', url }]` renders in the web
+  as sandboxed iframes, served by the plugin's route
+- the version is checked at load
+
+Add an example plugin in `plugins/example` with a panel and a route, plus tests.
+
+## T38. MCP per agent (P6.2)
+
+Named agents get `mcp: { <name>: { command, args, env } }`. It is written to the
+runner's MCP config for that run (claude `--mcp-config`, opencode config). The alakoso
+MCP server from T17 is always included. Secrets (T32) can be referenced as `${secret:NAME}`.
+
+## T39. OpenTelemetry (P6.3)
+
+Opt-in (`telemetry.otlp_endpoint` in config, off by default): export traces for runs,
+sessions, checks and merges, and metrics for tokens and cost, with OTLP over HTTP
+(implement the JSON protocol directly, without the SDK). Test it against a local fake
+collector.
+
+## T40. Release 1.0
+
+- Update README, ARCHITECTURE, PORTING and CUTOVER to match the code.
+- `alakoso --version` → 1.0.0. Release builds for every target, run through CI, with a
+  GitHub release from a tag (`.github/workflows/release.yml`).
+- A final pass:
+  - `bun run check` on all three OSes
+  - an install on a clean machine, using `install.sh` and `install.ps1`
+  - one real project run end to end with autopilot
+- Tick every roadmap item and mark aroom as retired in its README (the only edit ever
+  made to aroom, and only after you confirm in `docs/CUTOVER.md` that the cutover is done).
 
 ## Not done yet, needs a person
 
