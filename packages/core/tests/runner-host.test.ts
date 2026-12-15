@@ -88,7 +88,7 @@ describe('runner host', () => {
         expect(result.error?.kind).toBe('rate_limit');
         const reported = await collect(
             startRun(
-                fakeClaude(J({ type: 'result', is_error: true, result: 'Claude usage limit reached' }) + '; exit 1'),
+                fakeClaude(`${J({ type: 'result', is_error: true, result: 'Claude usage limit reached' })}; exit 1`),
                 request(),
                 {
                     login: false,

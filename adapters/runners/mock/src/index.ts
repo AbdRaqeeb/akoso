@@ -5,12 +5,12 @@
  * - builder: appends to alakoso-mock/<task>.md in the worktree and commits it
  * - verifier: writes verify.md (PASS, or FAIL on the first round when
  *   ALAKOSO_MOCK_FAIL_FIRST=1)
- * - researcher: writes docs/research/mock-research.md
+ * - researcher: writes ALAKOSO_RESEARCH_OUTPUT, or docs/research/mock-research.md
  * - ALAKOSO_MOCK_DELAY (seconds) slows every step, to watch the board move
  */
 
 import { appendFileSync, mkdirSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join, relative } from 'node:path';
 import {
     defineRunner,
     EventChannel,
@@ -65,10 +65,11 @@ async function work(req: RunRequest, emit: (e: RunnerEvent) => void, stopped: ()
         writeFileSync(join(req.artifactDir, 'verify.md'), body);
         finalText = `verdict ${verdict}`;
     } else if (req.role === 'researcher') {
-        const dir = join(req.cwd, 'docs', 'research');
-        mkdirSync(dir, { recursive: true });
-        writeFileSync(join(dir, 'mock-research.md'), `# Mock research\n\nPrompt: ${req.prompt.slice(0, 200)}\n`);
-        emit({ type: 'tool_call', name: 'Write', summary: 'Write docs/research/mock-research.md' });
+        // The pipeline names the note it wants; ad-hoc runs get a default.
+        const target = req.env.ALAKOSO_RESEARCH_OUTPUT || join(req.cwd, 'docs', 'research', 'mock-research.md');
+        mkdirSync(dirname(target), { recursive: true });
+        writeFileSync(target, `# Mock research\n\nPrompt: ${req.prompt.slice(0, 200)}\n`);
+        emit({ type: 'tool_call', name: 'Write', summary: `Write ${relative(req.cwd, target)}` });
     }
     emit({ type: 'text', text: finalText });
     return { ok: true, exitCode: 0, finalText, usage: emptyUsage() };

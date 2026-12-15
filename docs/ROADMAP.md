@@ -43,7 +43,7 @@ with `Accept:` lines.
 - [x] **P0.10 Runner host and adapters** — CLI runner host in core; `adapters/runners/claude` and `opencode` ported, with usage recorded in `costs`.
   - Accept: a real Claude Code run streams tool calls into the run's events and records its cost.
   - Done: parsers and host tested against recorded stream shapes and a fake CLI. Still to do by hand once: `alakoso agent claude "…" --model haiku --cwd <scratch dir>`.
-- [ ] **P0.11 Pipeline** — brief → research → build → checks → verify → fix loop → integration gate → merge → push; run state in the DB; artifacts on disk.
+- [x] **P0.11 Pipeline** — brief → research → build → checks → verify → fix loop → integration gate → merge → push; run state in the DB; artifacts on disk.
   - Accept: `alakoso run --mock` takes a task from todo to done on a temp repo, and the card moves across the board.
 - [ ] **P0.12 Scheduler and supervisor** — builder and verifier pools, merge queue, reboot recovery, stall detection, model rotation (everything in PORTING.md "Behaviour that must survive").
   - Accept: kill the scheduler mid-build and mid-merge; after restart both recover.

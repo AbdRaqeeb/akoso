@@ -1,0 +1,254 @@
+import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { initProject, loadProject, type ResolvedProject } from '@alakoso/config';
+import { type Database, openDb } from '@alakoso/db';
+import { addWorktree, branchExists, git, worktreeExists } from '@alakoso/git';
+import mockRunner from '@alakoso/runner-mock';
+import { runSync } from '@alakoso/shared';
+import markdownSource from '@alakoso/source-markdown';
+import {
+    cleanTask,
+    EventBus,
+    Issues,
+    integrationGate,
+    mergeTask,
+    type PipelineContext,
+    PipelineError,
+    parseVerify,
+    Registry,
+    Runs,
+    readEvents,
+    runTask,
+    syncSource,
+} from '../src';
+
+const PLAN = `# Plan
+
+- [ ] **M1.1 Login form** — email and password
+  - Accept: a user can sign in
+- [ ] **M1.2 Research the vendor for payments**
+- [ ] **M1.3 Profile page**
+`;
+
+let root: string;
+let saved: NodeJS.ProcessEnv;
+let db: Database;
+let repo: string;
+let project: ResolvedProject;
+let ctx: PipelineContext;
+let moves: string[];
+
+function sh(cwd: string, ...args: string[]) {
+    const r = runSync(['git', '-C', cwd, ...args]);
+    if (r.code !== 0) throw new Error(`git ${args.join(' ')}: ${r.stderr}`);
+    return r.stdout.trim();
+}
+
+beforeEach(async () => {
+    root = mkdtempSync(join(tmpdir(), 'alakoso-pipe-'));
+    saved = { ...process.env };
+    process.env.XDG_CONFIG_HOME = join(root, 'config');
+    process.env.XDG_DATA_HOME = join(root, 'data');
+    process.env.LOCALAPPDATA = join(root, 'local');
+    delete process.env.ALAKOSO_MOCK_FAIL_FIRST;
+    db = openDb(join(root, 'a.db'));
+
+    repo = join(root, 'app');
+    mkdirSync(join(repo, 'docs'), { recursive: true });
+    sh(root, 'init', '-q', '-b', 'main', repo);
+    sh(repo, 'config', 'user.email', 't@example.com');
+    sh(repo, 'config', 'user.name', 't');
+    writeFileSync(join(repo, 'README.md'), '# app\n');
+    writeFileSync(join(repo, 'docs', 'PLAN.md'), PLAN);
+    sh(repo, 'add', '.');
+    sh(repo, 'commit', '-q', '-m', 'init');
+    initProject(db, repo, 'app');
+    sh(repo, 'add', '-A');
+    sh(repo, 'commit', '-q', '-m', 'alakoso config');
+
+    project = loadProject(repo);
+    project.tasks.source = 'markdown';
+    project.tasks.file = 'docs/PLAN.md';
+    project.tasks.id_regex = 'M\\d+\\.\\d+';
+    for (const role of ['builder', 'verifier', 'researcher']) {
+        project.agents[role] = { runner: 'mock', model: '', timeout_min: 1 };
+    }
+    project.commands.checks = ['test -f README.md'];
+    project.commands.setup = [];
+
+    const registry = new Registry();
+    registry.registerRunner(mockRunner);
+    registry.registerSource(markdownSource);
+    const bus = new EventBus();
+    moves = [];
+    bus.on('issue.status_changed', (e) => {
+        moves.push(`${e.key}:${e.to}`);
+    });
+    ctx = { db, registry, project, bus, runsRoot: join(root, 'runs') };
+    await syncSource(db, new Issues(db), 'app', markdownSource, { repo, options: { ...project.tasks } });
+});
+
+afterEach(() => {
+    db.close();
+    process.env = saved;
+    rmSync(root, { recursive: true, force: true });
+});
+
+describe('a task from todo to done', () => {
+    test('build, check, verify, merge, tick the plan; the card moves across the board', async () => {
+        const run = await runTask(ctx, 'M1.1', { autoMerge: true });
+        expect(run.state).toBe('merged');
+        const issue = new Issues(db).require('app', 'M1.1');
+        expect(issue.status).toBe('done');
+        expect(issue.lockedBy).toBeNull();
+        // The card went through the columns in order.
+        expect(moves.filter((m) => m.startsWith('M1.1'))).toEqual(['M1.1:in_progress', 'M1.1:in_review', 'M1.1:done']);
+        // The work is on main as one squash commit, then the plan tick.
+        const log = sh(repo, 'log', '--format=%s', '-3').split('\n');
+        expect(log[0]).toBe('chore: mark M1.1 done');
+        expect(log[1]).toBe('feat: login form (M1.1)');
+        expect(existsSync(join(repo, 'alakoso-mock', 'm1.1.md'))).toBe(true);
+        expect(readFileSync(join(repo, 'docs', 'PLAN.md'), 'utf8')).toContain('- [x] **M1.1 Login form**');
+        // Worktree and branch are gone; the main checkout is clean.
+        expect(worktreeExists(repo, run.worktree as string)).toBe(false);
+        expect(branchExists(repo, 'alakoso/m1.1')).toBe(false);
+        expect(sh(repo, 'status', '--porcelain')).toBe('');
+        // The run kept its story.
+        const kinds = readEvents(run.artifactDir as string).map((e) => `${e.actor}:${e.kind}`);
+        expect(kinds).toContain('builder:tool');
+        expect(kinds).toContain('verifier:done');
+        expect(existsSync(join(run.artifactDir as string, 'brief.md'))).toBe(true);
+        expect(run.data).toMatchObject({ verdict: 'PASS', round: 1, merge: { ticked: true, pushed: false } });
+        // The thread says what happened.
+        expect(new Issues(db).comments('app', 'M1.1').at(-1)?.body).toContain('Merged into `main`');
+    });
+
+    test('a failed verification goes back to the builder, then passes', async () => {
+        process.env.ALAKOSO_MOCK_FAIL_FIRST = '1';
+        const run = await runTask(ctx, 'M1.1');
+        expect(run).toMatchObject({ state: 'passed', data: { round: 2, verdict: 'PASS' } });
+        expect(new Issues(db).require('app', 'M1.1').status).toBe('in_review');
+        const merged = await mergeTask(ctx, 'M1.1');
+        expect(merged.state).toBe('merged');
+    });
+
+    test('research runs first when the task asks for it, and the note is committed', async () => {
+        const run = await runTask(ctx, 'M1.2');
+        expect(run.state).toBe('passed');
+        const note = run.data.research as string;
+        expect(note).toMatch(/^docs\/research\/m1\.2-research-the-vendor/i);
+        expect(sh(run.worktree as string, 'log', '--format=%s')).toContain('docs: research for M1.2');
+        expect(readFileSync(join(run.artifactDir as string, 'brief.md'), 'utf8')).toContain(note);
+    });
+
+    test('checks that keep failing end in needs-human, with the reason in the thread', async () => {
+        project.commands.checks = ['echo "type error in src/a.ts" && false'];
+        const run = await runTask(ctx, 'M1.3', { maxFixRounds: 1 });
+        expect(run).toMatchObject({ state: 'needs-human', step: 'verification failed', data: { round: 2 } });
+        expect(run.data.issues).toContain('type error in src/a.ts');
+        const issue = new Issues(db).require('app', 'M1.3');
+        expect(issue.status).toBe('blocked');
+        expect(issue.lockedBy).toBeNull();
+        expect(new Issues(db).comments('app', 'M1.3').at(-1)?.body).toContain('type error in src/a.ts');
+    });
+
+    test('a builder that fails is reported plainly', async () => {
+        ctx.registry.registerRunner({
+            ...mockRunner,
+            id: 'broken',
+            start: () => {
+                throw new Error('boom');
+            },
+        } as typeof mockRunner);
+        project.agents.builder = { runner: 'broken', model: '', timeout_min: 1 };
+        const run = await runTask(ctx, 'M1.3');
+        expect(run.state).toBe('failed');
+        expect(String(run.data.error)).toContain('boom');
+        expect(new Issues(db).require('app', 'M1.3').status).toBe('blocked');
+    });
+});
+
+describe('guards', () => {
+    test('refuses a dirty main checkout, a busy worktree, and a done issue', async () => {
+        writeFileSync(join(repo, 'README.md'), 'changed\n');
+        await expect(runTask(ctx, 'M1.1')).rejects.toThrow(/uncommitted changes/);
+        sh(repo, 'checkout', '--', 'README.md');
+
+        await runTask(ctx, 'M1.1');
+        await expect(runTask(ctx, 'M1.1')).rejects.toThrow(/already passed/);
+
+        // --fresh starts over; clean removes everything and puts the card back.
+        expect((await runTask(ctx, 'M1.1', { fresh: true })).state).toBe('passed');
+        expect(cleanTask(ctx, 'M1.1')).toBe(true);
+        expect(new Issues(db).require('app', 'M1.1').status).toBe('todo');
+        expect(new Runs(db).list({ project: 'app', task: 'M1.1', limit: 1 })[0]?.state).toBe('stopped');
+
+        new Issues(db).setStatus('app', 'M1.3', 'done');
+        await expect(runTask(ctx, 'M1.3')).rejects.toBeInstanceOf(PipelineError);
+    });
+
+    test('resume continues in the existing worktree', async () => {
+        project.commands.checks = ['false'];
+        await runTask(ctx, 'M1.3', { maxFixRounds: 0 });
+        project.commands.checks = ['true'];
+        const run = await runTask(ctx, 'M1.3', { resume: true, note: 'the check is fixed now' });
+        expect(run.state).toBe('passed');
+        expect(readFileSync(join(run.artifactDir as string, 'brief.md'), 'utf8')).toContain(
+            'Instruction: the check is fixed now'
+        );
+        // Both attempts' commits are on the branch.
+        expect(Number(sh(run.worktree as string, 'rev-list', '--count', 'main..HEAD'))).toBeGreaterThanOrEqual(2);
+    });
+});
+
+describe('steps', () => {
+    test('parseVerify', () => {
+        const dir = join(root, 'v');
+        mkdirSync(dir);
+        const write = (text: string) => {
+            writeFileSync(join(dir, 'verify.md'), text);
+            return parseVerify(join(dir, 'verify.md'));
+        };
+        expect(write('# Verify\n\nVerdict: PASS\n')).toEqual({ verdict: 'PASS', issues: 'See verify.md.' });
+        expect(write('Verdict: **FAIL**\n\n## Issues\n- [minor] a\n- [blocker] src/a.ts:3 — broken\n')).toEqual({
+            verdict: 'FAIL',
+            issues: '- [blocker] src/a.ts:3 — broken',
+        });
+        expect(write('Verdict: FAIL\n\n## Issues\n\nThe login form does not submit.\n').issues).toBe(
+            'The login form does not submit.'
+        );
+        expect(write('no verdict at all').verdict).toBe('FAIL');
+        expect(parseVerify(join(dir, 'missing.md'))).toEqual({
+            verdict: 'FAIL',
+            issues: 'The verifier did not write verify.md.',
+        });
+    });
+
+    test("the integration gate catches a branch that conflicts with today's base", async () => {
+        project.commands.pre_merge = ['true'];
+        const wt = join(root, 'wt');
+        addWorktree(repo, wt, 'alakoso/x', 'main');
+        writeFileSync(join(wt, 'README.md'), '# from the branch\n');
+        git(wt, 'commit', '-qam', 'branch change');
+        writeFileSync(join(repo, 'README.md'), '# from main\n');
+        git(repo, 'commit', '-qam', 'main change');
+        const gate = await integrationGate(project, wt, join(root, 'gate'), () => {});
+        expect(gate.ok).toBe(false);
+        expect(gate.detail).toContain('conflicts with the current `main`');
+        expect(git(wt, 'status', '--porcelain').stdout.trim()).toBe('');
+
+        // A clean merge whose pre-merge command fails is caught too, and undone.
+        git(wt, 'reset', '-q', '--hard', 'main~1');
+        mkdirSync(dirname(join(wt, 'src/x.ts')), { recursive: true });
+        writeFileSync(join(wt, 'src/x.ts'), 'x\n');
+        git(wt, 'add', '.');
+        git(wt, 'commit', '-qm', 'other change');
+        project.commands.pre_merge = ['echo broken on base && false'];
+        const failing = await integrationGate(project, wt, join(root, 'gate2'), () => {});
+        expect(failing.ok).toBe(false);
+        expect(failing.detail).toContain('broken on base');
+        expect(git(wt, 'status', '--porcelain').stdout.trim()).toBe('');
+    });
+});

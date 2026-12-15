@@ -70,6 +70,13 @@ Each was a real bug fix in aroom; each needs a test in the port.
   instead of polling every few seconds. They fall back to polling if it drops.
 - Order within a board column is the order agents take work in: dragging a
   card up the To do column makes it next.
+- Run artifacts (brief, logs, events, diff, verify.md) live in
+  `<data>/runs/<project>/<task>/<run id>` instead of `<repo>/.agent/runs/<task>`,
+  so each attempt keeps its own folder and the repo stays clean. Run state is
+  in the `runs` table instead of run.json.
+- When a run ends in needs-human or failed, the reason is also posted to the
+  issue's thread, so it shows on the card.
+- Prompts end with `ALAKOSO_DONE` instead of `AGENT_ROOM_DONE`.
 
 ## Order
 

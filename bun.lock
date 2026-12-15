@@ -128,12 +128,15 @@
       "version": "0.1.0",
       "dependencies": {
         "@alakoso/adapter-sdk": "workspace:*",
+        "@alakoso/config": "workspace:*",
         "@alakoso/db": "workspace:*",
+        "@alakoso/git": "workspace:*",
         "@alakoso/plugin-sdk": "workspace:*",
         "@alakoso/shared": "workspace:*",
       },
       "devDependencies": {
         "@alakoso/runner-claude": "workspace:*",
+        "@alakoso/runner-mock": "workspace:*",
         "@alakoso/source-markdown": "workspace:*",
       },
     },

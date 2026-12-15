@@ -1,0 +1,767 @@
+/**
+ * One task, end to end (ported from Agent Room's run_task / merge_run):
+ *
+ *   worktree → setup → research? → brief → [builder → checks → verifier]×rounds
+ *   → final checks (if the verifier changed the tree) → integration gate
+ *   → passed → (auto) squash merge → issue done + source written back → push
+ *
+ * The run's state lives in `runs`; the issue's status follows it so the card
+ * moves on the board. Problems a person must look at end in `needs-human`
+ * (issue blocked, with the reason posted to the issue's thread).
+ */
+
+import { existsSync, mkdirSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import type { AgentRole, RunnerAdapter } from '@alakoso/adapter-sdk';
+import type { ResolvedProject } from '@alakoso/config';
+import type { Database, IssueStatus } from '@alakoso/db';
+import {
+    abortMerge,
+    addWorktree,
+    branchExists,
+    branchFor,
+    commitCount,
+    diff,
+    diffStat,
+    GitError,
+    git,
+    isClean,
+    mergeBase,
+    pushFastForward,
+    removeWorktree,
+    rev,
+    squashMerge,
+    worktreeExists,
+} from '@alakoso/git';
+import { dataDir, nowIso, pidAlive, readJson, slug } from '@alakoso/shared';
+import type { EventBus } from '../events';
+import { type Issue, Issues, lockOwner } from '../issues';
+import type { Registry } from '../registry';
+import { appendEvent, type Run, Runs, runAgentSession } from '../runs';
+import { writeBackDone } from '../sync';
+import { builderPrompt, researcherPrompt, verifierPrompt } from './prompts';
+import {
+    type CheckResult,
+    checkCommands,
+    commitMessage,
+    commitVerifierChanges,
+    copyEnvFiles,
+    execute,
+    existingResearch,
+    failedCheckLogs,
+    integrationGate,
+    needsE2e,
+    parseVerify,
+    researchNeeded,
+    writeBrief,
+} from './steps';
+
+export type RunState =
+    | 'queued'
+    | 'briefing'
+    | 'researching'
+    | 'building'
+    | 'checking'
+    | 'verifying'
+    | 'fixing'
+    | 'built'
+    | 'passed'
+    | 'merging'
+    | 'merged'
+    | 'needs-human'
+    | 'failed'
+    | 'stopped';
+
+export const ACTIVE_STATES: RunState[] = [
+    'queued',
+    'briefing',
+    'researching',
+    'building',
+    'checking',
+    'verifying',
+    'fixing',
+    'merging',
+];
+
+/** Where each run state puts the issue on the board. */
+export const ISSUE_STATUS_FOR: Record<RunState, IssueStatus> = {
+    queued: 'in_progress',
+    briefing: 'in_progress',
+    researching: 'in_progress',
+    building: 'in_progress',
+    checking: 'in_progress',
+    fixing: 'in_progress',
+    verifying: 'in_review',
+    built: 'in_review',
+    passed: 'in_review',
+    merging: 'in_review',
+    merged: 'done',
+    'needs-human': 'blocked',
+    failed: 'blocked',
+    stopped: 'todo',
+};
+
+/** A refusal the person can act on, printed without a stack trace. */
+export class PipelineError extends Error {
+    constructor(message: string) {
+        super(message);
+        this.name = 'PipelineError';
+    }
+}
+
+export interface PipelineContext {
+    db: Database;
+    registry: Registry;
+    project: ResolvedProject;
+    bus?: EventBus;
+    signal?: AbortSignal;
+    /** Run artifacts go in `<runsRoot>/<task>/<run id>`. Default `<data>/runs/<project>`. */
+    runsRoot?: string;
+    /** Progress lines for a terminal. */
+    log?: (line: string) => void;
+}
+
+export interface RunTaskOptions {
+    autoMerge?: boolean;
+    /** Remove an existing worktree and branch and start over. */
+    fresh?: boolean;
+    /** Continue in the existing worktree. */
+    resume?: boolean;
+    /** Instruction for a resumed run. */
+    note?: string;
+    maxFixRounds?: number;
+    /** Stop after the builder's checks pass, waiting for a verifier slot (the scheduler uses this). */
+    stopAfterChecks?: boolean;
+    /** Per-role runner/model for this run only. */
+    overrides?: Partial<Record<AgentRole, { runner?: string; model?: string }>>;
+}
+
+const runsRootOf = (ctx: PipelineContext) => ctx.runsRoot ?? join(dataDir(), 'runs', ctx.project.project);
+export const worktreeFor = (project: ResolvedProject, key: string) => join(project.worktree_root, slug(key));
+
+/** Shared plumbing for one run: state changes, events, the issue's card. */
+class RunControl {
+    readonly runs: Runs;
+    readonly issues: Issues;
+    run: Run;
+    readonly dir: string;
+
+    constructor(
+        readonly ctx: PipelineContext,
+        run: Run
+    ) {
+        this.runs = new Runs(ctx.db);
+        this.issues = new Issues(ctx.db, ctx.bus);
+        this.run = run;
+        this.dir = run.artifactDir as string;
+    }
+
+    event(actor: string, kind: Parameters<typeof appendEvent>[1]['kind'], text: string) {
+        appendEvent(this.dir, { actor, kind, text });
+        this.ctx.log?.(`${this.run.task} ${actor}: ${text}`);
+    }
+
+    get data() {
+        return this.run.data;
+    }
+
+    save(data: Record<string, unknown>) {
+        this.run = this.runs.update(this.run.id, { data });
+    }
+
+    state(to: RunState, step: string | null, data: Record<string, unknown> = {}, finished = false) {
+        const from = this.run.state;
+        this.run = this.runs.update(this.run.id, { state: to, step, data, finished });
+        if (from !== to) {
+            void this.ctx.bus?.emit({
+                type: 'run.state_changed',
+                project: this.run.project,
+                task: this.run.task,
+                runId: this.run.id,
+                from,
+                to,
+            });
+            this.moveCard(ISSUE_STATUS_FOR[to]);
+        }
+        if (finished) {
+            void this.ctx.bus?.emit({
+                type: 'run.finished',
+                project: this.run.project,
+                task: this.run.task,
+                runId: this.run.id,
+                state: to,
+                costUsd: this.run.costUsd,
+            });
+        }
+    }
+
+    moveCard(status: IssueStatus) {
+        const issue = this.issues.get(this.run.project, this.run.task);
+        if (issue && issue.status !== status && issue.status !== 'cancelled')
+            this.issues.setStatus(issue.project, issue.key, status);
+    }
+
+    /** Post to the issue's thread as Alákòóso. */
+    say(body: string) {
+        if (this.issues.get(this.run.project, this.run.task)) {
+            this.issues.comment(this.run.project, this.run.task, {
+                author: 'alakoso',
+                authorKind: 'system',
+                body,
+                runId: this.run.id,
+            });
+        }
+    }
+
+    overBudget(): boolean {
+        this.run = this.runs.get(this.run.id) as Run;
+        return this.run.costUsd > this.ctx.project.limits.run_budget_usd;
+    }
+}
+
+function agentFor(ctx: PipelineContext, role: AgentRole, overrides: RunTaskOptions['overrides']) {
+    const spec = ctx.project.agents[role] ?? { runner: 'claude', model: '', timeout_min: 45 };
+    const override = overrides?.[role] ?? {};
+    const runner: RunnerAdapter = ctx.registry.runner(override.runner || spec.runner);
+    return { runner, model: override.model || spec.model || undefined, timeoutMs: spec.timeout_min * 60_000 };
+}
+
+async function session(
+    c: RunControl,
+    role: AgentRole,
+    prompt: string,
+    cwd: string,
+    opts: RunTaskOptions,
+    extra: Record<string, string> = {}
+) {
+    const agent = agentFor(c.ctx, role, opts.overrides);
+    return runAgentSession(c.ctx.db, {
+        run: c.run,
+        role,
+        runner: agent.runner,
+        model: agent.model,
+        prompt,
+        cwd,
+        artifactDir: c.dir,
+        extraDirs: [c.ctx.project.repo],
+        timeoutMs: agent.timeoutMs,
+        env: { ALAKOSO_ROUND: String(c.data.round ?? 1), ...extra },
+        signal: c.ctx.signal,
+        host: { envScript: c.ctx.project.isolation.env_script || undefined },
+        onEvent: c.ctx.log ? (e) => c.ctx.log?.(`${c.run.task} ${e.actor}: ${e.text}`) : undefined,
+    });
+}
+
+async function runChecks(c: RunControl, worktree: string, includeE2e: boolean, actor = 'checks'): Promise<boolean> {
+    const commands = checkCommands(c.ctx.project, includeE2e);
+    const checks: Record<string, CheckResult> = {};
+    c.save({ checks });
+    if (!commands.length) return true;
+    c.state('checking', 'checks');
+    for (const [i, command] of commands.entries()) {
+        const log = join(c.dir, 'checks', `${i + 1}-${slug(command)}.log`);
+        c.event(actor, 'log', `$ ${command}`);
+        const { code, durationS } = await execute(
+            c.ctx.project,
+            worktree,
+            command,
+            log,
+            c.ctx.project.commands.check_timeout_min,
+            c.ctx.signal
+        );
+        const state = code === 0 ? 'pass' : 'fail';
+        checks[command] = { state, exit: code, durationS, log };
+        c.save({ checks });
+        c.event(actor, state === 'pass' ? 'log' : 'warn', `${state} ${command} (${durationS}s)`);
+        if (code !== 0) return false;
+    }
+    return true;
+}
+
+async function research(
+    c: RunControl,
+    issue: Issue,
+    worktree: string,
+    opts: RunTaskOptions
+): Promise<string | undefined> {
+    const project = c.ctx.project;
+    if (!researchNeeded(project, issue)) return undefined;
+    const found = existingResearch(project, worktree, issue.key);
+    if (found) {
+        c.event('researcher', 'log', `using existing ${found}`);
+        return found;
+    }
+    const output = join(worktree, project.research.dir, `${slug(issue.key)}-${slug(issue.title).slice(0, 50)}.md`);
+    const rel = output.slice(worktree.length + 1);
+    mkdirSync(join(worktree, project.research.dir), { recursive: true });
+    c.state('researching', 'research', { research: rel });
+    c.event('alakoso', 'log', `researching ${issue.key} → ${rel}`);
+    const question = [
+        `What do we need to know to implement ${issue.key} — ${issue.title}?`,
+        '',
+        `Task context:\n${issue.body.slice(0, 3000)}`,
+        '',
+        'Focus on the vendor APIs, limits, costs and risks this task depends on. If the task does not need a vendor, research the library/API it uses and say so.',
+    ].join('\n');
+    const result = await session(
+        c,
+        'researcher',
+        researcherPrompt({ PROJECT: project.project, QUESTION: question, REPO: worktree, OUTPUT: output }),
+        worktree,
+        opts,
+        { ALAKOSO_RESEARCH_OUTPUT: output }
+    );
+    if (!result.ok || !existsSync(output)) {
+        const message = 'the researcher did not produce a note';
+        c.event('researcher', 'warn', message);
+        if (project.research.required) throw new PipelineError(message);
+        return undefined;
+    }
+    git(worktree, 'add', '--', rel);
+    git(worktree, 'commit', '-m', `docs: research for ${issue.key}`);
+    c.event('researcher', 'log', `wrote ${rel}`);
+    return rel;
+}
+
+function latestRun(db: Database, project: string, key: string): Run | undefined {
+    return new Runs(db).list({ project, task: key, limit: 1 })[0];
+}
+
+/** Run one task through the pipeline. Resolves with the final run (it never throws for a failed build). */
+export async function runTask(ctx: PipelineContext, key: string, opts: RunTaskOptions = {}): Promise<Run> {
+    const { db, project } = ctx;
+    const issues = new Issues(db, ctx.bus);
+    const issue = issues.require(project.project, key);
+    if (issue.status === 'done' || issue.status === 'cancelled') throw new PipelineError(`${key} is ${issue.status}`);
+    const repo = project.repo;
+    const { clean, status } = isClean(repo);
+    if (!clean) {
+        throw new PipelineError(
+            `${repo} has uncommitted changes:\n${status}\nCommit or stash them first (merges need a clean base).`
+        );
+    }
+    const branch = branchFor(key);
+    const worktree = worktreeFor(project, key);
+    const previous = latestRun(db, project.project, key);
+    if (previous && ACTIVE_STATES.includes(previous.state as RunState) && pidAlive(Number(previous.data.pid))) {
+        throw new PipelineError(`${key} is already running (pid ${previous.data.pid}).`);
+    }
+    const exists = worktreeExists(repo, worktree) || branchExists(repo, branch);
+    if (opts.resume) {
+        if (!exists)
+            throw new PipelineError(`${key} has no worktree or branch to resume. Run it first: alakoso run ${key}`);
+        if (previous?.state === 'passed')
+            throw new PipelineError(`${key} passed already; merge it instead: alakoso merge ${key}`);
+    } else if (exists && !opts.fresh) {
+        const state = previous?.state ?? 'unknown';
+        throw new PipelineError(
+            state === 'passed'
+                ? `${key} already passed and is waiting to merge.\n  Merge it:   alakoso merge ${key}\n  Discard it: alakoso clean ${key}`
+                : `${key} already has a worktree or branch (${state}).\n  Resume it:  alakoso run ${key} --resume\n  Remove it:  alakoso clean ${key}\n  Start over: alakoso run ${key} --fresh`
+        );
+    }
+
+    const owner = lockOwner(`run:${key}`);
+    if (!issues.checkout(project.project, key, owner)) {
+        throw new PipelineError(`${key} is checked out by ${issues.require(project.project, key).lockedBy}`);
+    }
+
+    const runs = new Runs(db);
+    const created = runs.create({
+        project: project.project,
+        task: key,
+        issueId: issue.id,
+        state: 'queued',
+        step: 'queued',
+        branch,
+        worktree,
+        data: {
+            title: issue.title,
+            pid: process.pid,
+            round: 0,
+            base_branch: project.base_branch,
+            resumed: Boolean(opts.resume),
+            resume_count: opts.resume ? Number(previous?.data.resume_count ?? 0) + 1 : 0,
+        },
+    });
+    const artifactDir = join(runsRootOf(ctx), slug(key), String(created.id));
+    rmSync(artifactDir, { recursive: true, force: true });
+    mkdirSync(artifactDir, { recursive: true });
+    db.run('UPDATE runs SET artifact_dir = ? WHERE id = ?', [artifactDir, created.id]);
+    const c = new RunControl(ctx, runs.get(created.id) as Run);
+    void ctx.bus?.emit({ type: 'run.started', project: project.project, task: key, runId: created.id });
+    c.event('alakoso', 'start', `${project.project} · ${key}${opts.resume ? ' (resumed)' : ''}`);
+
+    let finalStatus: IssueStatus | undefined;
+    try {
+        c.state('briefing', 'worktree');
+        if (exists && opts.fresh) removeWorktree(repo, worktree, branch);
+        let baseSha: string;
+        if (opts.resume) {
+            abortMerge(worktree);
+            baseSha = mergeBase(repo, project.base_branch, branch);
+            if (!baseSha) throw new PipelineError('could not find where the branch started');
+        } else {
+            addWorktree(repo, worktree, branch, project.base_branch);
+            baseSha = rev(worktree);
+        }
+        c.save({ base_sha: baseSha });
+        for (const rel of copyEnvFiles(project, worktree)) c.event('alakoso', 'log', `copied ${rel}`);
+
+        for (const command of project.commands.setup) {
+            c.event('setup', 'log', `$ ${command}`);
+            const log = join(c.dir, 'checks', `setup-${slug(command)}.log`);
+            const { code, durationS } = await execute(
+                project,
+                worktree,
+                command,
+                log,
+                project.commands.setup_timeout_min,
+                ctx.signal
+            );
+            c.event('setup', code === 0 ? 'log' : 'warn', `exit ${code} (${durationS}s)`);
+            if (code !== 0) throw new PipelineError(`setup failed: ${command}`);
+        }
+
+        const researchPath = await research(c, issue, worktree, opts);
+        const brief = writeBrief({
+            project,
+            issue,
+            worktree,
+            branch,
+            baseSha,
+            artifactDir: c.dir,
+            researchPath,
+            resumeNote: opts.resume ? opts.note : undefined,
+            resumed: opts.resume,
+        });
+        c.event('alakoso', 'log', 'brief written');
+
+        const fixRounds = opts.maxFixRounds ?? project.limits.fix_rounds;
+        let round = 0;
+        let verdict: 'PASS' | 'FAIL' = 'FAIL';
+        let issuesText = '';
+        let checkedSha = rev(worktree);
+        let verifierCommitted = false;
+        const quote = (list: string[]) => list.map((x) => `\`${x}\``).join(', ');
+
+        while (round <= fixRounds) {
+            round++;
+            c.state(issuesText ? 'fixing' : 'building', `builder round ${round}`, { round });
+            const roundSection =
+                round > 1 || issuesText
+                    ? `## Fix round ${round}\n\nThe verifier reported the following. Fix these issues, keep the rest working, re-run the checks and commit.\n\n${issuesText}\n`
+                    : '';
+            const resumeSection =
+                opts.resume && round === 1
+                    ? `## Resume\n\nThis worktree already contains work from a previous attempt. Do **not** discard it. Run \`git status\` and \`git diff\`, keep the useful edits, finish the task, run the checks, and commit everything that belongs to this task.\n${opts.note ? `\nInstruction: ${opts.note}\n` : ''}`
+                    : '';
+            const built = await session(
+                c,
+                'builder',
+                builderPrompt({
+                    PROJECT: project.project,
+                    TASK: key,
+                    WORKTREE: worktree,
+                    BRANCH: branch,
+                    BASE: project.base_branch,
+                    BASE_SHA: baseSha,
+                    BRIEF: brief,
+                    NOTES: join(c.dir, 'notes.md'),
+                    TASK_FILE: project.tasks.file || '(none)',
+                    ALLOW: quote(project.paths.allow.length ? project.paths.allow : ['the whole worktree']),
+                    DENY: quote(project.paths.deny.length ? project.paths.deny : ['nothing beyond the rules above']),
+                    CHECKS: quote(checkCommands(project, true)) || '(none)',
+                    RESEARCH_SECTION: researchPath
+                        ? `## Research\n\nRead \`${researchPath}\` before choosing a vendor, API or approach. It contains the options, sources and recommendation for this task.\n`
+                        : '',
+                    RESUME_SECTION: resumeSection,
+                    ROUND_SECTION: roundSection,
+                }),
+                worktree,
+                opts
+            );
+            if (!built.ok) {
+                throw new PipelineError(`builder failed: ${built.error?.message ?? `exit ${built.exitCode}`}`);
+            }
+            if (c.overBudget()) throw new PipelineError(`run budget exceeded ($${c.run.costUsd.toFixed(2)})`);
+            const commits = commitCount(worktree, baseSha);
+            if (commits === 0) throw new PipelineError('the builder made no commits');
+            const stat = diffStat(worktree, baseSha);
+            c.save({ commits, files_changed: stat.files, insertions: stat.insertions, deletions: stat.deletions });
+
+            const includeE2e = needsE2e(project, worktree, baseSha);
+            const checksOk = await runChecks(c, worktree, includeE2e);
+            checkedSha = rev(worktree);
+            writeFileSync(join(c.dir, 'diff.patch'), diff(worktree, baseSha));
+
+            if (!checksOk) {
+                verdict = 'FAIL';
+                issuesText = `The project checks failed:\n\n${failedCheckLogs(c.data.checks as Record<string, CheckResult>)}`;
+                c.event('checks', 'warn', 'checks failed; sending back to the builder');
+                if (opts.stopAfterChecks) {
+                    const out = round > fixRounds;
+                    c.state(
+                        out ? 'needs-human' : 'fixing',
+                        out ? 'checks failed' : `fix round ${round}`,
+                        { verdict: 'FAIL', issues: issuesText },
+                        out
+                    );
+                    if (out) c.say(`Checks still fail after ${round} rounds.\n\n${issuesText.slice(0, 3000)}`);
+                    return c.run;
+                }
+            } else {
+                if (opts.stopAfterChecks) {
+                    c.state('built', 'awaiting verifier', { verdict: null, issues: null });
+                    c.event('alakoso', 'log', 'checks passed; waiting for a verifier');
+                    return c.run;
+                }
+                c.state('verifying', `verifier round ${round}`);
+                const verifyPath = join(c.dir, 'verify.md');
+                if (existsSync(verifyPath)) unlinkSync(verifyPath);
+                const checked = await session(
+                    c,
+                    'verifier',
+                    verifierPrompt({
+                        PROJECT: project.project,
+                        TASK: key,
+                        WORKTREE: worktree,
+                        BRANCH: branch,
+                        BASE: project.base_branch,
+                        BASE_SHA: baseSha,
+                        DIFF: join(c.dir, 'diff.patch'),
+                        BRIEF: brief,
+                        VERIFY: verifyPath,
+                        CHECKS: quote(checkCommands(project, includeE2e)) || '(none)',
+                        ROUND: round,
+                        RESEARCH_SECTION: researchPath
+                            ? `## Research\n\nThe builder was given \`${researchPath}\`. Check that the implementation matches the documented API/limits and does not rely on guessed behaviour.\n`
+                            : '',
+                    }),
+                    worktree,
+                    opts,
+                    { ALAKOSO_VERIFY: verifyPath }
+                );
+                if (!checked.ok) {
+                    c.event(
+                        'verifier',
+                        'warn',
+                        `verifier failed: ${checked.error?.message ?? `exit ${checked.exitCode}`}`
+                    );
+                    if (!existsSync(verifyPath))
+                        throw new PipelineError(
+                            `verifier failed: ${checked.error?.message ?? `exit ${checked.exitCode}`}`
+                        );
+                }
+                if (c.overBudget()) throw new PipelineError(`run budget exceeded ($${c.run.costUsd.toFixed(2)})`);
+                verifierCommitted = commitVerifierChanges(worktree, key);
+                ({ verdict, issues: issuesText } = parseVerify(verifyPath));
+                c.save({ verdict });
+                c.event('alakoso', verdict === 'PASS' ? 'log' : 'warn', `verdict ${verdict}`);
+                if (verdict === 'PASS') break;
+            }
+            if (round > fixRounds) break;
+        }
+
+        if (verdict !== 'PASS') {
+            c.state('needs-human', 'verification failed', { issues: issuesText }, true);
+            c.say(`Verification failed after ${round} round${round === 1 ? '' : 's'}.\n\n${issuesText.slice(0, 3000)}`);
+            finalStatus = 'blocked';
+            return c.run;
+        }
+
+        // Re-run the checks only when the verifier changed the tree.
+        if (verifierCommitted || rev(worktree) !== checkedSha) {
+            if (!(await runChecks(c, worktree, needsE2e(project, worktree, baseSha)))) {
+                c.state('needs-human', 'final checks failed', {}, true);
+                c.say(
+                    `The checks fail after the verifier's test changes.\n\n${failedCheckLogs(c.data.checks as Record<string, CheckResult>).slice(0, 3000)}`
+                );
+                finalStatus = 'blocked';
+                return c.run;
+            }
+        } else {
+            c.event('alakoso', 'log', 'checks not re-run: the tree has not changed since they passed');
+        }
+
+        const gate = await integrationGate(
+            project,
+            worktree,
+            join(c.dir, 'pre-merge'),
+            (t) => c.event('integration', 'log', t),
+            ctx.signal
+        );
+        if (!gate.ok) {
+            c.state('needs-human', 'integration check failed', { issues: gate.detail }, true);
+            c.say(gate.detail.slice(0, 3000));
+            finalStatus = 'blocked';
+            return c.run;
+        }
+
+        c.state('passed', 'ready to merge', { verdict: 'PASS', issues: null }, true);
+        c.event('alakoso', 'done', 'PASS: branch ready to merge');
+        finalStatus = 'in_review';
+        if (opts.autoMerge ?? project.limits.auto_merge) {
+            issues.release(project.project, key, owner);
+            return await mergeTask(ctx, key, { autoFix: true });
+        }
+        return c.run;
+    } catch (error) {
+        const aborted = ctx.signal?.aborted;
+        const message = error instanceof Error ? error.message : String(error);
+        if (aborted) {
+            c.state('stopped', 'stopped', {}, true);
+            c.event('alakoso', 'warn', 'stopped');
+            finalStatus = 'todo';
+        } else {
+            c.state('failed', 'error', { error: message.slice(0, 3000) }, true);
+            c.event('alakoso', 'warn', message.slice(0, 280));
+            c.say(`The run failed: ${message.slice(0, 2000)}`);
+            finalStatus = 'blocked';
+        }
+        return c.run;
+    } finally {
+        const now = issues.get(project.project, key);
+        if (now?.lockedBy === owner) issues.release(project.project, key, owner, finalStatus);
+    }
+}
+
+/** A cross-process lock for merging into a project's base branch. */
+function withMergeLock<T>(root: string, key: string, fn: () => Promise<T>): Promise<T> {
+    const path = join(root, 'merge.lock');
+    mkdirSync(root, { recursive: true });
+    for (let attempt = 0; attempt < 2; attempt++) {
+        try {
+            writeFileSync(path, JSON.stringify({ pid: process.pid, task: key, at: nowIso() }), { flag: 'wx' });
+            return fn().finally(() => rmSync(path, { force: true }));
+        } catch (error) {
+            if ((error as { code?: string }).code !== 'EEXIST') throw error;
+            const other = readJson<{ pid?: number; task?: string }>(path, {});
+            if (other.pid && pidAlive(other.pid))
+                throw new PipelineError(`another merge is running (${other.task}, pid ${other.pid})`);
+            rmSync(path, { force: true });
+        }
+    }
+    throw new PipelineError('could not take the merge lock');
+}
+
+export interface MergeOptions {
+    /** Merge even if the run has not passed. */
+    force?: boolean;
+    /** On a conflict, send the task back to the builder once (the scheduler picks it up). */
+    autoFix?: boolean;
+}
+
+/** Squash-merge a passed task into the base branch, mark it done at its source, and push if enabled. */
+export async function mergeTask(ctx: PipelineContext, key: string, opts: MergeOptions = {}): Promise<Run> {
+    const { db, project } = ctx;
+    const latest = latestRun(db, project.project, key);
+    if (!latest) throw new PipelineError(`no run for ${key}`);
+    if (latest.state === 'merged') return latest;
+    const retry =
+        latest.state === 'needs-human' &&
+        latest.data.verdict === 'PASS' &&
+        String(latest.step ?? '').startsWith('merge');
+    if (latest.state !== 'passed' && !retry && !opts.force)
+        throw new PipelineError(`${key} is ${latest.state}, not passed: nothing to merge`);
+    const branch = latest.branch as string;
+    if (!branchExists(project.repo, branch))
+        throw new PipelineError(`branch ${branch} does not exist; nothing to merge`);
+    const { clean, status } = isClean(project.repo);
+    if (!clean) throw new PipelineError(`the main checkout is not clean:\n${status}\nCommit or stash first.`);
+
+    const c = new RunControl(ctx, latest);
+    return withMergeLock(runsRootOf(ctx), key, async () => {
+        c.state('merging', 'squash merge');
+        c.event('alakoso', 'log', `merging ${branch}`);
+        const issue = c.issues.require(project.project, key);
+        try {
+            const sha = squashMerge(project.repo, branch, project.base_branch, commitMessage(issue));
+            c.issues.setStatus(project.project, key, 'done');
+            // Write back to where the task came from (tick the plan, close the GitHub issue).
+            let ticked = false;
+            const source =
+                project.tasks.source && project.tasks.source !== 'native'
+                    ? ctx.registry.sources.get(project.tasks.source)
+                    : undefined;
+            if (source) {
+                try {
+                    ticked = await writeBackDone(db, c.issues.require(project.project, key), source, {
+                        repo: project.repo,
+                        options: { ...project.tasks },
+                    });
+                } catch (error) {
+                    c.event(
+                        'alakoso',
+                        'warn',
+                        `could not mark ${key} done at its source: ${String(error).slice(0, 200)}`
+                    );
+                }
+            }
+            if (ticked && project.tasks.file && !isClean(project.repo).clean) {
+                git(project.repo, 'add', '--', project.tasks.file);
+                git(project.repo, 'commit', '-m', `chore: mark ${key} done`);
+            }
+            let pushed = false;
+            if (project.push.enabled) {
+                const result = await pushFastForward(project.repo, {
+                    remote: project.push.remote,
+                    branch: project.push.branch || project.base_branch,
+                    noVerify: project.push.no_verify,
+                });
+                pushed = result.pushed;
+                c.save({ push: result });
+                if (!result.ok) c.event('push', 'warn', `push failed: ${String(result.error ?? '').slice(0, 200)}`);
+            }
+            c.state('merged', 'merged', { error: null, merge: { sha, ticked, pushed, at: nowIso() } }, true);
+            c.event('alakoso', 'done', `merged as ${sha.slice(0, 8)}`);
+            c.say(`Merged into \`${project.base_branch}\` as \`${sha.slice(0, 8)}\`${pushed ? ' and pushed' : ''}.`);
+            void ctx.bus?.emit({ type: 'merge.completed', project: project.project, task: key, commit: sha });
+            removeWorktree(project.repo, worktreeFor(project, key), branch);
+            return c.run;
+        } catch (error) {
+            if (!(error instanceof GitError)) throw error;
+            const conflict = /squash merge failed/.test(error.message);
+            const failures = Number(c.data.merge_failures ?? 0) + 1;
+            if (opts.autoFix && conflict && failures <= 1) {
+                const text = `The squash merge into \`${project.base_branch}\` conflicts. In the worktree, run \`git merge ${project.base_branch}\`, resolve every conflict, keep the acceptance criteria and tests green, and commit.\n\n${error.message.slice(-2000)}`;
+                c.state('fixing', 'merge conflict', {
+                    verdict: 'FAIL',
+                    issues: text,
+                    error: error.message.slice(-3000),
+                    merge_failures: failures,
+                });
+                c.event('alakoso', 'warn', 'merge conflict: sending back to the builder');
+                return c.run;
+            }
+            c.state(
+                'needs-human',
+                conflict ? 'merge conflict' : 'merge failed',
+                { error: error.message.slice(-3000), merge_failures: failures },
+                true
+            );
+            c.say(`The merge failed and needs a person.\n\n\`\`\`\n${error.message.slice(-1500)}\n\`\`\``);
+            return c.run;
+        }
+    });
+}
+
+/** Remove a task's worktree and branch, and close its last run as stopped. */
+export function cleanTask(ctx: PipelineContext, key: string): boolean {
+    const { project } = ctx;
+    const worktree = worktreeFor(project, key);
+    const branch = branchFor(key);
+    const had = worktreeExists(project.repo, worktree) || branchExists(project.repo, branch);
+    removeWorktree(project.repo, worktree, branch);
+    const latest = latestRun(ctx.db, project.project, key);
+    if (latest && !['merged', 'stopped'].includes(latest.state)) {
+        new Runs(ctx.db).update(latest.id, { state: 'stopped', step: 'cleaned', finished: true });
+    }
+    const issues = new Issues(ctx.db, ctx.bus);
+    const issue = issues.get(project.project, key);
+    if (issue && issue.status !== 'done' && issue.status !== 'cancelled') {
+        if (issue.lockedBy) issues.release(project.project, key, issue.lockedBy);
+        issues.setStatus(project.project, key, 'todo');
+    }
+    return had;
+}

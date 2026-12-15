@@ -11,10 +11,13 @@
         "@alakoso/shared": "workspace:*",
         "@alakoso/db": "workspace:*",
         "@alakoso/adapter-sdk": "workspace:*",
-        "@alakoso/plugin-sdk": "workspace:*"
+        "@alakoso/plugin-sdk": "workspace:*",
+        "@alakoso/config": "workspace:*",
+        "@alakoso/git": "workspace:*"
     },
     "devDependencies": {
         "@alakoso/source-markdown": "workspace:*",
-        "@alakoso/runner-claude": "workspace:*"
+        "@alakoso/runner-claude": "workspace:*",
+        "@alakoso/runner-mock": "workspace:*"
     }
 }

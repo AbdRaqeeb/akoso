@@ -13,6 +13,7 @@ import { config } from './commands/config';
 import { doctor } from './commands/doctor';
 import { issue } from './commands/issue';
 import { add, init, projects, remove, track } from './commands/projects';
+import { clean, merge, run, runs } from './commands/run';
 import { sync } from './commands/sync';
 import { token, ui } from './commands/ui';
 import { UsageError } from './context';
@@ -30,7 +31,14 @@ const COMMANDS: Record<string, Command> = {
     issue: { run: issue, help: 'issue <command>             Create, list, edit, close, comment on issues' },
     ui: { run: ui, help: 'ui [--host H] [--port P]    Serve the dashboard and board (default 127.0.0.1:4500)' },
     token: { run: token, help: 'token [--new | --clear]     Show, rotate or remove the dashboard sign-in token' },
-    agent: { run: agent, help: 'agent <runner> "prompt"      Run one agent session by hand and watch it' },
+    run: { run, help: 'run [task] [--mock] [--merge] Build, check, verify a task (the next ready one if omitted)' },
+    merge: {
+        run: merge,
+        help: 'merge <task>                Squash-merge a passed task, mark it done, push if enabled',
+    },
+    clean: { run: clean, help: 'clean <task>                Remove the task worktree and branch; back to To do' },
+    runs: { run: runs, help: 'runs [-p P] [--all]         Recent runs' },
+    agent: { run: agent, help: 'agent <runner> "prompt"     Run one agent session by hand and watch it' },
     adapters: { run: adapters, help: 'adapters                    List runners and task sources' },
     doctor: { run: doctor, help: 'doctor                      Check database, git, bash, runners, projects' },
 };
