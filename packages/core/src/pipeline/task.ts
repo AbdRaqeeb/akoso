@@ -103,10 +103,26 @@ export const ISSUE_STATUS_FOR: Record<RunState, IssueStatus> = {
 
 /** A refusal the person can act on, printed without a stack trace. */
 export class PipelineError extends Error {
-    constructor(message: string) {
+    constructor(
+        message: string,
+        /** What kind of failure, when an agent reported one (quota, rate_limit, …). */
+        readonly kind?: string
+    ) {
         super(message);
         this.name = 'PipelineError';
     }
+}
+
+/**
+ * Failures that are about the model or the network, not the task: they
+ * rotate models or wait instead of spending the task's retries.
+ */
+export const TRANSIENT = /limit|quota|rate.?limit|429|timeout|timed out|unavailable|no-route|exceeded|connection|overloaded/i;
+const TRANSIENT_KINDS = new Set(['quota', 'rate_limit', 'network', 'timeout']);
+
+export function isTransient(run: Pick<Run, 'data'>): boolean {
+    if (TRANSIENT_KINDS.has(String(run.data.error_kind ?? ''))) return true;
+    return TRANSIENT.test(String(run.data.error ?? ''));
 }
 
 export interface PipelineContext {
@@ -134,6 +150,8 @@ export interface RunTaskOptions {
     stopAfterChecks?: boolean;
     /** Per-role runner/model for this run only. */
     overrides?: Partial<Record<AgentRole, { runner?: string; model?: string }>>;
+    /** With resume: keep the round count and the open findings, so the builder fixes them. */
+    continueRound?: boolean;
 }
 
 const runsRootOf = (ctx: PipelineContext) => ctx.runsRoot ?? join(dataDir(), 'runs', ctx.project.project);
@@ -367,29 +385,50 @@ export async function runTask(ctx: PipelineContext, key: string, opts: RunTaskOp
     }
 
     const runs = new Runs(db);
-    const created = runs.create({
-        project: project.project,
-        task: key,
-        issueId: issue.id,
-        state: 'queued',
-        step: 'queued',
-        branch,
-        worktree,
-        data: {
-            title: issue.title,
-            pid: process.pid,
-            round: 0,
-            base_branch: project.base_branch,
-            resumed: Boolean(opts.resume),
-            resume_count: opts.resume ? Number(previous?.data.resume_count ?? 0) + 1 : 0,
-        },
-    });
-    const artifactDir = join(runsRootOf(ctx), slug(key), String(created.id));
-    rmSync(artifactDir, { recursive: true, force: true });
-    mkdirSync(artifactDir, { recursive: true });
-    db.run('UPDATE runs SET artifact_dir = ? WHERE id = ?', [artifactDir, created.id]);
-    const c = new RunControl(ctx, runs.get(created.id) as Run);
-    void ctx.bus?.emit({ type: 'run.started', project: project.project, task: key, runId: created.id });
+    // A resume continues the same run (its events, counters and findings);
+    // anything else starts a new one.
+    const reuse = opts.resume && previous && previous.state !== 'merged' && previous.artifactDir ? previous : undefined;
+    let runId: number;
+    if (reuse) {
+        runId = reuse.id;
+        db.run('UPDATE runs SET finished_at = NULL WHERE id = ?', [runId]);
+        runs.update(runId, {
+            data: {
+                pid: process.pid,
+                resumed: true,
+                resume_count: Number(reuse.data.resume_count ?? 0) + 1,
+                error: null,
+                error_kind: null,
+                round: opts.continueRound ? Number(reuse.data.round ?? 0) : 0,
+                issues: opts.continueRound ? reuse.data.issues : null,
+            },
+        });
+    } else {
+        const created = runs.create({
+            project: project.project,
+            task: key,
+            issueId: issue.id,
+            state: 'queued',
+            step: 'queued',
+            branch,
+            worktree,
+            data: {
+                title: issue.title,
+                pid: process.pid,
+                round: 0,
+                base_branch: project.base_branch,
+                resumed: Boolean(opts.resume),
+                resume_count: opts.resume ? Number(previous?.data.resume_count ?? 0) + 1 : 0,
+            },
+        });
+        runId = created.id;
+        const artifactDir = join(runsRootOf(ctx), slug(key), String(runId));
+        rmSync(artifactDir, { recursive: true, force: true });
+        mkdirSync(artifactDir, { recursive: true });
+        db.run('UPDATE runs SET artifact_dir = ? WHERE id = ?', [artifactDir, runId]);
+    }
+    const c = new RunControl(ctx, runs.get(runId) as Run);
+    void ctx.bus?.emit({ type: 'run.started', project: project.project, task: key, runId });
     c.event('alakoso', 'start', `${project.project} · ${key}${opts.resume ? ' (resumed)' : ''}`);
 
     let finalStatus: IssueStatus | undefined;
@@ -438,9 +477,9 @@ export async function runTask(ctx: PipelineContext, key: string, opts: RunTaskOp
         c.event('alakoso', 'log', 'brief written');
 
         const fixRounds = opts.maxFixRounds ?? project.limits.fix_rounds;
-        let round = 0;
+        let round = opts.resume && opts.continueRound ? Number(c.data.round ?? 0) : 0;
         let verdict: 'PASS' | 'FAIL' = 'FAIL';
-        let issuesText = '';
+        let issuesText = opts.resume && opts.continueRound ? String(c.data.issues ?? '') : '';
         let checkedSha = rev(worktree);
         let verifierCommitted = false;
         const quote = (list: string[]) => list.map((x) => `\`${x}\``).join(', ');
@@ -482,7 +521,7 @@ export async function runTask(ctx: PipelineContext, key: string, opts: RunTaskOp
                 opts
             );
             if (!built.ok) {
-                throw new PipelineError(`builder failed: ${built.error?.message ?? `exit ${built.exitCode}`}`);
+                throw new PipelineError(`builder failed: ${built.error?.message ?? `exit ${built.exitCode}`}`, built.error?.kind);
             }
             if (c.overBudget()) throw new PipelineError(`run budget exceeded ($${c.run.costUsd.toFixed(2)})`);
             const commits = commitCount(worktree, baseSha);
@@ -550,7 +589,8 @@ export async function runTask(ctx: PipelineContext, key: string, opts: RunTaskOp
                     );
                     if (!existsSync(verifyPath))
                         throw new PipelineError(
-                            `verifier failed: ${checked.error?.message ?? `exit ${checked.exitCode}`}`
+                            `verifier failed: ${checked.error?.message ?? `exit ${checked.exitCode}`}`,
+                            checked.error?.kind
                         );
                 }
                 if (c.overBudget()) throw new PipelineError(`run budget exceeded ($${c.run.costUsd.toFixed(2)})`);
@@ -614,7 +654,8 @@ export async function runTask(ctx: PipelineContext, key: string, opts: RunTaskOp
             c.event('alakoso', 'warn', 'stopped');
             finalStatus = 'todo';
         } else {
-            c.state('failed', 'error', { error: message.slice(0, 3000) }, true);
+            const kind = error instanceof PipelineError ? (error.kind ?? null) : null;
+            c.state('failed', 'error', { error: message.slice(0, 3000), error_kind: kind }, true);
             c.event('alakoso', 'warn', message.slice(0, 280));
             c.say(`The run failed: ${message.slice(0, 2000)}`);
             finalStatus = 'blocked';
