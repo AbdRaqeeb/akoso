@@ -29,6 +29,7 @@ import { plan } from './commands/plan';
 import { add, init, projects, remove, rename, track } from './commands/projects';
 import { routine } from './commands/routine';
 import { clean, merge, run, runs } from './commands/run';
+import { secret } from './commands/secret';
 import { skills } from './commands/skills';
 import { pause, start, supervise, verify } from './commands/supervise';
 import { sync } from './commands/sync';
@@ -102,6 +103,10 @@ const COMMANDS: Record<string, Command> = {
     skills: {
         run: skills,
         help: 'skills list|add <path|git url>|remove  Manage shared SKILL.md folders',
+    },
+    secret: {
+        run: secret,
+        help: 'secret set|list|remove           Per-project secrets (values read from stdin)',
     },
     approvals: { run: approvals, help: 'approvals [--all] [--json]   List pending approvals' },
     approve: { run: approve, help: 'approve <id> [--note TEXT]  Approve a pending request' },

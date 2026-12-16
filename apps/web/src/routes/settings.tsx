@@ -11,11 +11,15 @@ import {
     useMe,
     useProjectPermissions,
     useProjects,
+    useRemoveSecret,
     useRollbackConfigHistory,
+    useSecrets,
+    useSetSecret,
 } from '@/lib/hooks';
 import { isInstanceAdmin } from '@/lib/permissions';
+import { isValidSecretName } from '@/lib/secrets';
 import { toast } from '@/lib/toast';
-import type { ApiKeySummary, ConfigHistoryEntry, Settings, User } from '@/lib/types';
+import type { ApiKeySummary, ConfigHistoryEntry, SecretMetadata, Settings, User } from '@/lib/types';
 
 const ROLES = ['builder', 'verifier', 'researcher', 'lead'] as const;
 
@@ -31,7 +35,7 @@ export function SettingsPage({ project: fixed }: { project?: string } = {}) {
     const projects = useProjects();
     const names = (projects.data ?? []).map((p) => p.name);
     const [project, setProject] = useState('');
-    const [tab, setTab] = useState<'settings' | 'history'>('settings');
+    const [tab, setTab] = useState<'settings' | 'secrets' | 'history'>('settings');
     const active = fixed || project || names[0] || '';
     const access = useProjectPermissions(active || undefined);
     const me = useMe();
@@ -84,6 +88,7 @@ export function SettingsPage({ project: fixed }: { project?: string } = {}) {
                         {(
                             [
                                 ['settings', 'Settings'],
+                                ['secrets', 'Secrets'],
                                 ['history', 'History'],
                             ] as const
                         ).map(([value, label]) => (
@@ -116,6 +121,8 @@ export function SettingsPage({ project: fixed }: { project?: string } = {}) {
                                 saving={save.isPending}
                             />
                         ) : null
+                    ) : tab === 'secrets' ? (
+                        <SecretsPanel project={active} />
                     ) : (
                         <HistoryPanel project={active} canRollback={canSettings} />
                     )}
@@ -269,6 +276,123 @@ function SettingsForm({
                     Save settings
                 </Button>
             </div>
+        </div>
+    );
+}
+
+function SecretsPanel({ project }: { project: string }) {
+    const query = useSecrets(project);
+    const setSecret = useSetSecret(project);
+    const removeSecret = useRemoveSecret(project);
+    const [name, setName] = useState('');
+    const [value, setValue] = useState('');
+    const [pendingRemove, setPendingRemove] = useState<SecretMetadata | null>(null);
+
+    function submit(event: React.FormEvent) {
+        event.preventDefault();
+        const cleanName = name.trim();
+        if (!isValidSecretName(cleanName)) {
+            toast('Use an uppercase env name like API_KEY (AKOSO_* is reserved)', true);
+            return;
+        }
+        if (!value) {
+            toast('Enter a secret value', true);
+            return;
+        }
+        setSecret.mutate(
+            { name: cleanName, value },
+            {
+                onSuccess: () => {
+                    setName('');
+                    setValue('');
+                },
+            }
+        );
+    }
+
+    return (
+        <div className='space-y-4'>
+            <section className='rounded-2xl border border-line bg-surface p-4 sm:p-5'>
+                <h2 className='text-[15px] font-semibold text-ink'>Secrets</h2>
+                <p className='mt-1 text-sm text-ink-3'>
+                    Injected as environment variables into agent runs for this project and masked as <code>***</code> in
+                    logs and events. Values are encrypted at rest and never shown again after saving.
+                </p>
+                <form className='mt-4 grid gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]' onSubmit={submit}>
+                    <Field label='Name'>
+                        <Input
+                            value={name}
+                            onChange={(e) => setName(e.target.value)}
+                            placeholder='API_KEY'
+                            autoComplete='off'
+                            aria-label='Secret name'
+                        />
+                    </Field>
+                    <Field label='Value'>
+                        <Input
+                            type='password'
+                            value={value}
+                            onChange={(e) => setValue(e.target.value)}
+                            placeholder='New value'
+                            autoComplete='new-password'
+                            aria-label='Secret value'
+                        />
+                    </Field>
+                    <div className='flex items-end'>
+                        <Button type='submit' variant='primary' busy={setSecret.isPending} className='w-full sm:w-auto'>
+                            Save secret
+                        </Button>
+                    </div>
+                </form>
+            </section>
+
+            <section className='rounded-2xl border border-line bg-surface p-4 sm:p-5'>
+                <h2 className='text-[15px] font-semibold text-ink'>Stored secrets</h2>
+                <p className='mt-1 text-sm text-ink-3'>Names only. A saved value cannot be read back from the API.</p>
+                {query.isLoading && <Skeleton className='mt-3 h-20' />}
+                {query.error && <p className='mt-3 text-sm text-bad'>{query.error.message}</p>}
+                {query.data && query.data.length === 0 && (
+                    <p className='mt-4 rounded-xl border border-dashed border-line-strong px-4 py-6 text-center text-sm text-ink-3'>
+                        No secrets stored for this project yet.
+                    </p>
+                )}
+                {query.data && query.data.length > 0 && (
+                    <ul className='mt-2 divide-y divide-line'>
+                        {query.data.map((secret) => (
+                            <li key={secret.id} className='flex flex-wrap items-center gap-2 py-3'>
+                                <div className='min-w-0 flex-1 basis-40'>
+                                    <p className='truncate font-mono text-[13px] font-medium text-ink'>{secret.name}</p>
+                                    <p className='tnum text-xs text-ink-3' title={secret.updatedAt}>
+                                        Updated {relativeTime(secret.updatedAt)}
+                                        {secret.updatedBy ? ` by ${secret.updatedBy}` : ''}
+                                    </p>
+                                </div>
+                                <Badge tone='idle'>value hidden</Badge>
+                                <Button size='sm' variant='danger' onClick={() => setPendingRemove(secret)}>
+                                    Remove
+                                </Button>
+                            </li>
+                        ))}
+                    </ul>
+                )}
+            </section>
+
+            <ConfirmDialog
+                open={pendingRemove !== null}
+                onOpenChange={(open) => !open && setPendingRemove(null)}
+                title='Remove secret'
+                description={pendingRemove ? `Remove ${pendingRemove.name} from ${project}?` : undefined}
+                confirmLabel='Remove secret'
+                busy={removeSecret.isPending}
+                onConfirm={() => {
+                    if (!pendingRemove) return;
+                    removeSecret.mutate(pendingRemove.name, { onSuccess: () => setPendingRemove(null) });
+                }}
+            >
+                <p className='text-sm text-ink-2'>
+                    Agent runs will no longer receive this environment variable. The stored value cannot be recovered.
+                </p>
+            </ConfirmDialog>
         </div>
     );
 }

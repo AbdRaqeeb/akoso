@@ -15,6 +15,7 @@ import { newIssueService } from './issue';
 import { newPlanService } from './plan';
 import { newRoutineService } from './routine';
 import { newRunService } from './run';
+import { newSecretService } from './secret';
 import { newSessionService } from './sessions';
 import { newSkillsService } from './skills';
 
@@ -41,6 +42,7 @@ export * from './questions';
 export * from './routine';
 export * from './run';
 export * from './scheduler';
+export * from './secret';
 export * from './sessions';
 export * from './skills';
 export * from './supervisor';
@@ -102,6 +104,7 @@ export function createServices(repo: Repository, deps: ServiceDependencies): Ser
             bus: deps.bus,
         }),
         run: newRunService(repo),
+        secrets: newSecretService({ secrets: repo.secrets }),
         sessions: newSessionService({
             registry: deps.registry ?? newRegistry(),
             projects: deps.projects ?? (() => []),

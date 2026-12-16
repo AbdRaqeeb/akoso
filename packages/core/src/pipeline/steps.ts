@@ -34,7 +34,8 @@ export async function execute(
     command: string,
     logPath: string,
     timeoutMin: number,
-    signal?: AbortSignal
+    signal?: AbortSignal,
+    mask?: (text: string) => string
 ): Promise<{ code: number; durationS: number }> {
     mkdirSync(dirname(logPath), { recursive: true });
     const started = Date.now();
@@ -44,7 +45,7 @@ export async function execute(
         cwd,
         env: { CI: '1', NO_COLOR: '1', FORCE_COLOR: '0' },
         timeoutMs: timeoutMin * 60_000,
-        onLine: (line) => out.write(`${line}\n`),
+        onLine: (line) => out.write(`${mask ? mask(line) : line}\n`),
     });
     const onAbort = () => handle.stop();
     signal?.addEventListener('abort', onAbort, { once: true });
@@ -181,7 +182,8 @@ export async function integrationGate(
     worktree: string,
     logDir: string,
     onCheck: (text: string) => void,
-    signal?: AbortSignal
+    signal?: AbortSignal,
+    mask?: (text: string) => string
 ): Promise<{ ok: boolean; detail: string }> {
     const commands = preMergeCommands(project);
     if (!commands.length) return { ok: true, detail: '' };
@@ -204,7 +206,8 @@ export async function integrationGate(
                 command,
                 log,
                 project.commands.check_timeout_min,
-                signal
+                signal,
+                mask
             );
             onCheck(`${command}: exit ${code} (${durationS}s)`);
             if (code !== 0) failures.push(`\`${command}\` failed on the merged tree:\n\n${tail(log, 80)}`);

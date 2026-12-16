@@ -21,6 +21,7 @@ import type {
     ProjectRole,
     RoutinePatchInput,
     RunAction,
+    SecretMetadata,
     User,
 } from './types';
 
@@ -60,6 +61,7 @@ export const keys = {
         ['costs', query.project ?? '', query.by ?? 'agent', query.from ?? '', query.to ?? ''] as const,
     issueCost: (project: string, key: string) => ['costs', 'issue', project, key] as const,
     configHistory: (project?: string) => ['config-history', project ?? ''] as const,
+    secrets: (project: string) => ['secrets', project] as const,
 };
 
 export const useSetupStatus = () =>
@@ -782,6 +784,40 @@ export function useRollbackConfigHistory(project: string) {
             void client.invalidateQueries({ queryKey: keys.configHistory(project) });
             void client.invalidateQueries({ queryKey: ['settings', project] });
             void client.invalidateQueries({ queryKey: keys.projects });
+            void client.invalidateQueries({ queryKey: ['activity'] });
+        },
+        onError: (error) => toast(error.message, true),
+    });
+}
+
+export const useSecrets = (project: string | undefined, enabled = true) =>
+    useQuery({
+        queryKey: keys.secrets(project ?? ''),
+        queryFn: () => api.secrets(project as string),
+        enabled: Boolean(project) && enabled,
+        retry: false,
+    });
+
+export function useSetSecret(project: string) {
+    const client = useQueryClient();
+    return useMutation({
+        mutationFn: (input: { name: string; value: string }) => api.setSecret(project, input.name, input.value),
+        onSuccess: (secret) => {
+            toast(`Saved secret ${secret.name}`);
+            void client.invalidateQueries({ queryKey: keys.secrets(project) });
+            void client.invalidateQueries({ queryKey: ['activity'] });
+        },
+        onError: (error) => toast(error.message, true),
+    });
+}
+
+export function useRemoveSecret(project: string) {
+    const client = useQueryClient();
+    return useMutation({
+        mutationFn: (name: string) => api.removeSecret(project, name),
+        onSuccess: (result) => {
+            toast(`Removed secret ${result.name}`);
+            void client.invalidateQueries({ queryKey: keys.secrets(project) });
             void client.invalidateQueries({ queryKey: ['activity'] });
         },
         onError: (error) => toast(error.message, true),

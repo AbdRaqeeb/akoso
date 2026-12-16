@@ -39,6 +39,7 @@ describe('repositories and services', () => {
             'preview',
             'routines',
             'run',
+            'secrets',
         ]);
         const activity = repo.activity.create({ project: 'p', task: 'T-1', kind: 'note', message: 'hello' });
         expect(activity).toMatchObject({ project: 'p', task: 'T-1', kind: 'note', message: 'hello' });
@@ -58,6 +59,7 @@ describe('repositories and services', () => {
             'plan',
             'routines',
             'run',
+            'secrets',
             'sessions',
             'skills',
         ]);

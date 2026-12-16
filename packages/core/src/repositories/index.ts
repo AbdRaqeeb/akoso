@@ -15,6 +15,7 @@ import { newIssueRepository } from './issue';
 import { newPreviewRepository } from './preview';
 import { newRoutineRepository } from './routine';
 import { newRunRepository } from './run';
+import { newSecretRepository } from './secret';
 
 export { newAccessRepository } from './access';
 export { newActivityRepository } from './activity';
@@ -32,6 +33,7 @@ export { newMaintenanceRepository } from './maintenance';
 export { newPreviewRepository } from './preview';
 export { newRoutineRepository } from './routine';
 export { newRunRepository } from './run';
+export { newSecretRepository } from './secret';
 
 /** Build every repository over one database handle. */
 export function createRepositories(DB: Database): Repository {
@@ -51,5 +53,6 @@ export function createRepositories(DB: Database): Repository {
         preview: newPreviewRepository({ DB }),
         routines: newRoutineRepository({ DB }),
         chat: newChatRepository({ DB }),
+        secrets: newSecretRepository({ DB }),
     };
 }

@@ -41,6 +41,10 @@
  *   GET    /api/runs?project=&task=                   visible runs and events
  *   GET    /api/sessions /api/sessions/:id            external agent sessions (read-only)
  *   GET    /api/activity /api/git /api/settings       dashboard pages
+ *   GET    /api/projects/:project/secrets             project secret names/metadata (settings)
+ *   POST   /api/projects/:project/secrets             store/update a secret {name,value}
+ *   PUT    /api/projects/:project/secrets[/:name]     store/update a secret
+ *   DELETE /api/projects/:project/secrets/:name       remove a secret
  *   GET    /api/config/history?project=               config snapshots (project settings/admin)
  *   GET    /api/config/history/:id                    one snapshot
  *   POST   /api/config/history/:id/rollback           restore a snapshot
@@ -118,6 +122,7 @@ export function createApplication(opts: ApplicationOptions): Server {
     const chat = newChatService({
         chat: repo.chat,
         registry,
+        secrets: services.secrets,
         chatRoot: opts.chatRoot,
         onChange: () => feed.check(true),
     });
@@ -209,6 +214,7 @@ export function createApplication(opts: ApplicationOptions): Server {
     httpServices.budgetsHttpService(server).registerBudgetRoutes(router);
     httpServices.gitHttpService(server).registerGitRoutes(router);
     httpServices.settingsHttpService(server).registerSettingsRoutes(router);
+    httpServices.secretsHttpService(server).registerSecretRoutes(router);
     httpServices.skillsHttpService(server).registerSkillRoutes(router);
     httpServices.configHistoryHttpService(server).registerConfigHistoryRoutes(router);
     httpServices.changesHttpService(server).registerChangesRoutes(router);

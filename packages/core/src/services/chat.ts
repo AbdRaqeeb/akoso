@@ -23,7 +23,8 @@ import type {
     ChatView,
 } from '../types/chat';
 import type { RunEvent } from '../types/run';
-import { appendEvent, eventText, toRunEvent } from './run';
+import { appendEvent, eventText, maskRunnerEvent, maskRunResult, toRunEvent } from './run';
+import { newSecretMasker } from './secret';
 import { syncSkillsForAgent } from './skills';
 
 export interface ChatAgentConfig {
@@ -119,8 +120,16 @@ export function newChatService(input: ChatServiceInput): ChatService {
         let status: ChatMessageStatus = 'failed';
         let failure: string | null = null;
         let skillSync: ReturnType<typeof syncSkillsForAgent> = null;
+        let masker = newSecretMasker({});
 
-        function record(event: Omit<RunEvent, 'ts'>): void {
+        function record(raw: Omit<RunEvent, 'ts'>): void {
+            const event = masker.isEmpty
+                ? raw
+                : {
+                      ...raw,
+                      text: masker.text(raw.text),
+                      ...(raw.detail !== undefined ? { detail: masker.data(raw.detail) } : {}),
+                  };
             const stored = appendEvent(artifactDir, event);
             events.push(stored);
             store.updateMessage(assistantId, { events, updatedAt: stored.ts });
@@ -128,6 +137,11 @@ export function newChatService(input: ChatServiceInput): ChatService {
         }
 
         try {
+            let secretValues: Record<string, string> = {};
+            if (input.secrets) {
+                secretValues = await input.secrets.resolveValues(project.project);
+                masker = newSecretMasker(secretValues);
+            }
             record({
                 actor: 'chat',
                 kind: 'start',
@@ -150,6 +164,7 @@ export function newChatService(input: ChatServiceInput): ChatService {
                     model: spec.model || undefined,
                     timeoutMs: spec.timeoutMs,
                     env: {
+                        ...secretValues,
                         AKOSO_PROJECT: project.project,
                         AKOSO_TASK: 'chat',
                         AKOSO_RUN_ID: String(assistantId),
@@ -161,14 +176,19 @@ export function newChatService(input: ChatServiceInput): ChatService {
                     task: 'chat',
                     runId: assistantId,
                 },
-                { envScript: project.isolation?.env_script || undefined }
+                {
+                    envScript: project.isolation?.env_script || undefined,
+                    mask: (text) => masker.text(text),
+                    maskValue: (value) => masker.data(value),
+                }
             );
-            for await (const event of handle.events) {
+            for await (const rawEvent of handle.events) {
+                const event = maskRunnerEvent(rawEvent, masker);
                 if (event.type === 'session') sessionId = event.sessionId;
                 const shown = toRunEvent('chat', event);
                 if (shown) record({ ...shown, text: eventText(shown.text) });
             }
-            const result = await handle.result;
+            const result = maskRunResult(await handle.result, masker);
             sessionId = result.sessionId ?? sessionId;
             const seconds = Math.round((Date.now() - started) / 1000);
             const cost = result.usage.costUsd ? ` · $${result.usage.costUsd.toFixed(2)}` : '';
@@ -202,9 +222,9 @@ export function newChatService(input: ChatServiceInput): ChatService {
                 updatedAt: nowIso(),
             });
         } catch (error) {
-            const text = error instanceof Error ? error.message : String(error);
+            const text = masker.text(error instanceof Error ? error.message : String(error));
             logger.error(
-                { project: project.project, messageId: assistantId, err: error },
+                { project: project.project, messageId: assistantId, message: text },
                 '[ChatService][Turn] failed'
             );
             failure = text;
@@ -238,7 +258,13 @@ export function newChatService(input: ChatServiceInput): ChatService {
                     updatedAt: nowIso(),
                 });
             } catch (error) {
-                logger.error({ project: project.project, err: error }, '[ChatService][State] save failed');
+                logger.error(
+                    {
+                        project: project.project,
+                        message: masker.text(error instanceof Error ? error.message : String(error)),
+                    },
+                    '[ChatService][State] save failed'
+                );
             }
             active.delete(project.project);
             onChange();

@@ -1,13 +1,20 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { RunRequest } from '@akoso/adapter-sdk';
+import { defineRunner, emptyUsage, newEventChannel, type RunnerEvent, type RunRequest } from '@akoso/adapter-sdk';
 import { loadProject, registerProject } from '@akoso/config';
 import { type Database, openDb } from '@akoso/db';
 import mockRunner from '@akoso/runner-mock';
 import { isAppError, runSync } from '@akoso/shared';
-import { type ChatService, chatAgentFor, createRepositories, newChatService, newRegistry } from '../src';
+import {
+    type ChatService,
+    chatAgentFor,
+    createRepositories,
+    newChatService,
+    newRegistry,
+    newSecretServiceFromDb,
+} from '../src';
 
 let root: string;
 let saved: NodeJS.ProcessEnv;
@@ -209,4 +216,75 @@ describe('project chat', () => {
         }
         expect(service.get(project).messages).toHaveLength(0);
     });
+});
+
+test('injects project secrets into chat spawn env and masks reply, events and event files', async () => {
+    const secret = 'chat-secret-value-42';
+    await newSecretServiceFromDb({ DB: db }).set({ project: 'app', name: 'MY_SECRET', value: secret });
+    let seenEnv: Record<string, string> | undefined;
+    const runner = defineRunner({
+        id: 'secret-chat',
+        displayName: 'Secret chat',
+        capabilities: { resume: false, usage: false, streaming: true },
+        checkEnv: async () => ({ ok: true, location: 'test', problems: [] }),
+        start(req) {
+            seenEnv = req.env;
+            const channel = newEventChannel<RunnerEvent>();
+            queueMicrotask(() => {
+                channel.push({
+                    type: 'tool_call',
+                    name: 'Bash',
+                    summary: `run ${secret}`,
+                    input: { command: `echo ${secret}` },
+                });
+                channel.push({ type: 'text', text: `hello ${secret} end` });
+                channel.end();
+            });
+            return {
+                events: channel,
+                result: Promise.resolve({
+                    ok: true,
+                    exitCode: 0,
+                    finalText: `hello ${secret} end`,
+                    usage: emptyUsage(),
+                }),
+                stop() {},
+            };
+        },
+    });
+    const registry = newRegistry();
+    registry.registerRunner(runner);
+    const chatService = newChatService({
+        chat: createRepositories(db).chat,
+        registry,
+        secrets: newSecretServiceFromDb({ DB: db }),
+        chatRoot: join(root, 'chat-secret'),
+        onChange: () => {},
+    });
+    const project = loadProject(repo);
+    project.agents.chat = { runner: 'secret-chat', model: '', timeout_min: 5 };
+    chatService.send(project, 'use the secret', { author: 'Ada' });
+    let view = chatService.get(project);
+    const deadline = Date.now() + 5000;
+    while (
+        Date.now() < deadline &&
+        (view.status === 'running' || view.messages.some((message) => message.status === 'running'))
+    ) {
+        await Bun.sleep(10);
+        view = chatService.get(project);
+    }
+    expect(seenEnv?.MY_SECRET).toBe(secret);
+    expect(seenEnv?.AKOSO_PROJECT).toBe('app');
+    const assistant = view.messages[1];
+    if (!assistant) throw new Error('missing assistant message');
+    expect(assistant.status).toBe('done');
+    expect(assistant.text).toBe('hello *** end');
+    expect(assistant.text).not.toContain(secret);
+    expect(assistant.error).toBeNull();
+    expect(JSON.stringify(assistant.events)).not.toContain(secret);
+    expect(JSON.stringify(assistant.events)).toContain('***');
+    const file = join(root, 'chat-secret', 'app', String(assistant.id), 'events.ndjson');
+    const raw = readFileSync(file, 'utf8');
+    expect(raw).not.toContain(secret);
+    expect(raw).toContain('***');
 });

@@ -33,6 +33,7 @@ import { newAgentService } from './agent';
 import { newAgentSessionService } from './agent-session';
 import { newIssueServiceFromDb } from './issue';
 import { runAgentSession } from './run';
+import { newSecretMasker, newSecretServiceFromDb } from './secret';
 
 function collapse(text: string): string {
     return text.split(/\s+/).filter(Boolean).join(' ');
@@ -352,11 +353,12 @@ export function newHeartbeatService(input: HeartbeatServiceInput): HeartbeatServ
         const { project, agent, run, reasons, prompt } = claimed;
         const artifactDir = run.artifactDir as string;
         const fullPrompt = withInstructions(prompt, agent);
+        let masker = newSecretMasker({});
         const finish = (state: 'done' | 'failed' | 'stopped', data: Record<string, unknown>): typeof run => {
             const updated = runsRepo.update(run.id, {
                 state,
                 step: state === 'done' ? 'wake complete' : state === 'stopped' ? 'stopped' : 'wake failed',
-                data,
+                data: masker.data(data) as Record<string, unknown>,
                 finished: true,
             });
             void input.bus?.emit({
@@ -378,8 +380,10 @@ export function newHeartbeatService(input: HeartbeatServiceInput): HeartbeatServ
             return updated;
         };
         try {
+            const secretValues = await newSecretServiceFromDb({ DB: db }).resolveValues(project.project);
+            masker = newSecretMasker(secretValues);
             mkdirSync(artifactDir, { recursive: true });
-            writeFileSync(join(artifactDir, 'heartbeat.md'), fullPrompt);
+            writeFileSync(join(artifactDir, 'heartbeat.md'), masker.text(fullPrompt));
             const runner = input.registry.runner(agent.runner);
             const sessions = newAgentSessionService({
                 agentSessions: newAgentSessionRepository({ DB: db }),
@@ -440,7 +444,13 @@ export function newHeartbeatService(input: HeartbeatServiceInput): HeartbeatServ
                 : `heartbeat exited with code ${result.exitCode}`;
             const state = opts.signal?.aborted ? 'stopped' : 'failed';
             logger.warn(
-                { project: project.project, agent: agent.name, runId: run.id, reasons, error: message },
+                {
+                    project: project.project,
+                    agent: agent.name,
+                    runId: run.id,
+                    reasons,
+                    error: masker.text(message),
+                },
                 '[Heartbeat] run did not finish cleanly'
             );
             return finish(state, {
@@ -448,9 +458,9 @@ export function newHeartbeatService(input: HeartbeatServiceInput): HeartbeatServ
                 error_kind: result.error?.kind ?? 'other',
             });
         } catch (error) {
-            const message = error instanceof Error ? error.message : String(error);
+            const message = masker.text(error instanceof Error ? error.message : String(error));
             logger.error(
-                { project: project.project, agent: agent.name, runId: run.id, reasons, err: error },
+                { project: project.project, agent: agent.name, runId: run.id, reasons, message },
                 '[Heartbeat] run failed'
             );
             return finish('failed', { error: message, error_kind: 'other' });

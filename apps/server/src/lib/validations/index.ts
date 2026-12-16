@@ -203,3 +203,12 @@ export const approvalDecideSchema = z.object({
     decision: z.enum(['approve', 'reject', 'revise']),
     note: z.string().max(10_000).optional(),
 });
+
+export const secretSetSchema = z.object({
+    name: z.string().trim().min(1, 'name is required').max(128, 'name is too long'),
+    value: z.string().min(1, 'value is required').max(65536, 'value is too long'),
+});
+
+export const secretValueSchema = z.object({
+    value: z.string().min(1, 'value is required').max(65536, 'value is too long'),
+});

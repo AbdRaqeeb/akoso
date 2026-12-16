@@ -13,6 +13,7 @@ import type { IssueRepository } from './issue';
 import type { PreviewRepository } from './preview';
 import type { RoutineRepository } from './routine';
 import type { RunRepository } from './run';
+import type { SecretRepository } from './secret';
 
 export interface Repository {
     access: AccessRepository;
@@ -30,4 +31,5 @@ export interface Repository {
     preview: PreviewRepository;
     routines: RoutineRepository;
     chat: ChatRepository;
+    secrets: SecretRepository;
 }

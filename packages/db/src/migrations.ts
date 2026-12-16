@@ -608,6 +608,27 @@ export const MIGRATIONS: Migration[] = [
         CREATE INDEX agent_sessions_project_agent ON agent_sessions(project, agent);
         `,
     },
+    {
+        version: 15,
+        sql: `
+        -- Per-project secrets (T32): encrypted with the key in <config>/secret.key.
+        -- ciphertext holds base64(AES-GCM ciphertext + 16-byte auth tag) and iv
+        -- holds the base64 12-byte nonce; values are never stored in plaintext.
+        CREATE TABLE secrets (
+            id         INTEGER PRIMARY KEY,
+            project    TEXT NOT NULL REFERENCES projects(name) ON DELETE CASCADE ON UPDATE CASCADE,
+            name       TEXT NOT NULL,
+            ciphertext TEXT NOT NULL,
+            iv         TEXT NOT NULL,
+            created_by TEXT,
+            updated_by TEXT,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL,
+            UNIQUE (project, name)
+        );
+        CREATE INDEX secrets_project ON secrets(project);
+        `,
+    },
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.at(-1)?.version ?? 0;

@@ -18,6 +18,7 @@ export * from './problems';
 export * from './projects';
 export * from './routines';
 export * from './runs';
+export * from './secrets';
 export * from './sessions';
 export * from './settings';
 export * from './skills';

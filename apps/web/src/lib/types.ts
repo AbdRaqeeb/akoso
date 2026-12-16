@@ -341,6 +341,16 @@ export interface AgentSetting {
     timeout_min: number;
 }
 
+export interface SecretMetadata {
+    id: number;
+    project: string;
+    name: string;
+    createdBy: string | null;
+    updatedBy: string | null;
+    createdAt: string;
+    updatedAt: string;
+}
+
 export interface Settings {
     project: string;
     agents: Record<string, AgentSetting>;

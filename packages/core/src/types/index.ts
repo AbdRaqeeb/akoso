@@ -26,6 +26,7 @@ export * from './repository';
 export * from './routine';
 export * from './run';
 export * from './scheduler';
+export * from './secret';
 export * from './service';
 export * from './session';
 export * from './skills';

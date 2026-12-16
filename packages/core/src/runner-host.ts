@@ -33,6 +33,10 @@ export interface HostOptions {
     envScript?: string;
     /** Use a login shell. Default true. */
     login?: boolean;
+    /** Replace secret values in role logs, events and results (e.g. with ***). */
+    mask?: (text: string) => string;
+    /** Deep-mask structured event data such as tool-call inputs. */
+    maskValue?: (value: unknown) => unknown;
 }
 
 /** Plain-language failure classes from common agent CLI messages. */
@@ -76,6 +80,31 @@ export function startRun(adapter: RunnerAdapter, req: RunRequest, opts: HostOpti
 
 function startCli(adapter: CliRunner, req: RunRequest, opts: HostOptions): RunnerHandle {
     const channel = newEventChannel<RunnerEvent>();
+    const maskText = (text: string): string => (opts.mask ? opts.mask(text) : text);
+    const maskValue = (value: unknown): unknown => (opts.maskValue ? opts.maskValue(value) : value);
+    const maskEvent = (event: RunnerEvent): RunnerEvent => {
+        if (!opts.mask && !opts.maskValue) return event;
+        switch (event.type) {
+            case 'text':
+            case 'thinking':
+            case 'log':
+                return { ...event, text: maskText(event.text) };
+            case 'tool_call':
+                return {
+                    ...event,
+                    summary: maskText(event.summary),
+                    ...(event.input !== undefined ? { input: maskValue(event.input) } : {}),
+                };
+            case 'tool_result':
+                return { ...event, summary: maskText(event.summary) };
+            case 'ask':
+                return { ...event, question: maskText(event.question) };
+            case 'error':
+                return { ...event, message: maskText(event.message) };
+            default:
+                return event;
+        }
+    };
     mkdirSync(req.artifactDir, { recursive: true });
     const logPath = join(req.artifactDir, `${req.role}.log`);
     const state: Record<string, unknown> = {};
@@ -85,7 +114,8 @@ function startCli(adapter: CliRunner, req: RunRequest, opts: HostOptions): Runne
     let reported: { kind: ErrorKind; message: string } | undefined;
     let tail = '';
 
-    const emit = (event: RunnerEvent) => {
+    const emit = (rawEvent: RunnerEvent) => {
+        const event = maskEvent(rawEvent);
         switch (event.type) {
             case 'usage':
                 usage = addUsage(usage, event.usage);
@@ -104,12 +134,13 @@ function startCli(adapter: CliRunner, req: RunRequest, opts: HostOptions): Runne
     };
 
     const onLine = (line: string) => {
+        const clean = maskText(line);
         try {
-            appendFileSync(logPath, `${line}\n`);
+            appendFileSync(logPath, `${clean}\n`);
         } catch {
             /* the log is best effort; never stop the agent for it */
         }
-        tail = (tail + line + '\n').slice(-MAX_TAIL);
+        tail = `${tail}${clean}\n`.slice(-MAX_TAIL);
         let events: RunnerEvent[];
         try {
             events = adapter.parseLine(line, state);
@@ -123,9 +154,10 @@ function startCli(adapter: CliRunner, req: RunRequest, opts: HostOptions): Runne
     };
 
     const failed = (kind: ErrorKind, message: string, exitCode = 127): RunResult => {
-        channel.push({ type: 'error', kind, message });
+        const clean = maskText(message);
+        channel.push({ type: 'error', kind, message: clean });
         channel.end();
-        return { ok: false, exitCode, finalText: '', usage, error: { kind, message } };
+        return { ok: false, exitCode, finalText: '', usage, error: { kind, message: clean } };
     };
 
     let cmd: string[];
@@ -171,6 +203,7 @@ function startCli(adapter: CliRunner, req: RunRequest, opts: HostOptions): Runne
                     message: `${adapter.id} exited with code ${code}`,
                 };
         }
+        if (error) error = { ...error, message: maskText(error.message) };
         if (error && error !== reported) channel.push({ type: 'error', ...error });
         channel.end();
         return {

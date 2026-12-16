@@ -22,9 +22,10 @@ Rules for every task:
 
 ## State when this was written
 
-- T1–T31 and T7b are done and on `main`: Phases 0–3 complete; Phase 4 has more runners,
-  session resume across heartbeats/replies/fix rounds, and the skills library/sync.
-- Next is T32 (secrets), then Phase 5/6 (T33–T40) in order, starting with T32.
+- T1–T32 and T7b are done and on `main`: Phases 0–3 complete; Phase 4 complete (more
+  runners, session resume, skills manager and encrypted secrets with masking).
+- Next are T33–T35 (Phase 5: portfolios, organization UI, templates) then T37–T40,
+  starting with T33.
 
 ---
 
@@ -826,7 +827,7 @@ adapter contract), and start fresh when it fails or is older than a config limit
 - CLI: `akoso skills list|add <path|git url>|remove`.
 - A web list.
 
-## T32. Secrets (P4.4)
+## T32. Secrets (P4.4) — DONE
 
 - Per-project secrets are encrypted with a key in `<config>/secret.key` (mode 0600,
   AES-GCM via WebCrypto) and stored in a `secrets` table.

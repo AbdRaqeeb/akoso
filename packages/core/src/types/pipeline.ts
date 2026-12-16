@@ -75,6 +75,8 @@ export interface RunControl {
     run: Run;
     readonly dir: string;
     readonly data: Record<string, unknown>;
+    /** Replace secret values in text (project secrets resolved for this run). */
+    maskText(text: string): string;
     event(actor: string, kind: import('./run').EventKind, text: string): void;
     save(data: Record<string, unknown>): void;
     state(to: RunState, step: string | null, data?: Record<string, unknown>, finished?: boolean): void;

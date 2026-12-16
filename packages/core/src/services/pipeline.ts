@@ -70,12 +70,14 @@ import type {
     VerifyTaskOptions,
 } from '../types/pipeline';
 import type { Run } from '../types/run';
+import type { SecretMasker } from '../types/secret';
 import { newAgentService } from './agent';
 import { newAgentSessionService } from './agent-session';
 import { newGoalServiceFromDb } from './goal';
 import { newIssueService, newIssueServiceFromDb } from './issue';
 import { recordPushState } from './push-state';
 import { appendEvent, newRunService, runAgentSession } from './run';
+import { newSecretMasker, newSecretServiceFromDb } from './secret';
 import { writeBackDone } from './sync';
 
 export const ACTIVE_STATES: RunState[] = [
@@ -125,7 +127,11 @@ const runsRootOf = (ctx: PipelineContext) => ctx.runsRoot ?? join(dataDir(), 'ru
 export const worktreeFor = (project: ResolvedProject, key: string) => join(project.worktree_root, slug(key));
 
 /** Shared plumbing for one run: state changes, events, the issue's card. */
-export function newRunControl(ctx: PipelineContext, initialRun: Run): RunControl {
+export function newRunControl(
+    ctx: PipelineContext,
+    initialRun: Run,
+    masker: SecretMasker = newSecretMasker({})
+): RunControl {
     const repo = createRepositories(ctx.db);
     const issues = newIssueService(repo, { bus: ctx.bus });
     const runService = newRunService(repo);
@@ -146,16 +152,25 @@ export function newRunControl(ctx: PipelineContext, initialRun: Run): RunControl
         get data() {
             return run.data;
         },
+        maskText(text) {
+            return masker.text(text);
+        },
         event(actor, kind, text) {
-            appendEvent(dir, { actor, kind, text });
-            ctx.log?.(`${run.task} ${actor}: ${text}`);
+            const safe = masker.text(text);
+            appendEvent(dir, { actor, kind, text: safe });
+            ctx.log?.(masker.text(`${run.task} ${actor}: ${safe}`));
         },
         save(data) {
-            run = runService.update(run.id, { data });
+            run = runService.update(run.id, { data: masker.data(data) as Record<string, unknown> });
         },
         state(to, step, data = {}, finished = false) {
             const from = run.state;
-            run = runService.update(run.id, { state: to, step, data, finished });
+            run = runService.update(run.id, {
+                state: to,
+                step: step === null ? null : masker.text(step),
+                data: masker.data(data) as Record<string, unknown>,
+                finished,
+            });
             if (from !== to) {
                 void ctx.bus?.emit({
                     type: 'run.state_changed',
@@ -188,7 +203,7 @@ export function newRunControl(ctx: PipelineContext, initialRun: Run): RunControl
                 issues.comment(run.project, run.task, {
                     author: 'akoso',
                     authorKind: 'system',
-                    body,
+                    body: masker.text(body),
                     runId: run.id,
                 });
             }
@@ -408,7 +423,8 @@ async function runChecks(c: RunControl, worktree: string, includeE2e: boolean, a
             command,
             log,
             c.ctx.project.commands.check_timeout_min,
-            c.ctx.signal
+            c.ctx.signal,
+            c.maskText
         );
         const state = code === 0 ? 'pass' : 'fail';
         checks[command] = { state, exit: code, durationS, log };
@@ -587,14 +603,14 @@ async function runVerification(v: VerificationInput): Promise<VerificationOutcom
                 label,
                 file,
                 verdict: parsed.verdict,
-                ...(parsed.verdict === 'FAIL' ? { issues: parsed.issues } : {}),
+                ...(parsed.verdict === 'FAIL' ? { issues: c.maskText(parsed.issues) } : {}),
             };
             results.push(result);
             c.event(name, parsed.verdict === 'PASS' ? 'log' : 'warn', `stage ${name} verdict ${parsed.verdict}`);
             c.save({ verify_stages: results });
             if (parsed.verdict === 'FAIL') {
                 verdict = 'FAIL';
-                issuesText = `Review stage "${name}" (label "${label}") failed:\n\n${parsed.issues}`;
+                issuesText = c.maskText(`Review stage "${name}" (label "${label}") failed:\n\n${parsed.issues}`);
                 break;
             }
         }
@@ -647,8 +663,16 @@ async function runVerification(v: VerificationInput): Promise<VerificationOutcom
     c.event('akoso', parsed.verdict === 'PASS' ? 'log' : 'warn', `verdict ${parsed.verdict}`);
     return {
         verdict: parsed.verdict,
-        issues: parsed.issues,
-        stages: [{ name: 'verifier', label: '', file: verifyPath, verdict: parsed.verdict, issues: parsed.issues }],
+        issues: c.maskText(parsed.issues),
+        stages: [
+            {
+                name: 'verifier',
+                label: '',
+                file: verifyPath,
+                verdict: parsed.verdict,
+                issues: c.maskText(parsed.issues),
+            },
+        ],
         skipped: false,
         labels: [],
     };
@@ -767,7 +791,8 @@ export async function runTask(ctx: PipelineContext, key: string, opts: RunTaskOp
         mkdirSync(artifactDir, { recursive: true });
         db.run('UPDATE runs SET artifact_dir = ? WHERE id = ?', [artifactDir, runId]);
     }
-    const c = newRunControl(ctx, runs.get(runId) as Run);
+    const masker = newSecretMasker(await newSecretServiceFromDb({ DB: db }).resolveValues(project.project));
+    const c = newRunControl(ctx, runs.get(runId) as Run, masker);
     void ctx.bus?.emit({ type: 'run.started', project: project.project, task: key, runId });
     c.event('akoso', 'start', `${project.project} · ${key}${opts.resume ? ' (resumed)' : ''}`);
 
@@ -796,7 +821,8 @@ export async function runTask(ctx: PipelineContext, key: string, opts: RunTaskOp
                 command,
                 log,
                 project.commands.setup_timeout_min,
-                ctx.signal
+                ctx.signal,
+                c.maskText
             );
             c.event('setup', code === 0 ? 'log' : 'warn', `exit ${code} (${durationS}s)`);
             if (code !== 0) throw pipelineError(`setup failed: ${command}`);
@@ -976,7 +1002,8 @@ export async function runTask(ctx: PipelineContext, key: string, opts: RunTaskOp
             worktree,
             join(c.dir, 'pre-merge'),
             (t) => c.event('integration', 'log', t),
-            ctx.signal
+            ctx.signal,
+            c.maskText
         );
         if (!gate.ok) {
             c.state('needs-human', 'integration check failed', { issues: gate.detail }, true);
@@ -1051,7 +1078,8 @@ export async function verifyTask(ctx: PipelineContext, key: string, opts: Verify
             mkdirSync(dir, { recursive: true });
             db.run('UPDATE runs SET artifact_dir = ? WHERE id = ?', [dir, latest.id]);
         }
-        const c = newRunControl(ctx, runs.get(latest.id) as Run);
+        const masker = newSecretMasker(await newSecretServiceFromDb({ DB: db }).resolveValues(project.project));
+        const c = newRunControl(ctx, runs.get(latest.id) as Run, masker);
         const round = Number(c.data.round ?? 1) || 1;
         const baseSha = String(c.data.base_sha ?? '');
         const fixRounds = project.limits.fix_rounds;
@@ -1087,7 +1115,8 @@ export async function verifyTask(ctx: PipelineContext, key: string, opts: Verify
                     worktree,
                     join(c.dir, 'pre-merge'),
                     (t) => c.event('integration', 'log', t),
-                    ctx.signal
+                    ctx.signal,
+                    c.maskText
                 );
                 if (!gate.ok) {
                     verdict = 'FAIL';
@@ -1233,7 +1262,8 @@ export async function mergeTask(ctx: PipelineContext, key: string, opts: MergeOp
     const { clean, status } = isClean(project.repo);
     if (!clean) throw pipelineError(`the main checkout is not clean:\n${status}\nCommit or stash first.`);
 
-    const c = newRunControl(ctx, latest);
+    const masker = newSecretMasker(await newSecretServiceFromDb({ DB: db }).resolveValues(project.project));
+    const c = newRunControl(ctx, latest, masker);
     return withMergeLock(runsRootOf(ctx), key, async () => {
         c.state('merging', 'squash merge');
         c.event('akoso', 'log', `merging ${branch}`);

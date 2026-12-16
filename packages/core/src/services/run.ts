@@ -11,7 +11,9 @@ import { newRunRepository } from '../repositories/run';
 import { startRun } from '../runner-host';
 import type { Repository } from '../types/repository';
 import type { AgentSessionInput, RunEvent, RunService } from '../types/run';
+import type { SecretMasker } from '../types/secret';
 import { newAgentTools } from './agent-tools';
+import { newSecretMasker, newSecretServiceFromDb } from './secret';
 import { withAgentSkills } from './skills';
 
 /** One line of event text: whitespace collapsed, at most 300 characters. */
@@ -38,6 +40,41 @@ export function toRunEvent(actor: string, event: RunnerEvent): Omit<RunEvent, 't
         default:
             return undefined;
     }
+}
+
+/** Mask every secret value inside a runner event before it is stored, streamed or logged. */
+export function maskRunnerEvent(event: RunnerEvent, masker: SecretMasker): RunnerEvent {
+    if (masker.isEmpty) return event;
+    switch (event.type) {
+        case 'text':
+        case 'thinking':
+        case 'log':
+            return { ...event, text: masker.text(event.text) };
+        case 'tool_call':
+            return {
+                ...event,
+                summary: masker.text(event.summary),
+                ...(event.input !== undefined ? { input: masker.data(event.input) } : {}),
+            };
+        case 'tool_result':
+            return { ...event, summary: masker.text(event.summary) };
+        case 'ask':
+            return { ...event, question: masker.text(event.question) };
+        case 'error':
+            return { ...event, message: masker.text(event.message) };
+        default:
+            return event;
+    }
+}
+
+/** Mask secret values in a runner result (final answer and error message). */
+export function maskRunResult(result: RunResult, masker: SecretMasker): RunResult {
+    if (masker.isEmpty) return result;
+    return {
+        ...result,
+        finalText: masker.text(result.finalText),
+        ...(result.error ? { error: { ...result.error, message: masker.text(result.error.message) } } : {}),
+    };
 }
 
 /** Append one event to a run's events.ndjson. */
@@ -78,13 +115,22 @@ export function readEvents(artifactDir: string, after = 0): RunEvent[] {
 async function runAgentSessionBody(db: Database, s: AgentSessionInput): Promise<RunResult> {
     const runs = newRunRepository({ DB: db });
     const costs = newCostRepository({ DB: db });
+    const secretValues = await newSecretServiceFromDb({ DB: db }).resolveValues(s.run.project);
+    const masker = newSecretMasker(secretValues);
     const actor = s.role;
     const started = Date.now();
     // A run has several sessions (builder, verifier, fixes): keep counting.
     let count = Number(runs.get(s.run.id)?.data.events_count ?? 0);
     let lastFlush = 0;
     let last = '';
-    const write = (e: Omit<RunEvent, 'ts'>) => {
+    const write = (raw: Omit<RunEvent, 'ts'>) => {
+        const e = masker.isEmpty
+            ? raw
+            : {
+                  ...raw,
+                  text: masker.text(raw.text),
+                  ...(raw.detail !== undefined ? { detail: masker.data(raw.detail) } : {}),
+              };
         const event = appendEvent(s.artifactDir, e);
         count++;
         last = `${actor}: ${event.text}`.slice(0, 300);
@@ -96,7 +142,10 @@ async function runAgentSessionBody(db: Database, s: AgentSessionInput): Promise<
         }
     };
     write({ actor, kind: 'start', text: `${s.runner.id}${s.model ? ` · ${s.model}` : ''}` });
+    // Project secrets are injected first so explicit session env and internal
+    // AKOSO_* variables always win (AKOSO_* secret names are rejected anyway).
     const env = {
+        ...secretValues,
         AKOSO_PROJECT: s.run.project,
         AKOSO_TASK: s.run.task,
         AKOSO_RUN_ID: String(s.run.id),
@@ -123,7 +172,11 @@ async function runAgentSessionBody(db: Database, s: AgentSessionInput): Promise<
             task: s.run.task,
             runId: s.run.id,
         },
-        s.host
+        {
+            ...s.host,
+            mask: (text) => masker.text(text),
+            maskValue: (value) => masker.data(value),
+        }
     );
     // `akoso agent ask` (or an adapters ask event) puts the run in state
     // `waiting` from inside the agent; stop the agent process cleanly.
@@ -136,7 +189,8 @@ async function runAgentSessionBody(db: Database, s: AgentSessionInput): Promise<
     };
     const watcher = setInterval(stopForWait, 100);
     try {
-        for await (const event of handle.events) {
+        for await (const rawEvent of handle.events) {
+            const event = maskRunnerEvent(rawEvent, masker);
             if (event.type === 'session') {
                 const current = runs.get(s.run.id);
                 const primary =
@@ -156,7 +210,7 @@ async function runAgentSessionBody(db: Database, s: AgentSessionInput): Promise<
                 handle.stop();
             }
         }
-        const result = await handle.result;
+        const result = maskRunResult(await handle.result, masker);
         costs.record(s.run, { agent: s.agent ?? s.role, runner: s.runner.id, model: s.model, result });
         const seconds = Math.round((Date.now() - started) / 1000);
         const cost = result.usage.costUsd ? ` · $${result.usage.costUsd.toFixed(2)}` : '';

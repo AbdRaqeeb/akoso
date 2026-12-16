@@ -6,6 +6,7 @@
 import type { ResolvedProject } from '@akoso/config';
 import type { Registry } from './registry';
 import type { RunEvent } from './run';
+import type { SecretService } from './secret';
 
 export type ChatRole = 'user' | 'assistant' | 'system';
 export type ChatMessageStatus = 'done' | 'running' | 'failed' | 'stopped';
@@ -130,6 +131,8 @@ export interface ChatService {
 export interface ChatServiceInput {
     chat: ChatRepository;
     registry: Registry;
+    /** Project secrets for env injection and masking (T32). */
+    secrets?: SecretService;
     /** Parent folder for per-turn logs and events. Default `<data>/chat`. */
     chatRoot?: string;
     /** Called after every message or state write (wired to the change feed). */

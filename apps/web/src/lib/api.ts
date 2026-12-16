@@ -52,6 +52,7 @@ import type {
     RunAction,
     RunDetail,
     RunEvent,
+    SecretMetadata,
     SessionDetail,
     SessionList,
     Settings,
@@ -298,6 +299,11 @@ export const api = {
     settings: (project: string) => request<Settings>('GET', `/api/settings?project=${enc(project)}`),
     updateSettings: (project: string, patch: Partial<Settings>) =>
         request<Settings>('PATCH', `/api/projects/${enc(project)}/settings`, patch),
+    secrets: (project: string) => request<SecretMetadata[]>('GET', `/api/projects/${enc(project)}/secrets`),
+    setSecret: (project: string, name: string, value: string) =>
+        request<SecretMetadata>('POST', `/api/projects/${enc(project)}/secrets`, { name, value }),
+    removeSecret: (project: string, name: string) =>
+        request<{ removed: true; name: string }>('DELETE', `/api/projects/${enc(project)}/secrets/${enc(name)}`),
     configHistory: (project?: string, limit = 100) => {
         const params = new URLSearchParams({ limit: String(limit) });
         if (project) params.set('project', project);
