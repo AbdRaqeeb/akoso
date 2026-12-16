@@ -32,6 +32,8 @@ export interface PipelineContext {
     runsRoot?: string;
     /** Progress lines for a terminal. */
     log?: (line: string) => void;
+    /** Signed-in user id responsible for this action (attribution). */
+    actor?: string;
 }
 
 export interface RunTaskOptions {

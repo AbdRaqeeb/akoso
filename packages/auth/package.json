@@ -1,0 +1,16 @@
+{
+    "name": "@akoso/auth",
+    "version": "0.1.0",
+    "private": true,
+    "type": "module",
+    "description": "Authentication, sessions, API keys and workspaces (better-auth)",
+    "exports": {
+        ".": "./src/index.ts"
+    },
+    "dependencies": {
+        "@akoso/db": "workspace:*",
+        "@akoso/shared": "workspace:*",
+        "@better-auth/api-key": "1.7.30",
+        "better-auth": "1.7.30"
+    }
+}

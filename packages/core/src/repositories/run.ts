@@ -9,6 +9,7 @@ interface RunRow {
     project: string;
     task: string;
     issue_id: number | null;
+    created_by: string | null;
     state: string;
     step: string | null;
     branch: string | null;
@@ -26,6 +27,7 @@ const toRun = (r: RunRow): Run => ({
     project: r.project,
     task: r.task,
     issueId: r.issue_id,
+    createdBy: r.created_by ?? null,
     state: r.state,
     step: r.step,
     branch: r.branch,
@@ -45,13 +47,14 @@ export function newRunRepository({ DB }: RunStore): RunRepository {
         const now = nowIso();
         const row = db
             .query(
-                `INSERT INTO runs (project, task, issue_id, state, step, branch, worktree, artifact_dir, data, started_at, updated_at)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING *`
+                `INSERT INTO runs (project, task, issue_id, created_by, state, step, branch, worktree, artifact_dir, data, started_at, updated_at)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING *`
             )
             .get(
                 input.project,
                 input.task,
                 input.issueId ?? null,
+                input.createdBy ?? null,
                 input.state,
                 input.step ?? null,
                 input.branch ?? null,

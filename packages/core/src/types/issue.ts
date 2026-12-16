@@ -19,6 +19,8 @@ export interface Issue {
     source: string;
     sourceRef: string | null;
     position: number;
+    createdBy: string | null;
+    updatedBy: string | null;
     lockedBy: string | null;
     lockedAt: string | null;
     labels: string[];
@@ -43,6 +45,7 @@ export interface NewIssue {
     source?: string;
     sourceRef?: string | null;
     position?: number;
+    createdBy?: string | null;
 }
 
 export type IssuePatch = Partial<
@@ -76,9 +79,9 @@ export interface IssueRepository {
     require(project: string, key: string): Issue;
     list(filter?: IssueFilter): Issue[];
     nextKey(project: string): string;
-    create(input: NewIssue): Issue;
-    update(project: string, key: string, patch: IssuePatch): Issue;
-    setStatus(project: string, key: string, status: IssueStatus): Issue;
+    create(input: NewIssue, actor?: string): Issue;
+    update(project: string, key: string, patch: IssuePatch, actor?: string): Issue;
+    setStatus(project: string, key: string, status: IssueStatus, actor?: string): Issue;
     delete(project: string, key: string): boolean;
     addBlocker(project: string, key: string, blockerKey: string): Issue;
     removeBlocker(project: string, key: string, blockerKey: string): Issue;
@@ -86,13 +89,20 @@ export interface IssueRepository {
     sourceStates(project: string, source: string): { key: string; state: string | null }[];
     setSourceState(project: string, key: string, state: string): void;
     ready(project: string, opts?: { assignee?: string; isStale?: (owner: string | null) => boolean }): Issue[];
-    checkout(project: string, key: string, owner: string, isStale?: (owner: string | null) => boolean): Issue | null;
+    checkout(
+        project: string,
+        key: string,
+        owner: string,
+        isStale?: (owner: string | null) => boolean,
+        actor?: string
+    ): Issue | null;
     claimNext(
         project: string,
         owner: string,
-        opts?: { assignee?: string; isStale?: (owner: string | null) => boolean }
+        opts?: { assignee?: string; isStale?: (owner: string | null) => boolean },
+        actor?: string
     ): Issue | null;
-    release(project: string, key: string, owner: string, status?: IssueStatus): Issue;
+    release(project: string, key: string, owner: string, status?: IssueStatus, actor?: string): Issue;
     counts(project: string): Record<IssueStatus, number>;
 }
 

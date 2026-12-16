@@ -9,6 +9,7 @@ interface Row {
     ts: string;
     project: string | null;
     task: string | null;
+    actor: string | null;
     kind: string;
     message: string;
     data: string;
@@ -19,6 +20,7 @@ const toActivity = (r: Row): Activity => ({
     ts: r.ts,
     project: r.project,
     task: r.task,
+    actor: r.actor ?? null,
     kind: r.kind,
     message: r.message,
     data: JSON.parse(r.data || '{}'),
@@ -31,13 +33,14 @@ export function newActivityRepository({ DB }: { DB: Database }): ActivityReposit
         const ts = input.ts ?? nowIso();
         const row = db
             .query(
-                `INSERT INTO activity (ts, project, task, kind, message, data)
-                 VALUES (?, ?, ?, ?, ?, ?) RETURNING *`
+                `INSERT INTO activity (ts, project, task, actor, kind, message, data)
+                 VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING *`
             )
             .get(
                 ts,
                 input.project ?? null,
                 input.task ?? null,
+                input.actor ?? null,
                 input.kind,
                 input.message ?? '',
                 JSON.stringify(input.data ?? {})

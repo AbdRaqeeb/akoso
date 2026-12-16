@@ -152,6 +152,153 @@ export const MIGRATIONS: Migration[] = [
         ALTER TABLE issues ADD COLUMN source_state TEXT;
         `,
     },
+    {
+        version: 3,
+        sql: `
+        -- better-auth core tables (admin, organization and api-key plugins included).
+        -- Generated with better-auth 1.7.30 and reviewed; never run better-auth's CLI at runtime.
+        CREATE TABLE "user" (
+            "id" text NOT NULL PRIMARY KEY,
+            "name" text NOT NULL,
+            "email" text NOT NULL UNIQUE,
+            "emailVerified" integer NOT NULL,
+            "image" text,
+            "createdAt" date NOT NULL,
+            "updatedAt" date NOT NULL,
+            "role" text,
+            "banned" integer,
+            "banReason" text,
+            "banExpires" date
+        );
+
+        CREATE TABLE "session" (
+            "id" text NOT NULL PRIMARY KEY,
+            "expiresAt" date NOT NULL,
+            "token" text NOT NULL UNIQUE,
+            "createdAt" date NOT NULL,
+            "updatedAt" date NOT NULL,
+            "ipAddress" text,
+            "userAgent" text,
+            "userId" text NOT NULL REFERENCES "user" ("id") ON DELETE CASCADE,
+            "impersonatedBy" text,
+            "activeOrganizationId" text
+        );
+
+        CREATE TABLE "account" (
+            "id" text NOT NULL PRIMARY KEY,
+            "accountId" text NOT NULL,
+            "providerId" text NOT NULL,
+            "userId" text NOT NULL REFERENCES "user" ("id") ON DELETE CASCADE,
+            "accessToken" text,
+            "refreshToken" text,
+            "idToken" text,
+            "accessTokenExpiresAt" date,
+            "refreshTokenExpiresAt" date,
+            "scope" text,
+            "password" text,
+            "createdAt" date NOT NULL,
+            "updatedAt" date NOT NULL
+        );
+
+        CREATE TABLE "verification" (
+            "id" text NOT NULL PRIMARY KEY,
+            "identifier" text NOT NULL,
+            "value" text NOT NULL,
+            "expiresAt" date NOT NULL,
+            "createdAt" date NOT NULL,
+            "updatedAt" date NOT NULL
+        );
+
+        CREATE TABLE "organization" (
+            "id" text NOT NULL PRIMARY KEY,
+            "name" text NOT NULL,
+            "slug" text NOT NULL UNIQUE,
+            "logo" text,
+            "createdAt" date NOT NULL,
+            "metadata" text
+        );
+
+        CREATE TABLE "member" (
+            "id" text NOT NULL PRIMARY KEY,
+            "organizationId" text NOT NULL REFERENCES "organization" ("id") ON DELETE CASCADE,
+            "userId" text NOT NULL REFERENCES "user" ("id") ON DELETE CASCADE,
+            "role" text NOT NULL,
+            "createdAt" date NOT NULL
+        );
+
+        CREATE TABLE "invitation" (
+            "id" text NOT NULL PRIMARY KEY,
+            "organizationId" text NOT NULL REFERENCES "organization" ("id") ON DELETE CASCADE,
+            "email" text NOT NULL,
+            "role" text,
+            "status" text NOT NULL,
+            "expiresAt" date NOT NULL,
+            "createdAt" date NOT NULL,
+            "inviterId" text NOT NULL REFERENCES "user" ("id") ON DELETE CASCADE
+        );
+
+        CREATE TABLE "apikey" (
+            "id" text NOT NULL PRIMARY KEY,
+            "configId" text NOT NULL,
+            "name" text,
+            "start" text,
+            "referenceId" text NOT NULL,
+            "prefix" text,
+            "key" text NOT NULL,
+            "refillInterval" integer,
+            "refillAmount" integer,
+            "lastRefillAt" date,
+            "enabled" integer,
+            "rateLimitEnabled" integer,
+            "rateLimitTimeWindow" integer,
+            "rateLimitMax" integer,
+            "requestCount" integer,
+            "remaining" integer,
+            "lastRequest" date,
+            "expiresAt" date,
+            "createdAt" date NOT NULL,
+            "updatedAt" date NOT NULL,
+            "permissions" text,
+            "metadata" text
+        );
+
+        CREATE INDEX session_userId_idx ON session ("userId");
+        CREATE INDEX account_userId_idx ON account ("userId");
+        CREATE INDEX verification_identifier_idx ON verification ("identifier");
+        CREATE INDEX member_organizationId_idx ON member ("organizationId");
+        CREATE INDEX member_userId_idx ON member ("userId");
+        CREATE INDEX invitation_organizationId_idx ON invitation ("organizationId");
+        CREATE INDEX invitation_email_idx ON invitation ("email");
+        CREATE INDEX apikey_configId_idx ON apikey ("configId");
+        CREATE INDEX apikey_referenceId_idx ON apikey ("referenceId");
+        CREATE INDEX apikey_key_idx ON apikey ("key");
+
+        -- Workspaces: every project belongs to one (a better-auth organization).
+        -- Nullable only while an install has no admin yet; ensureDefaultWorkspace
+        -- assigns existing projects on first setup.
+        ALTER TABLE projects ADD COLUMN workspace_id TEXT REFERENCES organization(id) ON DELETE SET NULL;
+        CREATE INDEX projects_workspace_id ON projects(workspace_id);
+
+        -- Per-project roles: owner, member, viewer.
+        CREATE TABLE project_members (
+            project     TEXT NOT NULL REFERENCES projects(name) ON DELETE CASCADE ON UPDATE CASCADE,
+            user_id     TEXT NOT NULL REFERENCES "user"(id) ON DELETE CASCADE,
+            role        TEXT NOT NULL CHECK (role IN ('owner','member','viewer')),
+            added_by    TEXT REFERENCES "user"(id) ON DELETE SET NULL,
+            created_at  TEXT NOT NULL,
+            PRIMARY KEY (project, user_id)
+        );
+        CREATE INDEX project_members_user ON project_members(user_id);
+
+        -- Attribution: who created/edited/moved things.
+        ALTER TABLE issues ADD COLUMN created_by TEXT REFERENCES "user"(id) ON DELETE SET NULL;
+        ALTER TABLE issues ADD COLUMN updated_by TEXT REFERENCES "user"(id) ON DELETE SET NULL;
+        ALTER TABLE comments ADD COLUMN author_user_id TEXT REFERENCES "user"(id) ON DELETE SET NULL;
+        CREATE INDEX comments_author_user ON comments(author_user_id);
+        ALTER TABLE runs ADD COLUMN created_by TEXT REFERENCES "user"(id) ON DELETE SET NULL;
+        ALTER TABLE activity ADD COLUMN actor TEXT REFERENCES "user"(id) ON DELETE SET NULL;
+        `,
+    },
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.at(-1)?.version ?? 0;

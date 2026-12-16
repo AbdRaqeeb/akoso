@@ -35,6 +35,8 @@ interface Row {
     source: string;
     source_ref: string | null;
     position: number;
+    created_by: string | null;
+    updated_by: string | null;
     locked_by: string | null;
     locked_at: string | null;
     labels: string | null;
@@ -67,6 +69,8 @@ function toIssue(row: Row): Issue {
         source: row.source,
         sourceRef: row.source_ref,
         position: row.position,
+        createdBy: row.created_by ?? null,
+        updatedBy: row.updated_by ?? null,
         lockedBy: row.locked_by,
         lockedAt: row.locked_at,
         labels: split(row.labels),
@@ -197,7 +201,7 @@ export function newIssueRepository({ DB }: IssueStore): IssueRepository {
         db.run('INSERT OR IGNORE INTO issue_deps (issue_id, blocked_by_id) VALUES (?, ?)', [id, blockerId]);
     }
 
-    function create(input: NewIssue): Issue {
+    function create(input: NewIssue, actor?: string): Issue {
         const title = input.title.trim();
         if (!title) throw appError('issue/invalid', 'an issue needs a title');
         const issue = writeTx(db, () => {
@@ -215,8 +219,8 @@ export function newIssueRepository({ DB }: IssueStore): IssueRepository {
                 ).p;
             const status = checkStatus(input.status ?? 'todo');
             db.run(
-                `INSERT INTO issues (project, key, title, body, acceptance, status, priority, assignee, parent_id, source, source_ref, position, created_at, updated_at, closed_at)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+                `INSERT INTO issues (project, key, title, body, acceptance, status, priority, assignee, parent_id, source, source_ref, position, created_by, updated_by, created_at, updated_at, closed_at)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
                 [
                     input.project,
                     key,
@@ -230,6 +234,8 @@ export function newIssueRepository({ DB }: IssueStore): IssueRepository {
                     input.source ?? 'native',
                     input.sourceRef ?? null,
                     position,
+                    actor ?? input.createdBy ?? null,
+                    actor ?? input.createdBy ?? null,
                     now,
                     now,
                     CLOSED_STATUSES.includes(status) ? now : null,
@@ -244,7 +250,7 @@ export function newIssueRepository({ DB }: IssueStore): IssueRepository {
         return issue;
     }
 
-    function update(project: string, key: string, patch: IssuePatch): Issue {
+    function update(project: string, key: string, patch: IssuePatch, actor?: string): Issue {
         const before = require(project, key);
         const after = writeTx(db, () => {
             const sets: string[] = [];
@@ -282,6 +288,7 @@ export function newIssueRepository({ DB }: IssueStore): IssueRepository {
                     set('locked_at', null);
                 }
             }
+            if (actor !== undefined) set('updated_by', actor);
             if (sets.length) {
                 set('updated_at', nowIso());
                 db.run(`UPDATE issues SET ${sets.join(', ')} WHERE id = ?`, [...params, before.id]);
@@ -292,8 +299,8 @@ export function newIssueRepository({ DB }: IssueStore): IssueRepository {
         return after;
     }
 
-    function setStatus(project: string, key: string, status: IssueStatus): Issue {
-        return update(project, key, { status });
+    function setStatus(project: string, key: string, status: IssueStatus, actor?: string): Issue {
+        return update(project, key, { status }, actor);
     }
 
     function remove(project: string, key: string): boolean {
@@ -357,7 +364,8 @@ export function newIssueRepository({ DB }: IssueStore): IssueRepository {
         project: string,
         key: string,
         owner: string,
-        isStale: (owner: string | null) => boolean = lockIsStale
+        isStale: (owner: string | null) => boolean = lockIsStale,
+        actor?: string
     ): Issue | null {
         const result = writeTx(db, () => {
             const issue = require(project, key);
@@ -365,8 +373,8 @@ export function newIssueRepository({ DB }: IssueStore): IssueRepository {
             if (issue.lockedBy && issue.lockedBy !== owner && !isStale(issue.lockedBy)) return null;
             const now = nowIso();
             db.run(
-                "UPDATE issues SET locked_by = ?, locked_at = ?, status = 'in_progress', updated_at = ? WHERE id = ?",
-                [owner, now, now, issue.id]
+                "UPDATE issues SET locked_by = ?, locked_at = ?, status = 'in_progress', updated_by = COALESCE(?, updated_by), updated_at = ? WHERE id = ?",
+                [owner, now, actor ?? null, now, issue.id]
             );
             return { before: issue, after: require(project, key) };
         });
@@ -377,15 +385,16 @@ export function newIssueRepository({ DB }: IssueStore): IssueRepository {
     function claimNext(
         project: string,
         owner: string,
-        opts: { assignee?: string; isStale?: (owner: string | null) => boolean } = {}
+        opts: { assignee?: string; isStale?: (owner: string | null) => boolean } = {},
+        actor?: string
     ): Issue | null {
         const result = writeTx(db, () => {
             const next = ready(project, opts)[0];
             if (!next) return null;
             const now = nowIso();
             db.run(
-                "UPDATE issues SET locked_by = ?, locked_at = ?, status = 'in_progress', updated_at = ? WHERE id = ?",
-                [owner, now, now, next.id]
+                "UPDATE issues SET locked_by = ?, locked_at = ?, status = 'in_progress', updated_by = COALESCE(?, updated_by), updated_at = ? WHERE id = ?",
+                [owner, now, actor ?? null, now, next.id]
             );
             return { before: next, after: require(project, next.key) };
         });
@@ -393,16 +402,16 @@ export function newIssueRepository({ DB }: IssueStore): IssueRepository {
         return result.after;
     }
 
-    function release(project: string, key: string, owner: string, status?: IssueStatus): Issue {
+    function release(project: string, key: string, owner: string, status?: IssueStatus, actor?: string): Issue {
         const issue = require(project, key);
         if (issue.lockedBy && issue.lockedBy !== owner) {
             throw appError('issue/conflict', `${key} is checked out by ${issue.lockedBy}, not ${owner}`);
         }
-        db.run('UPDATE issues SET locked_by = NULL, locked_at = NULL, updated_at = ? WHERE id = ?', [
-            nowIso(),
-            issue.id,
-        ]);
-        return status && status !== issue.status ? setStatus(project, key, status) : require(project, key);
+        db.run(
+            'UPDATE issues SET locked_by = NULL, locked_at = NULL, updated_by = COALESCE(?, updated_by), updated_at = ? WHERE id = ?',
+            [actor ?? null, nowIso(), issue.id]
+        );
+        return status && status !== issue.status ? setStatus(project, key, status, actor) : require(project, key);
     }
 
     function counts(project: string): Record<IssueStatus, number> {

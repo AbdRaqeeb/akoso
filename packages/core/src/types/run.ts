@@ -17,6 +17,7 @@ export interface Run {
     project: string;
     task: string;
     issueId: number | null;
+    createdBy: string | null;
     state: string;
     step: string | null;
     branch: string | null;
@@ -33,6 +34,7 @@ export interface RunCreate {
     project: string;
     task: string;
     issueId?: number | null;
+    createdBy?: string | null;
     state: string;
     step?: string;
     branch?: string;

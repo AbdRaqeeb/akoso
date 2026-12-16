@@ -169,7 +169,7 @@ export function newRunControl(ctx: PipelineContext, initialRun: Run): RunControl
         moveCard(status) {
             const issue = issues.get(run.project, run.task);
             if (issue && issue.status !== status && issue.status !== 'cancelled')
-                issues.setStatus(issue.project, issue.key, status);
+                issues.setStatus(issue.project, issue.key, status, ctx.actor);
         },
         say(body) {
             if (issues.get(run.project, run.task)) {
@@ -338,7 +338,7 @@ export async function runTask(ctx: PipelineContext, key: string, opts: RunTaskOp
     }
 
     const owner = lockOwner(`run:${key}`);
-    if (!issues.checkout(project.project, key, owner)) {
+    if (!issues.checkout(project.project, key, owner, undefined, ctx.actor)) {
         throw pipelineError(`${key} is checked out by ${issues.require(project.project, key).lockedBy}`);
     }
 
@@ -366,6 +366,7 @@ export async function runTask(ctx: PipelineContext, key: string, opts: RunTaskOp
             project: project.project,
             task: key,
             issueId: issue.id,
+            createdBy: ctx.actor ?? null,
             state: 'queued',
             step: 'queued',
             branch,
@@ -603,7 +604,7 @@ export async function runTask(ctx: PipelineContext, key: string, opts: RunTaskOp
         c.event('akoso', 'done', 'PASS: branch ready to merge');
         finalStatus = 'in_review';
         if (opts.autoMerge ?? project.limits.auto_merge) {
-            issues.release(project.project, key, owner);
+            issues.release(project.project, key, owner, undefined, ctx.actor);
             return await mergeTask(ctx, key, { autoFix: true });
         }
         return c.run;
@@ -624,7 +625,7 @@ export async function runTask(ctx: PipelineContext, key: string, opts: RunTaskOp
         return c.run;
     } finally {
         const now = issues.get(project.project, key);
-        if (now?.lockedBy === owner) issues.release(project.project, key, owner, finalStatus);
+        if (now?.lockedBy === owner) issues.release(project.project, key, owner, finalStatus, ctx.actor);
     }
 }
 
@@ -647,7 +648,7 @@ export async function verifyTask(ctx: PipelineContext, key: string, opts: Verify
     abortMerge(worktree);
 
     const owner = lockOwner(`run:${key}`);
-    if (!issues.checkout(project.project, key, owner)) {
+    if (!issues.checkout(project.project, key, owner, undefined, ctx.actor)) {
         throw pipelineError(`${key} is checked out by ${issues.require(project.project, key).lockedBy}`);
     }
     try {
@@ -755,7 +756,7 @@ export async function verifyTask(ctx: PipelineContext, key: string, opts: Verify
         }
     } finally {
         const now = issues.get(project.project, key);
-        if (now?.lockedBy === owner) issues.release(project.project, key, owner);
+        if (now?.lockedBy === owner) issues.release(project.project, key, owner, undefined, ctx.actor);
     }
 }
 
@@ -802,7 +803,7 @@ export async function mergeTask(ctx: PipelineContext, key: string, opts: MergeOp
         const issue = c.issues.require(project.project, key);
         try {
             const sha = squashMerge(project.repo, branch, project.base_branch, commitMessage(issue));
-            c.issues.setStatus(project.project, key, 'done');
+            c.issues.setStatus(project.project, key, 'done', ctx.actor);
             // Write back to where the task came from (tick the plan, close the GitHub issue).
             let ticked = false;
             const source =
@@ -885,8 +886,8 @@ export function cleanTask(ctx: PipelineContext, key: string): boolean {
     const issues = newIssueServiceFromDb({ DB: ctx.db, bus: ctx.bus });
     const issue = issues.get(project.project, key);
     if (issue && issue.status !== 'done' && issue.status !== 'cancelled') {
-        if (issue.lockedBy) issues.release(project.project, key, issue.lockedBy);
-        issues.setStatus(project.project, key, 'todo');
+        if (issue.lockedBy) issues.release(project.project, key, issue.lockedBy, undefined, ctx.actor);
+        issues.setStatus(project.project, key, 'todo', ctx.actor);
     }
     return had;
 }

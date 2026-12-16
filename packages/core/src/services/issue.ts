@@ -17,15 +17,15 @@ export function newIssueService(repo: Repository, deps: { bus?: EventBus } = {})
         void bus?.emit(event);
     }
 
-    function create(input: Parameters<IssueService['create']>[0]) {
-        const issue = issues.create(input);
+    function create(input: Parameters<IssueService['create']>[0], actor?: string) {
+        const issue = issues.create(input, actor);
         emit({ type: 'issue.created', project: issue.project, key: issue.key, title: issue.title });
         return issue;
     }
 
-    function update(project: string, key: string, patch: Parameters<IssueService['update']>[2]) {
+    function update(project: string, key: string, patch: Parameters<IssueService['update']>[2], actor?: string) {
         const before = issues.get(project, key);
-        const after = issues.update(project, key, patch);
+        const after = issues.update(project, key, patch, actor);
         if (after.status !== before?.status) {
             emit({
                 type: 'issue.status_changed',
@@ -38,13 +38,19 @@ export function newIssueService(repo: Repository, deps: { bus?: EventBus } = {})
         return after;
     }
 
-    function setStatus(project: string, key: string, status: Parameters<IssueService['setStatus']>[2]) {
-        return update(project, key, { status });
+    function setStatus(project: string, key: string, status: Parameters<IssueService['setStatus']>[2], actor?: string) {
+        return update(project, key, { status }, actor);
     }
 
-    function checkout(project: string, key: string, owner: string, isStale?: (owner: string | null) => boolean) {
+    function checkout(
+        project: string,
+        key: string,
+        owner: string,
+        isStale?: (owner: string | null) => boolean,
+        actor?: string
+    ) {
         const before = issues.get(project, key);
-        const after = issues.checkout(project, key, owner, isStale);
+        const after = issues.checkout(project, key, owner, isStale, actor);
         if (after && before && before.status !== 'in_progress') {
             emit({ type: 'issue.status_changed', project, key, from: before.status, to: 'in_progress' });
         }
@@ -54,9 +60,10 @@ export function newIssueService(repo: Repository, deps: { bus?: EventBus } = {})
     function claimNext(
         project: string,
         owner: string,
-        opts?: { assignee?: string; isStale?: (owner: string | null) => boolean }
+        opts?: { assignee?: string; isStale?: (owner: string | null) => boolean },
+        actor?: string
     ) {
-        const after = issues.claimNext(project, owner, opts);
+        const after = issues.claimNext(project, owner, opts, actor);
         if (after) {
             emit({ type: 'issue.status_changed', project, key: after.key, from: 'todo', to: 'in_progress' });
         }

@@ -79,6 +79,19 @@ export interface ResolvedProject extends ProjectConfig {
 export interface Settings {
     version: number;
     ui: { host: string; port: number };
+    /** Public address the dashboard and auth callbacks use, and extra allowed origins. */
+    server: {
+        base_url: string;
+        trusted_origins: string[];
+    };
+    auth: {
+        /** Treat loopback requests with no session as the instance admin (default true). */
+        local_bypass: boolean;
+        /** Optional fixed secret; otherwise read from env or a generated config file. */
+        secret?: string;
+        google?: { client_id?: string; client_secret?: string };
+        github?: { client_id?: string; client_secret?: string };
+    };
     defaults: { worktree_root: string; fix_rounds: number; auto_merge: boolean };
     plugins: { use: string; options?: Record<string, unknown> }[];
 }

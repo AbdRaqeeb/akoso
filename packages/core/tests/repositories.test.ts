@@ -23,7 +23,7 @@ afterEach(() => {
 describe('repositories and services', () => {
     test('createRepositories builds every table group; activity and comments persist', () => {
         const repo = createRepositories(db);
-        expect(Object.keys(repo).sort()).toEqual(['activity', 'comment', 'cost', 'issue', 'run']);
+        expect(Object.keys(repo).sort()).toEqual(['access', 'activity', 'comment', 'cost', 'issue', 'run']);
         const activity = repo.activity.create({ project: 'p', task: 'T-1', kind: 'note', message: 'hello' });
         expect(activity).toMatchObject({ project: 'p', task: 'T-1', kind: 'note', message: 'hello' });
         expect(repo.activity.list({ project: 'p' })).toHaveLength(1);
