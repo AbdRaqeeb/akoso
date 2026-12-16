@@ -66,6 +66,8 @@ export type IssuePatch = Partial<
 
 export interface IssueFilter {
     project?: string;
+    /** Restrict to these projects (an empty list matches nothing). */
+    projects?: string[];
     status?: IssueStatus | IssueStatus[];
     assignee?: string;
     label?: string;
@@ -83,8 +85,8 @@ export interface IssueRepository {
     update(project: string, key: string, patch: IssuePatch, actor?: string): Issue;
     setStatus(project: string, key: string, status: IssueStatus, actor?: string): Issue;
     delete(project: string, key: string): boolean;
-    addBlocker(project: string, key: string, blockerKey: string): Issue;
-    removeBlocker(project: string, key: string, blockerKey: string): Issue;
+    addBlocker(project: string, key: string, blockerKey: string, actor?: string): Issue;
+    removeBlocker(project: string, key: string, blockerKey: string, actor?: string): Issue;
     openBlockers(project: string, key: string): string[];
     sourceStates(project: string, source: string): { key: string; state: string | null }[];
     setSourceState(project: string, key: string, state: string): void;

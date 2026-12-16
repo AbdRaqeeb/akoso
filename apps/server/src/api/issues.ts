@@ -1,5 +1,13 @@
 import { getProject, loadProject } from '@akoso/config';
-import { cleanTask, type IssuePatch, mergeTask, type PipelineContext, runTask, verifyTask } from '@akoso/core';
+import {
+    cleanTask,
+    type Issue,
+    type IssuePatch,
+    mergeTask,
+    type PipelineContext,
+    runTask,
+    verifyTask,
+} from '@akoso/core';
 import { type Database, ISSUE_STATUSES, type IssueStatus, writeTx } from '@akoso/db';
 import { logger } from '@akoso/shared';
 import type { Context } from 'hono';
@@ -7,6 +15,7 @@ import { bad, errorResponse, serverErrorResponse, successResponse } from '../lib
 import { issueCreateSchema, issuePatchSchema, runActionSchema } from '../lib/validations';
 import type { Router, Server } from '../types';
 import { HttpStatusCode } from '../types/enums';
+import { actorId, currentUser, displayName } from './context';
 
 export function issuesHttpService(server: Server) {
     function registerIssueRoutes(router: Router) {
@@ -25,8 +34,9 @@ export function issuesHttpService(server: Server) {
         return server.services.issue;
     }
 
-    function project(name: string | undefined): string {
-        if (!name || !getProject(server.db, name)) throw bad(`unknown project: ${name ?? ''}`, HttpStatusCode.NotFound);
+    function projectFor(context: Context, action: Parameters<typeof server.access.assertCan>[2]): string {
+        const name = context.req.param('project') ?? '';
+        server.access.assertCan(currentUser(context), name, action);
         return name;
     }
 
@@ -50,14 +60,21 @@ export function issuesHttpService(server: Server) {
     function list(context: Context) {
         try {
             const q = context.req.query();
-            if (q.project) project(q.project);
-            const data = repo().list({
-                project: q.project,
+            const user = currentUser(context);
+            const filter = {
                 status: statuses(q.status),
                 label: q.label,
                 assignee: q.assignee,
                 text: q.q,
-            });
+            };
+            let data: Issue[];
+            if (q.project) {
+                server.access.assertCan(user, q.project, 'view');
+                data = repo().list({ ...filter, project: q.project });
+            } else {
+                const visible = server.access.visibleProjects(user);
+                data = repo().list({ ...filter, projects: visible });
+            }
             return successResponse(context, HttpStatusCode.Ok, 'Issues listed', data);
         } catch (error) {
             return serverErrorResponse(context, '[IssuesHttpService][List]', error);
@@ -66,7 +83,7 @@ export function issuesHttpService(server: Server) {
 
     async function create(context: Context) {
         try {
-            const name = project(context.req.param('project'));
+            const name = projectFor(context, 'edit_issue');
             const parsed = issueCreateSchema.safeParse(await body<unknown>(context));
             if (!parsed.success) {
                 return errorResponse(
@@ -76,18 +93,31 @@ export function issuesHttpService(server: Server) {
                 );
             }
             const input = parsed.data;
-            const created = repo().create({
-                project: name,
-                title: input.title,
-                body: input.body,
-                acceptance: input.acceptance,
-                labels: input.labels,
-                blockedBy: input.blockedBy,
-                status: input.status as IssueStatus | undefined,
-                priority: input.priority,
-                assignee: input.assignee,
-                parentKey: input.parentKey,
-            });
+            const actor = actorId(server, context);
+            const created = repo().create(
+                {
+                    project: name,
+                    title: input.title,
+                    body: input.body,
+                    acceptance: input.acceptance,
+                    labels: input.labels,
+                    blockedBy: input.blockedBy,
+                    status: input.status as IssueStatus | undefined,
+                    priority: input.priority,
+                    assignee: input.assignee,
+                    parentKey: input.parentKey,
+                },
+                actor ?? undefined
+            );
+            if (actor) {
+                server.repo.activity.create({
+                    project: name,
+                    task: created.key,
+                    actor,
+                    kind: 'issue.created',
+                    message: `created ${created.key}: ${created.title}`,
+                });
+            }
             server.feed.check(true);
             return successResponse(context, HttpStatusCode.Created, 'Issue created', created);
         } catch (error) {
@@ -97,19 +127,20 @@ export function issuesHttpService(server: Server) {
 
     async function reorder(context: Context) {
         try {
-            const name = project(context.req.param('project'));
+            const name = projectFor(context, 'edit_issue');
             const input = await body<{ keys?: unknown }>(context);
             const keys =
                 Array.isArray(input.keys) && input.keys.every((k) => typeof k === 'string')
                     ? (input.keys as string[])
                     : [];
+            const actor = actorId(server, context);
             writeTx(server.db, () => {
                 const found = keys.map((key) => repo().require(name, key));
                 const slots = found.map((i) => i.position).sort((a, b) => a - b);
                 const distinct = new Set(slots).size === slots.length;
                 found.forEach((issue, index) => {
                     const position = distinct ? (slots[index] as number) : (slots[0] ?? 0) + index;
-                    if (issue.position !== position) repo().update(name, issue.key, { position });
+                    if (issue.position !== position) repo().update(name, issue.key, { position }, actor ?? undefined);
                 });
             });
             server.feed.check(true);
@@ -121,7 +152,7 @@ export function issuesHttpService(server: Server) {
 
     function get(context: Context) {
         try {
-            const name = project(context.req.param('project'));
+            const name = projectFor(context, 'view');
             const key = context.req.param('key') ?? '';
             const data = {
                 ...repo().require(name, key),
@@ -136,7 +167,8 @@ export function issuesHttpService(server: Server) {
 
     async function patch(context: Context) {
         try {
-            const name = project(context.req.param('project'));
+            const user = currentUser(context);
+            const name = projectFor(context, 'view');
             const parsed = issuePatchSchema.safeParse(await body<unknown>(context));
             if (!parsed.success) {
                 return errorResponse(
@@ -145,17 +177,39 @@ export function issuesHttpService(server: Server) {
                     parsed.error.issues[0]?.message ?? 'invalid body'
                 );
             }
+            const input = parsed.data;
+            if (input.status !== undefined) server.access.assertCan(user, name, 'move');
+            const editsSomething = [
+                input.title,
+                input.body,
+                input.acceptance,
+                input.labels,
+                input.priority,
+                input.assignee,
+                input.parentKey,
+            ].some((value) => value !== undefined);
+            if (editsSomething || input.status === undefined) server.access.assertCan(user, name, 'edit_issue');
             const patchBody: IssuePatch = {
-                title: parsed.data.title,
-                body: parsed.data.body,
-                acceptance: parsed.data.acceptance,
-                labels: parsed.data.labels,
-                status: parsed.data.status as IssueStatus | undefined,
-                priority: parsed.data.priority,
-                assignee: parsed.data.assignee,
-                parentKey: parsed.data.parentKey,
+                title: input.title,
+                body: input.body,
+                acceptance: input.acceptance,
+                labels: input.labels,
+                status: input.status as IssueStatus | undefined,
+                priority: input.priority,
+                assignee: input.assignee,
+                parentKey: input.parentKey,
             };
-            const data = repo().update(name, context.req.param('key') ?? '', patchBody);
+            const actor = actorId(server, context);
+            const data = repo().update(name, context.req.param('key') ?? '', patchBody, actor ?? undefined);
+            if (actor) {
+                server.repo.activity.create({
+                    project: name,
+                    task: data.key,
+                    actor,
+                    kind: 'issue.updated',
+                    message: `updated ${data.key}`,
+                });
+            }
             server.feed.check(true);
             return successResponse(context, HttpStatusCode.Ok, 'Issue updated', data);
         } catch (error) {
@@ -165,12 +219,28 @@ export function issuesHttpService(server: Server) {
 
     async function comment(context: Context) {
         try {
-            const name = project(context.req.param('project'));
-            const input = await body<{ body?: unknown; author?: unknown }>(context);
+            const user = currentUser(context);
+            const name = projectFor(context, 'comment');
+            const input = await body<{ body?: unknown }>(context);
             const text = typeof input.body === 'string' ? input.body : undefined;
             if (!text?.trim()) throw bad('comment text is required');
-            const author = (typeof input.author === 'string' && input.author) || 'you';
-            const data = repo().comment(name, context.req.param('key') ?? '', { author, body: text });
+            const author = displayName(user);
+            const actor = actorId(server, context);
+            const data = repo().comment(name, context.req.param('key') ?? '', {
+                author,
+                body: text,
+                authorKind: 'human',
+                authorUserId: actor,
+            });
+            if (actor) {
+                server.repo.activity.create({
+                    project: name,
+                    task: context.req.param('key') ?? '',
+                    actor,
+                    kind: 'issue.commented',
+                    message: `${author} commented`,
+                });
+            }
             server.feed.check(true);
             return successResponse(context, HttpStatusCode.Created, 'Comment added', data);
         } catch (error) {
@@ -180,11 +250,12 @@ export function issuesHttpService(server: Server) {
 
     async function addBlocker(context: Context) {
         try {
-            const name = project(context.req.param('project'));
+            const name = projectFor(context, 'edit_issue');
             const input = await body<{ key?: unknown }>(context);
             const blocker = typeof input.key === 'string' ? input.key : undefined;
             if (!blocker) throw bad('key is required');
-            const data = repo().addBlocker(name, context.req.param('key') ?? '', blocker);
+            const actor = actorId(server, context);
+            const data = repo().addBlocker(name, context.req.param('key') ?? '', blocker, actor ?? undefined);
             server.feed.check(true);
             return successResponse(context, HttpStatusCode.Ok, 'Blocker added', data);
         } catch (error) {
@@ -194,8 +265,14 @@ export function issuesHttpService(server: Server) {
 
     function removeBlocker(context: Context) {
         try {
-            const name = project(context.req.param('project'));
-            const data = repo().removeBlocker(name, context.req.param('key') ?? '', context.req.param('other') ?? '');
+            const name = projectFor(context, 'edit_issue');
+            const actor = actorId(server, context);
+            const data = repo().removeBlocker(
+                name,
+                context.req.param('key') ?? '',
+                context.req.param('other') ?? '',
+                actor ?? undefined
+            );
             server.feed.check(true);
             return successResponse(context, HttpStatusCode.Ok, 'Blocker removed', data);
         } catch (error) {
@@ -205,7 +282,7 @@ export function issuesHttpService(server: Server) {
 
     async function runAction(context: Context) {
         try {
-            const name = project(context.req.param('project'));
+            const name = projectFor(context, 'run');
             const key = context.req.param('key') ?? '';
             const parsed = runActionSchema.safeParse(await body<unknown>(context));
             if (!parsed.success) {
@@ -219,11 +296,23 @@ export function issuesHttpService(server: Server) {
             repo().require(name, key);
             const row = getProject(server.db, name);
             if (!row) throw bad(`unknown project: ${name}`, HttpStatusCode.NotFound);
+            const actor = actorId(server, context);
+            if (actor) {
+                server.repo.activity.create({
+                    project: name,
+                    task: key,
+                    actor,
+                    kind: 'run.requested',
+                    message: `${action} requested`,
+                    data: { action },
+                });
+            }
             const ctx: PipelineContext = {
                 db: server.db as Database,
                 registry: server.registry,
                 project: loadProject(row.path),
                 bus: server.bus,
+                actor: actor ?? undefined,
             };
             void (async () => {
                 try {

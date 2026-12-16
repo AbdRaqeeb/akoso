@@ -4,6 +4,7 @@ import { bad, errorResponse, serverErrorResponse, successResponse } from '../lib
 import { settingsPatchSchema } from '../lib/validations';
 import type { Router, Server } from '../types';
 import { HttpStatusCode } from '../types/enums';
+import { currentUser } from './context';
 
 export function settingsHttpService(server: Server) {
     function registerSettingsRoutes(router: Router) {
@@ -26,6 +27,7 @@ export function settingsHttpService(server: Server) {
         try {
             const name = context.req.query('project') ?? '';
             if (!name) throw bad('project is required');
+            server.access.assertCan(currentUser(context), name, 'settings');
             const row = getProject(server.db, name);
             if (!row) throw bad(`unknown project: ${name}`, HttpStatusCode.NotFound);
             return successResponse(context, HttpStatusCode.Ok, 'Settings read', payload(name, row.path));
@@ -37,6 +39,7 @@ export function settingsHttpService(server: Server) {
     async function patch(context: Context) {
         try {
             const name = context.req.param('project') ?? '';
+            server.access.assertCan(currentUser(context), name, 'settings');
             const row = getProject(server.db, name);
             if (!row) throw bad(`unknown project: ${name}`, HttpStatusCode.NotFound);
             const parsed = settingsPatchSchema.safeParse(await context.req.json());

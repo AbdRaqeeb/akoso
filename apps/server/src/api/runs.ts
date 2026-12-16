@@ -5,6 +5,7 @@ import type { Context } from 'hono';
 import { bad, serverErrorResponse, successResponse } from '../lib/response';
 import type { Router, Server } from '../types';
 import { HttpStatusCode } from '../types/enums';
+import { currentUser } from './context';
 
 const RUN_FILES = new Set(['brief.md', 'verify.md', 'diff.patch', 'notes.md']);
 
@@ -21,13 +22,28 @@ export function runsHttpService(server: Server) {
         return Number.isInteger(n) ? server.services.run.get(n) : undefined;
     }
 
+    function accessibleRun(context: Context): Run {
+        const run = byId(context.req.param('id') ?? '');
+        if (!run) throw bad(`no run ${context.req.param('id') ?? ''}`, HttpStatusCode.NotFound);
+        server.access.assertCan(currentUser(context), run.project, 'view');
+        return run;
+    }
+
     function list(context: Context) {
         try {
             const q = context.req.query();
             const limit = q.limit === undefined ? undefined : Number(q.limit);
             if (limit !== undefined && (!Number.isInteger(limit) || limit < 1))
                 throw bad('limit must be a positive integer');
-            const data = server.services.run.list({ project: q.project, task: q.task, limit });
+            const user = currentUser(context);
+            let data: Run[];
+            if (q.project) {
+                server.access.assertCan(user, q.project, 'view');
+                data = server.services.run.list({ project: q.project, task: q.task, limit });
+            } else {
+                const visible = server.access.visibleProjects(user);
+                data = server.services.run.list({ projects: visible, task: q.task, limit });
+            }
             return successResponse(context, HttpStatusCode.Ok, 'Runs listed', data);
         } catch (error) {
             return serverErrorResponse(context, '[RunsHttpService][List]', error);
@@ -36,8 +52,7 @@ export function runsHttpService(server: Server) {
 
     function get(context: Context) {
         try {
-            const run = byId(context.req.param('id') ?? '');
-            if (!run) throw bad(`no run ${context.req.param('id') ?? ''}`, HttpStatusCode.NotFound);
+            const run = accessibleRun(context);
             const data = { ...run, events: run.artifactDir ? server.services.run.readEvents(run.artifactDir, 0) : [] };
             return successResponse(context, HttpStatusCode.Ok, 'Run found', data);
         } catch (error) {
@@ -47,8 +62,7 @@ export function runsHttpService(server: Server) {
 
     function events(context: Context) {
         try {
-            const run = byId(context.req.param('id') ?? '');
-            if (!run) throw bad(`no run ${context.req.param('id') ?? ''}`, HttpStatusCode.NotFound);
+            const run = accessibleRun(context);
             const afterRaw = context.req.query('after');
             const after = afterRaw === undefined ? 0 : Number(afterRaw);
             if (!Number.isInteger(after) || after < 0) throw bad('after must be a non-negative integer');
@@ -61,8 +75,7 @@ export function runsHttpService(server: Server) {
 
     function file(context: Context) {
         try {
-            const run = byId(context.req.param('id') ?? '');
-            if (!run) throw bad(`no run ${context.req.param('id') ?? ''}`, HttpStatusCode.NotFound);
+            const run = accessibleRun(context);
             const name = context.req.param('name') ?? '';
             if (!RUN_FILES.has(name)) throw bad(`file not allowed: ${name}`, HttpStatusCode.NotFound);
             if (!run.artifactDir) throw bad(`no ${name}`, HttpStatusCode.NotFound);

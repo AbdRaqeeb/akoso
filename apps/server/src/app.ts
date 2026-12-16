@@ -2,22 +2,29 @@
  * The HTTP API. JSON in and out; every body is `{ message, data }`.
  *
  *   GET    /api/health
- *   GET    /api/projects                              with issue counts per status
+ *   ALL    /api/auth/*                                better-auth (login, logout, …)
+ *   GET    /api/me /api/setup                         current user / first-run setup
+ *   POST   /api/setup /api/logout
+ *   GET    /api/projects                              visible projects with issue counts
+ *   DELETE /api/projects/:project                     owner/admin remove
+ *   GET    /api/projects/:project/members             project members
  *   GET    /api/issues?project=&status=&label=&assignee=&q=
  *   POST   /api/projects/:project/issues              create
  *   GET    /api/projects/:project/issues/:key         with comments
- *   PATCH  /api/projects/:project/issues/:key         edit (status, priority, …)
+ *   PATCH  /api/projects/:project/issues/:key         edit or move (status)
  *   POST   /api/projects/:project/issues/reorder      { keys } in their new order
  *   POST   /api/projects/:project/issues/:key/comments
  *   POST   /api/projects/:project/issues/:key/blockers        { key }
  *   DELETE /api/projects/:project/issues/:key/blockers/:other
  *   POST   /api/projects/:project/issues/:key/run     start an action in the background
- *   GET    /api/runs?project=&task=                   runs and events
+ *   GET    /api/runs?project=&task=                   visible runs and events
  *   GET    /api/activity /api/git /api/settings       dashboard pages
  *   GET    /api/changes                               server-sent events: "change" on any write
  */
 
 import { join, normalize, sep } from 'node:path';
+import { type AuthConfig, type EmailService, newAuth, newAuthAdmin, newLogEmailService } from '@akoso/auth';
+import { loadSettings } from '@akoso/config';
 import type { EventBus, Registry } from '@akoso/core';
 import { createRepositories, createServices, newEventBus, newRegistry } from '@akoso/core';
 import type { Database } from '@akoso/db';
@@ -25,10 +32,11 @@ import { isAppError, logger } from '@akoso/shared';
 import { Hono } from 'hono';
 import { HTTPException } from 'hono/http-exception';
 import * as httpServices from './api';
-import { authMiddleware, loadToken } from './api/middlewares';
+import { loadToken, requireUser, tokenFile } from './api/middlewares';
 import { type ChangeFeed, newChangeFeed } from './changes';
+import { statusForCode } from './lib/response';
 import { logRequestMiddleware, requestId } from './log';
-import { HttpStatusCode } from './types/enums';
+import { project as appProject } from './project';
 import type { Server } from './types/server';
 
 export interface ApplicationOptions {
@@ -40,16 +48,16 @@ export interface ApplicationOptions {
     /** Built dashboard (index.html + assets). Omit to serve the API only. */
     webDir?: string;
     version: string;
-    /** Current access token ('' = open). Read per request. Omit to read the token file. */
+    /** Current old shared access token ('' = none). Read per request. Omit to read the token file. */
     token?: () => string;
-}
-
-function statusForCode(code: string): number {
-    if (code.endsWith('/not-found')) return HttpStatusCode.NotFound;
-    if (code.endsWith('/conflict')) return HttpStatusCode.Conflict;
-    if (code.endsWith('/invalid')) return HttpStatusCode.BadRequest;
-    if (code.endsWith('/unauthorized')) return HttpStatusCode.Unauthorized;
-    return HttpStatusCode.InternalServerError;
+    /** Settings for auth; defaults to the user's settings file. */
+    config?: AuthConfig;
+    email?: EmailService;
+    secret?: string;
+    secretFile?: string;
+    setupCodeFile?: string;
+    legacyTokenFile?: string;
+    env?: Record<string, string | undefined>;
 }
 
 /** Build the application, its router and the services it exposes. */
@@ -61,6 +69,24 @@ export function createApplication(opts: ApplicationOptions): Server {
 
     const repo = createRepositories(db);
     const services = createServices(repo, { bus });
+    const config = opts.config ?? loadSettings();
+    const auth = newAuth({
+        db,
+        config,
+        email: opts.email ?? newLogEmailService(),
+        project: { name: appProject.name, cookieName: appProject.cookieName },
+        secret: opts.secret,
+        secretFile: opts.secretFile,
+        setupCodeFile: opts.setupCodeFile,
+        env: opts.env,
+    });
+    const authAdmin = newAuthAdmin({
+        db,
+        bundle: auth,
+        access: services.access,
+        legacyTokenFile: opts.legacyTokenFile ?? tokenFile(),
+        setupCodeFile: opts.setupCodeFile ?? auth.setupCodeFile,
+    });
 
     const app = new Hono();
     const router = new Hono();
@@ -71,12 +97,15 @@ export function createApplication(opts: ApplicationOptions): Server {
         db,
         repo,
         services,
+        access: services.access,
+        auth,
+        authAdmin,
         feed,
         bus,
         registry,
         webDir: opts.webDir,
         version: opts.version,
-        token: opts.token,
+        token: opts.token ?? loadToken,
     };
 
     app.onError((error, c) => {
@@ -95,9 +124,20 @@ export function createApplication(opts: ApplicationOptions): Server {
 
     app.use('*', requestId());
     app.use('*', logRequestMiddleware());
-    app.use('*', authMiddleware(opts.token ?? loadToken));
+    app.use(
+        '*',
+        requireUser({
+            auth,
+            authAdmin,
+            access: services.access,
+            token: opts.token ?? loadToken,
+        })
+    );
 
+    httpServices.authHttpService(server).registerAuthRoutes(router);
+    httpServices.usersHttpService(server).registerUserRoutes(router);
     httpServices.projectsHttpService(server).registerProjectRoutes(router);
+    httpServices.membersHttpService(server).registerMemberRoutes(router);
     httpServices.issuesHttpService(server).registerIssueRoutes(router);
     httpServices.runsHttpService(server).registerRunRoutes(router);
     httpServices.activityHttpService(server).registerActivityRoutes(router);
@@ -126,6 +166,10 @@ export function createApplication(opts: ApplicationOptions): Server {
                 headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache' },
             });
         });
+    } else {
+        for (const path of ['/login', '/setup', '/invite/*', '/reset/*']) {
+            app.get(path, (c) => c.text('Dashboard not built. Run `bun run build:web`.', 503));
+        }
     }
     return server;
 }

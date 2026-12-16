@@ -215,6 +215,21 @@ export function newAccessRepository({ DB }: { DB: Database }): AccessRepository 
         return { id: input.id, name: input.name, slug: input.slug, createdAt };
     }
 
+    function addWorkspaceMember(workspaceId: string, userId: string, role = 'member'): void {
+        const existing = db
+            .query('SELECT 1 AS hit FROM member WHERE "organizationId" = ? AND "userId" = ?')
+            .get(workspaceId, userId);
+        if (existing) return;
+        const memberId = randomBytes(16).toString('hex');
+        db.run('INSERT INTO member (id, organizationId, userId, role, createdAt) VALUES (?, ?, ?, ?, ?)', [
+            memberId,
+            workspaceId,
+            userId,
+            role,
+            nowIso(),
+        ]);
+    }
+
     return {
         projectExists,
         projectWorkspaceId,
@@ -236,5 +251,6 @@ export function newAccessRepository({ DB }: { DB: Database }): AccessRepository 
         findWorkspaceForUser,
         getWorkspaceBySlug,
         createWorkspace,
+        addWorkspaceMember,
     };
 }

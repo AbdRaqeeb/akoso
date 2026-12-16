@@ -48,12 +48,17 @@ export function newActivityRepository({ DB }: { DB: Database }): ActivityReposit
         return toActivity(row);
     }
 
-    function list(filter: { project?: string; limit?: number } = {}): Activity[] {
+    function list(filter: { project?: string; projects?: string[]; limit?: number } = {}): Activity[] {
         const where: string[] = [];
         const args: (string | number)[] = [];
         if (filter.project) {
             where.push('project = ?');
             args.push(filter.project);
+        }
+        if (filter.projects) {
+            if (!filter.projects.length) return [];
+            where.push(`project IN (${filter.projects.map(() => '?').join(',')})`);
+            args.push(...filter.projects);
         }
         const sql = `SELECT * FROM activity ${where.length ? `WHERE ${where.join(' AND ')}` : ''} ORDER BY id DESC LIMIT ?`;
         return (db.query(sql).all(...args, filter.limit ?? 100) as Row[]).map(toActivity);

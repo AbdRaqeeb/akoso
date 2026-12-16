@@ -8,6 +8,7 @@
         ".": "./src/index.ts"
     },
     "dependencies": {
+        "@akoso/auth": "workspace:*",
         "@akoso/config": "workspace:*",
         "@akoso/core": "workspace:*",
         "@akoso/db": "workspace:*",

@@ -1,8 +1,16 @@
+import type { AuthConfig, EmailService } from '@akoso/auth';
 import type { EventBus, Registry } from '@akoso/core';
 import { openDb } from '@akoso/db';
 import { createApplication } from './app';
 import { newChangeFeed } from './changes';
 
+export {
+    clearSetupCode,
+    ensureSetupCode,
+    loadSetupCode,
+    setupCodePath,
+    verifySetupCode,
+} from '@akoso/auth';
 export { COOKIE, clearToken, isLoopback, loadToken, newToken, sessionValue, tokenFile } from './api/middlewares/auth';
 export { createApplication } from './app';
 export { type ChangeFeed, newChangeFeed } from './changes';
@@ -16,6 +24,13 @@ export interface ServeOptions {
     registry?: Registry;
     dbPath?: string;
     token?: () => string;
+    config?: AuthConfig;
+    email?: EmailService;
+    secret?: string;
+    secretFile?: string;
+    setupCodeFile?: string;
+    legacyTokenFile?: string;
+    env?: Record<string, string | undefined>;
 }
 
 /** Start the dashboard server. Returns a handle to stop it. */
@@ -31,9 +46,21 @@ export function startServer(opts: ServeOptions) {
         webDir: opts.webDir,
         version: opts.version,
         token: opts.token,
+        config: opts.config,
+        email: opts.email,
+        secret: opts.secret,
+        secretFile: opts.secretFile,
+        setupCodeFile: opts.setupCodeFile,
+        legacyTokenFile: opts.legacyTokenFile,
+        env: opts.env,
     });
     // idleTimeout 0: server-sent event streams stay open.
-    const server = Bun.serve({ hostname: opts.host, port: opts.port, fetch: app.fetch, idleTimeout: 0 });
+    const server = Bun.serve({
+        hostname: opts.host,
+        port: opts.port,
+        fetch: (request, srv) => app.fetch(request, { remoteAddress: srv.requestIP(request)?.address ?? '' }),
+        idleTimeout: 0,
+    });
     return {
         url: `http://${opts.host.includes(':') ? `[${opts.host}]` : opts.host}:${server.port}`,
         port: server.port,

@@ -72,12 +72,17 @@ export function newRunRepository({ DB }: RunStore): RunRepository {
         return row ? toRun(row) : undefined;
     }
 
-    function list(filter: { project?: string; task?: string; limit?: number } = {}): Run[] {
+    function list(filter: { project?: string; projects?: string[]; task?: string; limit?: number } = {}): Run[] {
         const where: string[] = [];
         const args: (string | number)[] = [];
         if (filter.project) {
             where.push('project = ?');
             args.push(filter.project);
+        }
+        if (filter.projects) {
+            if (!filter.projects.length) return [];
+            where.push(`project IN (${filter.projects.map(() => '?').join(',')})`);
+            args.push(...filter.projects);
         }
         if (filter.task) {
             where.push('task = ?');

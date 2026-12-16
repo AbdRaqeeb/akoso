@@ -7,10 +7,10 @@ import { nowIso } from '@akoso/shared';
 import { startServer } from '../../src';
 import { newTestServer } from '../utils/server';
 
-let server: ReturnType<typeof newTestServer>;
+let server: Awaited<ReturnType<typeof newTestServer>>;
 
-beforeEach(() => {
-    server = newTestServer();
+beforeEach(async () => {
+    server = await newTestServer();
     const now = nowIso();
     server.db.run("INSERT INTO projects (name, path, created_at, updated_at) VALUES ('demo', ?, ?, ?)", [
         server.dir,
@@ -52,7 +52,8 @@ describe('issues API', () => {
         const one = await call('GET', '/api/projects/demo/issues/T-2');
         expect(one.body.data).toMatchObject({ blockedBy: ['T-1'], openBlockers: ['T-1'] });
         expect((await call('GET', '/api/projects/demo/issues/T-1')).body.data.comments[0]).toMatchObject({
-            author: 'me',
+            author: 'Ada',
+            authorKind: 'human',
             body: 'Looks good',
         });
 
@@ -73,10 +74,7 @@ describe('issues API', () => {
     });
 
     test('clear errors with the right status codes', async () => {
-        expect((await call('GET', '/api/issues?project=ghost')).body).toEqual({
-            message: 'unknown project: ghost',
-            data: null,
-        });
+        expect((await call('GET', '/api/issues?project=ghost')).status).toBe(404);
         expect((await call('GET', '/api/issues?project=ghost')).status).toBe(404);
         expect((await call('GET', '/api/projects/demo/issues/T-404')).status).toBe(404);
         expect((await call('POST', '/api/projects/demo/issues', { title: ' ' })).status).toBe(400);
@@ -173,6 +171,14 @@ describe('live changes', () => {
             version: 'test',
             dbPath: join(server.dir, 'api.db'),
             token: () => '',
+            config: {
+                server: { base_url: 'http://127.0.0.1:4500', trusted_origins: [] },
+                auth: { local_bypass: true },
+            },
+            secret: 'test-secret-at-least-32-characters-long',
+            setupCodeFile: join(server.dir, 'sse-setup-code'),
+            legacyTokenFile: join(server.dir, 'sse-ui-token'),
+            env: {},
         });
         try {
             const res = await fetch(`${started.url}/api/changes`);

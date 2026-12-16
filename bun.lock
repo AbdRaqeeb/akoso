@@ -79,6 +79,7 @@
       "name": "@akoso/server",
       "version": "0.1.0",
       "dependencies": {
+        "@akoso/auth": "workspace:*",
         "@akoso/config": "workspace:*",
         "@akoso/core": "workspace:*",
         "@akoso/db": "workspace:*",
@@ -121,6 +122,7 @@
       "name": "@akoso/auth",
       "version": "0.1.0",
       "dependencies": {
+        "@akoso/core": "workspace:*",
         "@akoso/db": "workspace:*",
         "@akoso/shared": "workspace:*",
         "@better-auth/api-key": "1.7.30",

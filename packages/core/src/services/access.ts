@@ -112,14 +112,20 @@ export function newAccessService(repo: Pick<Repository, 'access'>): AccessServic
         if (!access.getUser(admin.id)) throw appError('user/not-found', `no user ${admin.id}`);
         let workspace = access.findWorkspaceForUser(admin.id);
         if (!workspace) {
-            const label = admin.name?.trim() || admin.email?.trim() || 'Admin';
-            const name = `${label}'s workspace`;
-            workspace = access.createWorkspace({
-                id: randomBytes(16).toString('hex'),
-                name,
-                slug: uniqueSlug(access, name),
-                ownerId: admin.id,
-            });
+            const existing = access.listWorkspaces()[0];
+            if (existing) {
+                access.addWorkspaceMember(existing.id, admin.id, 'owner');
+                workspace = existing;
+            } else {
+                const label = admin.name?.trim() || admin.email?.trim() || 'Admin';
+                const name = `${label}'s workspace`;
+                workspace = access.createWorkspace({
+                    id: randomBytes(16).toString('hex'),
+                    name,
+                    slug: uniqueSlug(access, name),
+                    ownerId: admin.id,
+                });
+            }
         }
         for (const project of access.projectsWithoutWorkspace()) {
             access.setProjectWorkspace(project.name, workspace.id);

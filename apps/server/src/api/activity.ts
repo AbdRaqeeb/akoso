@@ -3,6 +3,7 @@ import type { Context } from 'hono';
 import { serverErrorResponse, successResponse } from '../lib/response';
 import type { Router, Server } from '../types';
 import { HttpStatusCode } from '../types/enums';
+import { currentUser } from './context';
 
 export function activityHttpService(server: Server) {
     function registerActivityRoutes(router: Router) {
@@ -13,7 +14,15 @@ export function activityHttpService(server: Server) {
         try {
             const q = context.req.query();
             const limit = Math.min(Math.max(Number(q.limit ?? 300) || 300, 1), 1000);
-            const runs = server.services.run.list({ project: q.project, limit: 1000 });
+            const user = currentUser(context);
+            let runs: Run[];
+            if (q.project) {
+                server.access.assertCan(user, q.project, 'view');
+                runs = server.services.run.list({ project: q.project, limit: 1000 });
+            } else {
+                const visible = server.access.visibleProjects(user);
+                runs = server.services.run.list({ projects: visible, limit: 1000 });
+            }
             const tone = (run: Run): 'good' | 'bad' | 'warn' | 'info' => {
                 if (['merged', 'passed'].includes(run.state)) return 'good';
                 if (['failed', 'needs-human'].includes(run.state)) return 'bad';
@@ -32,6 +41,7 @@ export function activityHttpService(server: Server) {
                     task: run.task,
                     tone: tone(run),
                     text: label(run),
+                    actor: run.createdBy ?? null,
                 }))
                 .sort((a, b) => b.ts.localeCompare(a.ts))
                 .slice(0, limit);

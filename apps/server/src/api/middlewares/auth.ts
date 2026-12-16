@@ -1,18 +1,19 @@
 /**
- * Access token for the dashboard when other devices can reach it (ported
- * from Agent Room).
+ * Request authentication and authorization context.
  *
- * The token lives in `<config>/ui-token` (mode 0600) or in AKOSO_TOKEN.
- * When a token exists every request needs it: a session cookie (set by the
- * login page), an `Authorization: Bearer` header, or a one-time `?token=`
- * link that sets the cookie and redirects. Without a token the dashboard is
- * open, which `akoso ui` only allows on a loopback address.
+ * - Better-auth session cookie or API key (`Authorization: Bearer`) when users exist.
+ * - Local bypass on loopback when `auth.local_bypass` is on (acts as the instance admin).
+ * - The old shared `ui-token` / AKOSO_TOKEN only works before the admin exists;
+ *   after setup it is refused with a message to sign in or use an API key.
+ * - No users means the setup flow is required; loopback is not an admin yet.
  */
 
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { chmodSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { isIP } from 'node:net';
 import { dirname, join } from 'node:path';
+import type { AuthAdmin, AuthBundle } from '@akoso/auth';
+import { type AccessService, type AccessUser, isInstanceAdmin } from '@akoso/core';
 import { configDir } from '@akoso/shared';
 import type { Context, MiddlewareHandler } from 'hono';
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
@@ -20,6 +21,14 @@ import { project } from '../../project';
 
 export const COOKIE = project.cookieName;
 const COOKIE_MAX_AGE = 60 * 60 * 24 * 90;
+
+export const USER_KEY = 'user';
+export const LEGACY_USER: AccessUser = {
+    id: 'legacy-token',
+    name: 'Legacy token',
+    email: '',
+    role: 'admin',
+};
 
 export const tokenFile = () => join(configDir(), project.tokenFileName);
 
@@ -66,6 +75,26 @@ export function isLoopback(host: string): boolean {
     if (isIP(bare) === 4) return bare.startsWith('127.');
     if (isIP(bare) === 6) return bare === '::1' || bare.toLowerCase().startsWith('::ffff:127.');
     return false;
+}
+
+function hostnameOf(host: string): string {
+    const trimmed = host.trim();
+    if (trimmed.startsWith('[')) {
+        const end = trimmed.indexOf(']');
+        return end > 0 ? trimmed.slice(0, end + 1) : trimmed;
+    }
+    const first = trimmed.indexOf(':');
+    if (first > 0 && first === trimmed.lastIndexOf(':')) return trimmed.slice(0, first);
+    return trimmed;
+}
+
+/** Loopback comes from the socket when available, otherwise from the request host (tests). */
+export function requestIsLoopback(c: Context): boolean {
+    const env = c.env as { remoteAddress?: string } | undefined;
+    if (env && typeof env.remoteAddress === 'string' && env.remoteAddress) return isLoopback(env.remoteAddress);
+    const url = new URL(c.req.url);
+    const host = c.req.header('x-forwarded-host') ?? c.req.header('host') ?? url.host;
+    return isLoopback(hostnameOf(host)) || isLoopback(url.hostname);
 }
 
 const same = (a: string, b: string) => {
@@ -122,6 +151,10 @@ function bearer(c: Context): string {
     return header.toLowerCase().startsWith('bearer ') ? header.slice(7).trim() : '';
 }
 
+function hasBearer(c: Context): boolean {
+    return (c.req.header('authorization') ?? '').toLowerCase().startsWith('bearer ');
+}
+
 function sameOrigin(c: Context): boolean {
     // SameSite=Lax keeps the cookie off cross-site posts; this also refuses
     // cross-origin writes that carry a bearer token.
@@ -147,25 +180,79 @@ function startSession(c: Context, token: string) {
     });
 }
 
-/** Login, logout and the gate in front of everything else. `token()` is read per request so rotation applies at once. */
-export function authMiddleware(token: () => string = loadToken): MiddlewareHandler {
+function isPublicApi(path: string): boolean {
+    return (
+        path === '/api/health' ||
+        path === '/api/auth' ||
+        path.startsWith('/api/auth/') ||
+        path === '/api/setup' ||
+        path.startsWith('/api/setup/') ||
+        path.startsWith('/api/invites/') ||
+        path.startsWith('/api/password-reset/') ||
+        path.startsWith('/api/reset-password/') ||
+        path.startsWith('/api/reset/')
+    );
+}
+
+function isPublicPage(path: string): boolean {
+    return path === '/login' || path === '/setup' || path.startsWith('/invite/') || path.startsWith('/reset/');
+}
+
+const OLD_TOKEN_MESSAGE =
+    'The old access token no longer works after setup. Log in on the login page with your email and password, or use an API key.';
+const INVALID_API_KEY_MESSAGE =
+    'invalid API key. The old access token no longer works after setup; log in on the login page or use a valid API key.';
+
+export interface RequireUserOptions {
+    auth: AuthBundle;
+    authAdmin: AuthAdmin;
+    access: AccessService;
+    token?: () => string;
+}
+
+/** Authenticate every request and put the current user on the context. */
+export function requireUser(options: RequireUserOptions): MiddlewareHandler {
+    const authAdmin = options.authAdmin;
+    const token = options.token ?? loadToken;
+
+    function setUser(c: Context, user: AccessUser): void {
+        c.set(USER_KEY, user);
+    }
+
+    function reject(c: Context, path: string, url: URL, message: string, status = 401): Response {
+        if (path.startsWith('/api/')) return c.json({ message, data: null }, status as 401);
+        return c.redirect(`/login?next=${encodeURIComponent(path + url.search)}`, 303);
+    }
+
+    function rejectOldToken(c: Context, path: string, method: string, message = OLD_TOKEN_MESSAGE): Response {
+        if (method === 'POST' && path === '/login') return c.html(loginPage('/', message), 401);
+        if (path.startsWith('/api/')) return c.json({ message, data: null }, 401);
+        return c.redirect('/login?error=old-token', 303);
+    }
+
     return async (c, next) => {
         const method = c.req.method;
         const url = new URL(c.req.url);
         const path = url.pathname;
-        if (method !== 'GET' && method !== 'HEAD' && !sameOrigin(c)) {
+
+        if (method !== 'GET' && method !== 'HEAD' && !path.startsWith('/api/auth/') && !sameOrigin(c)) {
             return c.json({ message: 'cross-origin request refused', data: null }, 403);
         }
-        const current = token();
+
         if (path === '/logout' && method === 'POST') {
             deleteCookie(c, COOKIE, { path: '/' });
             return c.redirect('/login', 303);
         }
+
+        const hasUsers = authAdmin.userCount() > 0;
+        const current = token();
+
         if (path === '/login') {
             if (method === 'POST') {
                 const form = await c.req.parseBody().catch(() => ({}) as Record<string, unknown>);
                 const given = String(form.token ?? '').trim();
                 const target = safeNext(String(form.next ?? '/'));
+                if (hasUsers) return c.html(loginPage(target, OLD_TOKEN_MESSAGE), 401);
                 if (!current) return c.redirect(target, 303);
                 if (!check(current, { query: given })) {
                     await Bun.sleep(1000); // slow down guessing
@@ -174,19 +261,84 @@ export function authMiddleware(token: () => string = loadToken): MiddlewareHandl
                 startSession(c, current);
                 return c.redirect(target, 303);
             }
-            return c.html(loginPage(safeNext(url.searchParams.get('next') ?? '/')));
+            if (!hasUsers) return c.html(loginPage(safeNext(url.searchParams.get('next') ?? '/')));
+            return next();
         }
-        if (!current || path === '/api/health') return next();
 
-        const link = url.searchParams.get('token');
-        if (link && method === 'GET' && check(current, { query: link })) {
-            url.searchParams.delete('token');
-            startSession(c, current);
-            c.header('cache-control', 'no-store');
-            return c.redirect(url.pathname + url.search, 303);
+        if (isPublicApi(path)) return next();
+        if (isPublicPage(path)) {
+            if (path === '/setup' && hasUsers) return c.redirect('/', 303);
+            return next();
         }
-        if (check(current, { cookie: getCookie(c, COOKIE), bearer: bearer(c) })) return next();
+
+        if (!hasUsers) {
+            const link = url.searchParams.get('token');
+            if (current && link && method === 'GET' && check(current, { query: link })) {
+                url.searchParams.delete('token');
+                startSession(c, current);
+                c.header('cache-control', 'no-store');
+                return c.redirect(url.pathname + url.search, 303);
+            }
+            const accepted =
+                Boolean(current) &&
+                check(current, {
+                    cookie: getCookie(c, COOKIE),
+                    bearer: bearer(c),
+                    query: link ?? undefined,
+                });
+            if (accepted) {
+                setUser(c, LEGACY_USER);
+                return next();
+            }
+            const presented = Boolean(bearer(c) || getCookie(c, COOKIE) || url.searchParams.get('token'));
+            const message = presented ? 'unauthorized' : 'setup required: create the admin user first';
+            if (path.startsWith('/api/')) return c.json({ message, data: null }, 401);
+            return c.redirect(`/setup?next=${encodeURIComponent(path + url.search)}`, 303);
+        }
+
+        // Users exist: session cookie, then API key, then local bypass.
+        const sessionUser = await authAdmin.session(c.req.raw.headers);
+        if (sessionUser) {
+            setUser(c, sessionUser);
+            return next();
+        }
+
+        if (hasBearer(c)) {
+            const key = bearer(c);
+            if (current && key && same(key, current)) return rejectOldToken(c, path, method);
+            if (key) {
+                const apiKeyUser = await authAdmin.verifyApiKey(key);
+                if (apiKeyUser) {
+                    setUser(c, apiKeyUser);
+                    return next();
+                }
+            }
+            return reject(c, path, url, INVALID_API_KEY_MESSAGE);
+        }
+
+        const cookieToken = getCookie(c, COOKIE);
+        const queryToken = url.searchParams.get('token');
+        if (
+            current &&
+            ((cookieToken && check(current, { cookie: cookieToken })) ||
+                (queryToken && check(current, { query: queryToken })))
+        ) {
+            return rejectOldToken(c, path, method);
+        }
+
+        if (options.auth.localBypass && requestIsLoopback(c)) {
+            const users = authAdmin.users();
+            const admin = users.find((u) => isInstanceAdmin(u)) ?? users[0];
+            if (admin) {
+                setUser(c, admin);
+                return next();
+            }
+        }
+
         if (path.startsWith('/api/')) return c.json({ message: 'unauthorized', data: null }, 401);
         return c.redirect(`/login?next=${encodeURIComponent(path + url.search)}`, 303);
     };
 }
+
+/** @deprecated use requireUser; kept as an alias during the T9b transition. */
+export const authMiddleware = requireUser;

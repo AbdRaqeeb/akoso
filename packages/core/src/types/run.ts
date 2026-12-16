@@ -53,7 +53,7 @@ export interface RunUpdate {
 export interface RunRepository {
     create(input: RunCreate): Run;
     get(id: number): Run | undefined;
-    list(filter?: { project?: string; task?: string; limit?: number }): Run[];
+    list(filter?: { project?: string; projects?: string[]; task?: string; limit?: number }): Run[];
     update(id: number, patch: RunUpdate): Run;
 }
 

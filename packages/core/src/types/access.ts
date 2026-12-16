@@ -100,6 +100,7 @@ export interface AccessRepository {
     findWorkspaceForUser(userId: string): Workspace | null;
     getWorkspaceBySlug(slug: string): Workspace | null;
     createWorkspace(input: CreateWorkspaceInput): Workspace;
+    addWorkspaceMember(workspaceId: string, userId: string, role?: string): void;
 }
 
 export interface AccessService {

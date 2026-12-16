@@ -8,14 +8,24 @@ import { HttpStatusCode } from '../types';
 
 const status = (code: HttpStatusCode) => code as ContentfulStatusCode;
 
+/** Map an app error code to an HTTP status in one place. */
+export function statusForCode(code: string): HttpStatusCode {
+    if (code.endsWith('/not-found')) return HttpStatusCode.NotFound;
+    if (code.endsWith('/conflict')) return HttpStatusCode.Conflict;
+    if (code.endsWith('/forbidden')) return HttpStatusCode.Forbidden;
+    if (code.endsWith('/invalid')) return HttpStatusCode.BadRequest;
+    if (code.endsWith('/unauthorized')) return HttpStatusCode.Unauthorized;
+    return HttpStatusCode.InternalServerError;
+}
+
 export function successResponse(context: Context, statusCode: HttpStatusCode, message: string, data?: unknown) {
     context.status(status(statusCode));
     return context.json({ message, data });
 }
 
-export function errorResponse(context: Context, statusCode: HttpStatusCode, message: string) {
+export function errorResponse(context: Context, statusCode: HttpStatusCode, message: string, data: unknown = null) {
     context.status(status(statusCode));
-    return context.json({ message, data: null });
+    return context.json({ message, data });
 }
 
 /** Throw this to fail a request; `createApplication` maps it to `{ message, data }`. */

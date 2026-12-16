@@ -10,10 +10,13 @@ import { type BetterAuthOptions, betterAuth } from 'better-auth';
 import { admin, organization } from 'better-auth/plugins';
 import { newLogEmailService } from './email';
 import { resolveAuthSecret } from './secret';
+import { setupCodePath } from './setup';
 import type { AuthConfig, AuthProject, EmailMessage, EmailService, SocialCredentials } from './types';
 
+export { type NewAuthAdminOptions, newAuthAdmin } from './admin';
 export * from './email';
 export * from './secret';
+export * from './setup';
 export * from './types';
 
 export const DEFAULT_BASE_URL = 'http://127.0.0.1:4500';
@@ -35,6 +38,8 @@ export interface NewAuthOptions {
     secretFile?: string;
     /** Override for tests; defaults to process.env. */
     env?: Record<string, string | undefined>;
+    /** Override for tests; defaults to `<state dir>/setup-code`. */
+    setupCodeFile?: string;
 }
 
 export interface AuthHandlers {
@@ -76,6 +81,7 @@ export function newAuth(options: NewAuthOptions) {
     const localBypass = config.auth?.local_bypass ?? true;
     const secret = options.secret ?? resolveAuthSecret({ config, env, file: options.secretFile });
     const email = options.email ?? newLogEmailService();
+    const setupCodeFile = options.setupCodeFile ?? setupCodePath();
 
     const handlers: AuthHandlers = {
         async sendResetPassword({ user, url }) {
@@ -126,7 +132,7 @@ export function newAuth(options: NewAuthOptions) {
             useSecureCookies: secureCookies,
             crossSubDomainCookies: { enabled: false },
         },
-        plugins: [admin(), organization(), apiKey()],
+        plugins: [admin(), organization(), apiKey({ rateLimit: { enabled: false } })],
     } satisfies BetterAuthOptions;
 
     const auth = betterAuth(authOptions);
@@ -136,12 +142,16 @@ export function newAuth(options: NewAuthOptions) {
         email,
         secret,
         baseURL,
+        appName: project.name,
         trustedOrigins,
         secureCookies,
         localBypass,
         cookieName: project.cookieName,
         cookiePrefix,
+        setupCodeFile,
         handlers,
+        handler: (request: Request) => auth.handler(request),
+        api: auth.api,
     };
 }
 

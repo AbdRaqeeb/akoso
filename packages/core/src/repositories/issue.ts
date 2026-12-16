@@ -124,6 +124,11 @@ export function newIssueRepository({ DB }: IssueStore): IssueRepository {
             where.push('i.project = ?');
             params.push(filter.project);
         }
+        if (filter.projects) {
+            if (!filter.projects.length) return [];
+            where.push(`i.project IN (${filter.projects.map(() => '?').join(',')})`);
+            params.push(...filter.projects);
+        }
         if (filter.status) {
             const statuses = (Array.isArray(filter.status) ? filter.status : [filter.status]).map(checkStatus);
             where.push(`i.status IN (${statuses.map(() => '?').join(',')})`);
@@ -307,16 +312,32 @@ export function newIssueRepository({ DB }: IssueStore): IssueRepository {
         return db.run('DELETE FROM issues WHERE project = ? AND key = ?', [project, key]).changes > 0;
     }
 
-    function addBlocker(project: string, key: string, blockerKey: string): Issue {
-        writeTx(db, () => addBlockerById(project, idOf(project, key), idOf(project, blockerKey)));
+    function touch(id: number, actor?: string): void {
+        db.run('UPDATE issues SET updated_by = COALESCE(?, updated_by), updated_at = ? WHERE id = ?', [
+            actor ?? null,
+            nowIso(),
+            id,
+        ]);
+    }
+
+    function addBlocker(project: string, key: string, blockerKey: string, actor?: string): Issue {
+        const issueId = idOf(project, key);
+        writeTx(db, () => {
+            addBlockerById(project, issueId, idOf(project, blockerKey));
+            touch(issueId, actor);
+        });
         return require(project, key);
     }
 
-    function removeBlocker(project: string, key: string, blockerKey: string): Issue {
-        db.run('DELETE FROM issue_deps WHERE issue_id = ? AND blocked_by_id = ?', [
-            idOf(project, key),
-            idOf(project, blockerKey),
-        ]);
+    function removeBlocker(project: string, key: string, blockerKey: string, actor?: string): Issue {
+        const issueId = idOf(project, key);
+        writeTx(db, () => {
+            db.run('DELETE FROM issue_deps WHERE issue_id = ? AND blocked_by_id = ?', [
+                issueId,
+                idOf(project, blockerKey),
+            ]);
+            touch(issueId, actor);
+        });
         return require(project, key);
     }
 

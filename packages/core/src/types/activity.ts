@@ -22,5 +22,5 @@ export interface NewActivity {
 
 export interface ActivityRepository {
     create(input: NewActivity): Activity;
-    list(filter?: { project?: string; limit?: number }): Activity[];
+    list(filter?: { project?: string; projects?: string[]; limit?: number }): Activity[];
 }

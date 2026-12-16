@@ -1,4 +1,5 @@
-import type { createRepositories, createServices, EventBus, Registry } from '@akoso/core';
+import type { AuthAdmin, AuthBundle } from '@akoso/auth';
+import type { AccessService, createRepositories, createServices, EventBus, Registry } from '@akoso/core';
 import type { Database } from '@akoso/db';
 import type { Hono } from 'hono';
 import type { ChangeFeed } from '../changes';
@@ -12,12 +13,15 @@ export interface Server {
     db: Database;
     repo: ReturnType<typeof createRepositories>;
     services: ReturnType<typeof createServices>;
+    access: AccessService;
+    auth: AuthBundle;
+    authAdmin: AuthAdmin;
     feed: ChangeFeed;
     bus: EventBus;
     registry: Registry;
     /** Built dashboard (index.html + assets). Omit to serve the API only. */
     webDir?: string;
     version: string;
-    /** Current access token ('' = open). Read per request. */
+    /** Current access token ('' = open before setup). Read per request. */
     token?: () => string;
 }
