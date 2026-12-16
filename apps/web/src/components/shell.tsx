@@ -2,6 +2,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { Link, Outlet, useNavigate, useRouterState } from '@tanstack/react-router';
 import {
     Activity,
+    Coins,
     FolderGit2,
     Inbox,
     KanbanSquare,
@@ -35,6 +36,7 @@ const NAV: NavEntry[] = [
     { to: '/', label: 'Board', icon: KanbanSquare },
     { to: '/inbox', label: 'Needs you', icon: Inbox, badge: true },
     { to: '/activity', label: 'Activity', icon: Activity },
+    { to: '/costs', label: 'Costs', icon: Coins },
     { to: '/projects', label: 'Projects', icon: FolderGit2 },
 ];
 
@@ -300,7 +302,7 @@ export function Shell() {
 
             {/* Phone tab bar */}
             <nav
-                className='fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-line bg-rail pb-[env(safe-area-inset-bottom)] md:hidden'
+                className='fixed inset-x-0 bottom-0 z-30 grid grid-cols-6 border-t border-line bg-rail pb-[env(safe-area-inset-bottom)] md:hidden'
                 aria-label='Main'
             >
                 {NAV.map((entry) => {

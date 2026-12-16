@@ -93,3 +93,24 @@ export const settingsPatchSchema = z.object({
     fallbacks: z.array(z.object({ runner: z.string(), model: z.string() })).optional(),
     agents: z.record(z.object({ runner: z.string().optional(), model: z.string().optional() })).optional(),
 });
+
+const isoDate = (label: string) =>
+    z
+        .string()
+        .regex(/^\d{4}-\d{2}-\d{2}$/, `${label} must be a date (YYYY-MM-DD)`)
+        .refine((value) => {
+            const parsed = new Date(`${value}T00:00:00Z`);
+            return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
+        }, `${label} is not a valid date`);
+
+export const costQuerySchema = z
+    .object({
+        project: z.string().trim().min(1, 'project must not be empty').optional(),
+        by: z.enum(['agent', 'issue', 'project', 'model', 'month']).optional(),
+        from: isoDate('from').optional(),
+        to: isoDate('to').optional(),
+    })
+    .refine((value) => !value.from || !value.to || value.from <= value.to, {
+        message: 'from must not be after to',
+        path: ['from'],
+    });

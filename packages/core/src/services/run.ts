@@ -155,7 +155,7 @@ export async function runAgentSession(db: Database, s: AgentSessionInput): Promi
             }
         }
         const result = await handle.result;
-        costs.record(s.run, { agent: s.role, runner: s.runner.id, model: s.model, result });
+        costs.record(s.run, { agent: s.agent ?? s.role, runner: s.runner.id, model: s.model, result });
         const seconds = Math.round((Date.now() - started) / 1000);
         const cost = result.usage.costUsd ? ` · $${result.usage.costUsd.toFixed(2)}` : '';
         const latest = runs.get(s.run.id);

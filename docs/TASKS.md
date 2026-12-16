@@ -22,10 +22,11 @@ Rules for every task:
 
 ## State when this was written
 
-- T1–T18 and T7b are done and on `main`: Phase 0 is complete; named agents, agent
-  tools/MCP, and waiting-question threads that resume the same run/session from web,
-  CLI or source replies are in place.
-- Next are T19–T20 (cost views; retention/prune/backup) in order, starting with T19.
+- T1–T19 and T7b are done and on `main`: Phase 0 complete; named agents, agent tools/MCP,
+  waiting-question resume threads and cost views (service, CLI, API, costs page and
+  card cost) are in place.
+- Next are T20 (retention/prune/backup, end of Phase 1) then T21–T40 in order, starting
+  with T20.
 
 ---
 
@@ -691,7 +692,7 @@ Tests: the CLI commands with a fake run env, and an MCP client calling each tool
 Tests: the mock runner asks (add `AKOSO_MOCK_ASK=1`), a reply is posted, and the run
 resumes and finishes with the same session id.
 
-## T19. Cost views (P1.4)
+## T19. Cost views (P1.4) — DONE
 
 - `costs` already has rows per session. Add a cost service: totals by agent, issue, project,
   runner/model and month, plus tokens.

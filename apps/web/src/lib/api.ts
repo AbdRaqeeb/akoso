@@ -8,6 +8,8 @@ import type {
     ConflictFileDetail,
     ConflictResolution,
     ConflictStatus,
+    CostGroupBy,
+    CostReport,
     CreatedApiKey,
     CreatedInvite,
     GitState,
@@ -202,6 +204,15 @@ export const api = {
     sessions: (project?: string) =>
         request<SessionList>('GET', `/api/sessions${project ? `?project=${enc(project)}` : ''}`),
     session: (id: string) => request<SessionDetail>('GET', `/api/sessions/${enc(id)}`),
+    costs: (query: { project?: string; by?: CostGroupBy; from?: string; to?: string } = {}) => {
+        const params = new URLSearchParams();
+        if (query.project) params.set('project', query.project);
+        if (query.by) params.set('by', query.by);
+        if (query.from) params.set('from', query.from);
+        if (query.to) params.set('to', query.to);
+        const q = params.toString();
+        return request<CostReport>('GET', `/api/costs${q ? `?${q}` : ''}`);
+    },
     activity: (project?: string, limit = 300) => {
         const params = new URLSearchParams({ limit: String(limit) });
         if (project) params.set('project', project);

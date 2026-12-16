@@ -5,6 +5,7 @@ import type { Repository } from '../types/repository';
 import type { Services } from '../types/service';
 import { newAccessService } from './access';
 import { newAgentService } from './agent';
+import { newCostService } from './cost';
 import { newIssueService } from './issue';
 import { newRunService } from './run';
 import { newSessionService } from './sessions';
@@ -14,6 +15,7 @@ export * from './agent';
 export * from './agent-tools';
 export * from './chat';
 export * from './conflict';
+export * from './cost';
 export * from './diagnosis';
 export * from './issue';
 export * from './pipeline';
@@ -39,6 +41,7 @@ export function createServices(repo: Repository, deps: ServiceDependencies): Ser
     return {
         access,
         agents: newAgentService({ agents: repo.agents }),
+        cost: newCostService(repo),
         issue: newIssueService(repo, deps),
         run: newRunService(repo),
         sessions: newSessionService({

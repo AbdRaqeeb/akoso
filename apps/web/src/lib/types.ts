@@ -497,3 +497,30 @@ export interface SessionList {
     unregistered: SessionInfo[];
     at: string;
 }
+
+export const COST_GROUP_BYS = ['agent', 'issue', 'project', 'model', 'month'] as const;
+export type CostGroupBy = (typeof COST_GROUP_BYS)[number];
+
+export interface CostTotals {
+    costUsd: number;
+    tokensIn: number;
+    tokensOut: number;
+    tokensCached: number;
+    tokensTotal: number;
+    runs: number;
+}
+
+export interface CostBucket extends CostTotals {
+    key: string;
+    label: string;
+}
+
+export interface CostMonth extends CostTotals {
+    month: string;
+}
+
+export interface CostReport {
+    totals: CostTotals;
+    buckets: CostBucket[];
+    monthly: CostMonth[];
+}

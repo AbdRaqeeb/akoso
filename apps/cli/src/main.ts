@@ -14,6 +14,7 @@ import { agent } from './commands/agent';
 import { agents } from './commands/agents';
 import { comment } from './commands/comment';
 import { config } from './commands/config';
+import { costs } from './commands/costs';
 import { doctor } from './commands/doctor';
 import { importCommand } from './commands/import';
 import { install, uninstall } from './commands/install';
@@ -79,6 +80,10 @@ const COMMANDS: Record<string, Command> = {
     },
     mcp: { run: mcp, help: 'mcp                         Run the MCP stdio server for agent tools' },
     agents: { run: agents, help: 'agents [-p P] | agents show <name>  List or show named agents' },
+    costs: {
+        run: costs,
+        help: 'costs [-p P] [--by agent|issue|project|model|month] [--from DATE] [--to DATE] [--json]  Cost totals',
+    },
     adapters: { run: adapters, help: 'adapters                    List runners and task sources' },
     doctor: { run: doctor, help: 'doctor                      Check database, git, bash, runners, projects' },
     install: { run: install, help: 'install [--service]         Put akoso on PATH and set up services' },

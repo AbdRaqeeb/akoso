@@ -259,6 +259,7 @@ async function session(
     const result = await runAgentSession(c.ctx.db, {
         run: c.run,
         role,
+        agent: agent.name,
         runner: agent.runner,
         model: agent.model,
         prompt: withAgentInstructions(prompt, agent),

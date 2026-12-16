@@ -4,6 +4,7 @@ export * from './auth';
 export * from './changes';
 export * from './chat';
 export * from './conflicts';
+export * from './costs';
 export * from './git';
 export * from './issues';
 export * from './members';

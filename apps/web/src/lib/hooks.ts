@@ -4,6 +4,8 @@ import { api } from './api';
 import { canProject, isInstanceAdmin, type ProjectAction, roleFor } from './permissions';
 import { toast } from './toast';
 import type {
+    CostGroupBy,
+    CostTotals,
     Issue,
     IssueStatus,
     NewIssueInput,
@@ -41,6 +43,9 @@ export const keys = {
     chat: (project: string) => ['chat', project] as const,
     sessions: (project?: string) => (project ? (['sessions', project] as const) : (['sessions'] as const)),
     session: (id: string) => ['session', id] as const,
+    costs: (query: { project?: string; by?: CostGroupBy; from?: string; to?: string }) =>
+        ['costs', query.project ?? '', query.by ?? 'agent', query.from ?? '', query.to ?? ''] as const,
+    issueCost: (project: string, key: string) => ['costs', 'issue', project, key] as const,
 };
 
 export const useSetupStatus = () =>
@@ -277,6 +282,32 @@ export const useSession = (id: string | undefined, enabled = true) =>
         enabled: Boolean(id) && enabled,
         retry: false,
         refetchInterval: 5000,
+    });
+
+const EMPTY_COST: CostTotals = {
+    costUsd: 0,
+    tokensIn: 0,
+    tokensOut: 0,
+    tokensCached: 0,
+    tokensTotal: 0,
+    runs: 0,
+};
+
+export const useCosts = (query: { project?: string; by?: CostGroupBy; from?: string; to?: string }) =>
+    useQuery({
+        queryKey: keys.costs(query),
+        queryFn: () => api.costs(query),
+    });
+
+/** One issue's total cost and tokens (from the project's issue breakdown). */
+export const useIssueCost = (project: string | undefined, key: string | undefined) =>
+    useQuery({
+        queryKey: keys.issueCost(project ?? '', key ?? ''),
+        queryFn: async () => {
+            const report = await api.costs({ project: project as string, by: 'issue' });
+            return report.buckets.find((bucket) => bucket.key === `${project}:${key}`) ?? EMPTY_COST;
+        },
+        enabled: Boolean(project && key),
     });
 
 export const useChat = (project: string | undefined) =>

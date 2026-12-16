@@ -2,6 +2,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Bot, GitMerge, Link2, Lock, Play, RotateCcw, Send, Trash2, X } from 'lucide-react';
 import { useState } from 'react';
 import { api } from '@/lib/api';
+import { formatTokens, formatUsd } from '@/lib/costs';
 import {
     clockTime,
     PRIORITIES,
@@ -15,6 +16,7 @@ import {
     keys,
     useAgents,
     useIssue,
+    useIssueCost,
     useLatestRun,
     useProjectPermissions,
     useRunAction,
@@ -76,6 +78,7 @@ function IssueDetail({
     onOpen: (key: string) => void;
 }) {
     const query = useIssue(project, issueKey);
+    const costQuery = useIssueCost(project, issueKey);
     const agentsQuery = useAgents(project);
     const update = useUpdateIssue();
     const access = useProjectPermissions(project);
@@ -280,6 +283,14 @@ function IssueDetail({
                         ) : (
                             <span className='text-ink'>{issue.assignee || 'Any agent'}</span>
                         )}
+                    </dd>
+                    <dt className='text-ink-3'>Cost</dt>
+                    <dd className='tnum min-w-0 text-ink-2 [overflow-wrap:anywhere]'>
+                        {costQuery.data
+                            ? costQuery.data.costUsd || costQuery.data.tokensTotal
+                                ? `${formatUsd(costQuery.data.costUsd)} · ${formatTokens(costQuery.data.tokensTotal)} tokens · ${costQuery.data.runs} run${costQuery.data.runs === 1 ? '' : 's'}`
+                                : 'No cost yet'
+                            : '—'}
                     </dd>
                     {issue.labels.length > 0 && (
                         <>

@@ -83,6 +83,8 @@ export type RunStore = { DB: Database };
 export interface AgentSessionInput {
     run: Pick<Run, 'id' | 'project' | 'task'>;
     role: AgentRole;
+    /** Named agent acting in this session (defaults to the role name for the cost row). */
+    agent?: string;
     runner: RunnerAdapter;
     model?: string;
     prompt: string;

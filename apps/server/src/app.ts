@@ -28,6 +28,7 @@
  *   GET    /api/runs?project=&task=                   visible runs and events
  *   GET    /api/sessions /api/sessions/:id            external agent sessions (read-only)
  *   GET    /api/activity /api/git /api/settings       dashboard pages
+ *   GET    /api/costs?project=&by=&from=&to=          cost totals, breakdown, monthly series
  *   GET    /api/changes                               server-sent events: "change" on any write
  */
 
@@ -176,6 +177,7 @@ export function createApplication(opts: ApplicationOptions): Server {
     httpServices.runsHttpService(server).registerRunRoutes(router);
     httpServices.sessionsHttpService(server).registerSessionRoutes(router);
     httpServices.activityHttpService(server).registerActivityRoutes(router);
+    httpServices.costsHttpService(server).registerCostRoutes(router);
     httpServices.gitHttpService(server).registerGitRoutes(router);
     httpServices.settingsHttpService(server).registerSettingsRoutes(router);
     httpServices.changesHttpService(server).registerChangesRoutes(router);
