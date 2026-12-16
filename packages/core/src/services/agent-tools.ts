@@ -149,10 +149,27 @@ export function newAgentTools(opts: AgentToolsOptions): AgentTools {
         });
         const now = nowIso();
         const before = ctx.run.state;
+        const role = env.AKOSO_ROLE?.trim() || env.AKOSO_AGENT?.trim();
+        const roleSession = role ? ctx.run.data[`${role}_session`] : undefined;
+        const sessionId =
+            typeof ctx.run.data.session_id === 'string' && ctx.run.data.session_id
+                ? ctx.run.data.session_id
+                : typeof roleSession === 'string' && roleSession
+                  ? roleSession
+                  : undefined;
         const run = runs.update(ctx.runId, {
             state: 'waiting',
             step: 'question',
-            data: { question: text, question_at: now },
+            data: {
+                question: text,
+                question_at: now,
+                question_comment_id: made.id,
+                ...(role ? { question_role: role } : {}),
+                ...(sessionId ? { session_id: sessionId } : {}),
+                answer: null,
+                answer_comment_id: null,
+                answer_at: null,
+            },
             finished: false,
         });
         const issue = issues.get(ctx.project, ctx.task);

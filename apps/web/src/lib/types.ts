@@ -289,7 +289,8 @@ export type ProblemKind =
     | 'stalled'
     | 'blocked'
     | 'push-failed'
-    | 'missing-cli';
+    | 'missing-cli'
+    | 'question';
 
 export type ProblemAction =
     | 'resolve'

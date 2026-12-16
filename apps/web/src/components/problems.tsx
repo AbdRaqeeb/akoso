@@ -40,7 +40,7 @@ function ActionButtons({
     showOpen = true,
     onOpen,
 }: {
-    problem: Pick<Problem, 'id' | 'project' | 'task' | 'actions' | 'primary'>;
+    problem: Pick<Problem, 'id' | 'project' | 'task' | 'actions' | 'primary' | 'kind'>;
     can: (action: ProjectAction) => boolean;
     labels?: Record<string, string>;
     showOpen?: boolean;
@@ -51,6 +51,8 @@ function ActionButtons({
     const [answer, setAnswer] = useState('');
     const actions = visibleProblemActions(problem, can).filter((action) => showOpen || action !== 'open');
     if (!actions.length) return null;
+    const question = problem.kind === 'question';
+    const replyOpen = question ? actions.includes('answer') : answering;
 
     const labelOf = (action: ProblemAction) => labels?.[action] ?? PROBLEM_ACTION_LABEL[action];
     const go = (action: ProblemAction, note?: string) => {
@@ -89,7 +91,7 @@ function ActionButtons({
                                     return;
                                 }
                                 if (action === 'answer') {
-                                    setAnswering((value) => !value);
+                                    setAnswering(question ? true : (value) => !value);
                                     return;
                                 }
                                 go(action);
@@ -100,7 +102,7 @@ function ActionButtons({
                     );
                 })}
             </div>
-            {answering && actions.includes('answer') && (
+            {replyOpen && actions.includes('answer') && (
                 <form
                     className='mt-2 flex flex-col gap-2 sm:flex-row sm:items-end'
                     onSubmit={(event) => {
@@ -115,7 +117,11 @@ function ActionButtons({
                         rows={2}
                         value={answer}
                         onChange={(event) => setAnswer(event.target.value)}
-                        placeholder='Your answer for the agent'
+                        placeholder={
+                            question
+                                ? 'Reply to the agent — it resumes in the same worktree'
+                                : 'Your answer for the agent'
+                        }
                         aria-label='Answer'
                         className='min-h-16 min-w-0 flex-1'
                     />

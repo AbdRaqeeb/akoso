@@ -494,6 +494,11 @@ function RunSection({
             {run ? (
                 <>
                     {run.step && <p className='mt-1 text-[13px] text-ink-2'>{run.step}</p>}
+                    {state === 'waiting' && typeof run.data.question === 'string' && run.data.question.trim() && (
+                        <div className='mt-2 rounded-lg border border-line bg-wait-soft px-3 py-2 text-[13px] text-warn-ink [overflow-wrap:anywhere]'>
+                            <span className='font-medium'>Question:</span> {run.data.question}
+                        </div>
+                    )}
                     <div className='mt-3 max-w-xl'>
                         <PipelineBar run={pipelineRun} labels />
                     </div>

@@ -62,6 +62,7 @@ export type RunnerEvent =
     | { type: 'thinking'; text: string }
     | { type: 'tool_call'; name: string; summary: string; input?: unknown }
     | { type: 'tool_result'; name?: string; summary: string; isError?: boolean }
+    | { type: 'ask'; question: string }
     | { type: 'usage'; usage: Partial<Usage> }
     | { type: 'error'; kind: ErrorKind; message: string }
     | { type: 'log'; text: string };

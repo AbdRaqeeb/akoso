@@ -407,7 +407,16 @@ function problemFromRun(
         stalled = !ctx.loopAlive && updated > 0 && ctx.nowMs / 1000 - updated > WAITING_STALL_AFTER_MS / 1000;
     }
     const stoppedProblem = state === 'stopped' && step !== 'cleaned';
-    if (state !== 'needs-human' && state !== 'failed' && !stoppedProblem && !stalled && !blockedInfo) {
+    const waitingQuestion = state === 'waiting';
+    const questionText = typeof run.data.question === 'string' ? run.data.question.trim() : '';
+    if (
+        !waitingQuestion &&
+        state !== 'needs-human' &&
+        state !== 'failed' &&
+        !stoppedProblem &&
+        !stalled &&
+        !blockedInfo
+    ) {
         return undefined;
     }
     if ((state === 'merged' || state === 'passed') && !blockedInfo) return undefined;
@@ -420,7 +429,18 @@ function problemFromRun(
     const runError = bestLogError(run);
 
     let p: WorkingProblem | undefined;
-    if (stalled) {
+    if (waitingQuestion) {
+        p = {
+            kind: 'question',
+            headline: 'The agent asked a question',
+            summary:
+                'The run is paused and waiting for a person to reply on the task thread. ' +
+                'Your reply resumes the same run in the same worktree and agent session.',
+            next: 'Type an answer below (or reply on the task thread); the agent continues with it.',
+            actions: ['answer'],
+            question: questionText || 'The agent is waiting for a reply.',
+        };
+    } else if (stalled) {
         const waiting = state === 'queued' || state === 'fixing';
         p = {
             kind: 'stalled',
@@ -623,6 +643,7 @@ export function diagnoseProject(input: DiagnoseProjectInput): Problem[] {
     }
 
     const order: Partial<Record<ProblemKind, number>> = {
+        question: 0,
         'merge-conflict': 0,
         'dirty-base': 1,
         'verification-failed': 2,
@@ -684,6 +705,7 @@ function fullProblem(input: DiagnoseProjectInput, problem: Problem, run: Run | u
         const directory = run.artifactDir ?? '';
         const base = String(run.data.base_branch ?? '') || project.base_branch || 'main';
         const notes = readTail(directory ? join(directory, 'notes.md') : '', 20000);
+        if (problem.question) addSection(sections, 'Question', problem.question);
         addSection(sections, "The agent's notes / question", notes);
         if (
             problem.kind === 'merge-conflict' ||

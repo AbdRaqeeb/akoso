@@ -80,10 +80,14 @@ test('issue commands', () => {
     expect(list).toContain('T-1');
     expect(list).toContain('waits on T-1');
     expect(cli('issue', 'comment', 'T-1', 'Use', 'sessions', ...p, '--author', 'me').code).toBe(0);
+    const topComment = cli('comment', 'T-1', 'A', 'human', 'reply', ...p, '--author', 'me');
+    expect(topComment.code).toBe(0);
+    expect(topComment.out).toContain('Commented on T-1');
     const shown = cli('issue', 'show', 'T-1', ...p).out;
     expect(shown).toContain('priority high');
     expect(shown).toContain('login works');
     expect(shown).toContain('me: Use sessions');
+    expect(shown).toContain('me: A human reply');
     expect(cli('issue', 'close', 'T-1', ...p).out).toContain('T-1 is done');
     expect(cli('issue', 'next', ...p).out).toContain('T-2');
     expect(cli('issue', 'edit', 'T-2', ...p, '--status', 'in_review', '--assignee', 'verifier').out).toContain(

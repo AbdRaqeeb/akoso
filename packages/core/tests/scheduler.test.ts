@@ -52,6 +52,7 @@ beforeEach(async () => {
     process.env.LOCALAPPDATA = join(root, 'local');
     delete process.env.AKOSO_MOCK_FAIL_FIRST;
     delete process.env.AKOSO_MOCK_DELAY;
+    delete process.env.AKOSO_MOCK_ASK;
     db = openDb(join(root, 'a.db'));
 
     repo = join(root, 'app');
@@ -262,6 +263,62 @@ describe('scheduler', () => {
         const retryAt = Date.parse(String(run.data.retry_after)) / 1000;
         expect(retryAt - before).toBeGreaterThan(850);
         expect(retryAt - before).toBeLessThan(950);
+    });
+
+    test('a mock ask posts a question, waits, then a human reply resumes the same session and passes', async () => {
+        process.env.AKOSO_MOCK_ASK = '1';
+        project.limits.auto_merge = false;
+        project.limits.builders = 1;
+        project.limits.verifiers = 1;
+        const scheduler = track(newScheduler(() => ctx, { intervalMs: 5 }));
+        await scheduler.tick();
+        for (let i = 0; i < 400 && latest('M1.1').state !== 'waiting'; i++) {
+            await Bun.sleep(10);
+            await scheduler.tick();
+        }
+        const waiting = latest('M1.1');
+        expect(waiting).toMatchObject({ state: 'waiting', step: 'question' });
+        expect(waiting.data.question).toBe('Mock question for M1.1: how should I proceed?');
+        expect(typeof waiting.data.question_at).toBe('string');
+        const sessionId = String(waiting.data.session_id ?? '');
+        expect(sessionId).toMatch(/^mock-/);
+        expect(waiting.data.builder_session).toBe(sessionId);
+
+        const issues = newIssueServiceFromDb({ DB: db });
+        const issue = issues.require('app', 'M1.1');
+        expect(issue.status).toBe('in_review');
+        expect(issue.lockedBy).toBeNull();
+        expect(issues.comments('app', 'M1.1').at(-1)).toMatchObject({
+            author: 'builder',
+            authorKind: 'agent',
+            body: 'Mock question for M1.1: how should I proceed?',
+            runId: waiting.id,
+        });
+
+        delete process.env.AKOSO_MOCK_ASK;
+        issues.comment('app', 'M1.1', { author: 'Ada', authorKind: 'human', body: 'Use option B.' });
+        for (let i = 0; i < 600; i++) {
+            await scheduler.tick();
+            const state = latest('M1.1').state;
+            if (state === 'passed' || state === 'failed' || state === 'needs-human') break;
+            await Bun.sleep(10);
+        }
+        const finished = latest('M1.1');
+        expect(finished.id).toBe(waiting.id);
+        expect(finished.worktree).toBe(waiting.worktree);
+        expect(finished.state).toBe('passed');
+        expect(finished.data.session_id).toBe(sessionId);
+        expect(finished.data.builder_session).toBe(sessionId);
+        expect(finished.data.question).toBeNull();
+        expect(Number(finished.data.resume_count ?? 0)).toBeGreaterThanOrEqual(1);
+        const after = issues.require('app', 'M1.1');
+        expect(after.status).toBe('in_review');
+        expect(after.blockedReason).toBeNull();
+        const mockFile = readFileSync(join(finished.worktree as string, 'akoso-mock', 'm1.1.md'), 'utf8');
+        expect(mockFile).toContain('A person answered: Use option B.');
+        expect(newRunRepository({ DB: db }).list({ project: 'app', task: 'M1.1' })).toHaveLength(1);
+        expect(finished.data.resume_count).toBe(1);
+        scheduler.stop();
     });
 
     test('a stalled lane is aborted and counts as the first failure', async () => {

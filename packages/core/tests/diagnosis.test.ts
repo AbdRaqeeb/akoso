@@ -466,6 +466,34 @@ describe('problem kinds', () => {
         expect(problem?.actions).toContain('clean');
     });
 
+    test('question: a waiting run is a question problem with the ask text and answer action', async () => {
+        const issues = newIssueServiceFromDb({ DB: db });
+        issues.create({ project: 'app', key: 'M1.9', title: 'Waiting task', status: 'in_review' });
+        const questionAt = new Date().toISOString();
+        newRunRepository({ DB: db }).create({
+            project: 'app',
+            task: 'M1.9',
+            state: 'waiting',
+            step: 'question',
+            artifactDir: join(root, 'question-run'),
+            data: { question: 'Which database should this use?', question_at: questionAt, session_id: 'sess-1' },
+        });
+        const problem = diagnose().find((p) => p.kind === 'question');
+        expect(problem).toMatchObject({
+            id: 'app:M1.9',
+            task: 'M1.9',
+            kind: 'question',
+            state: 'waiting',
+            primary: 'answer',
+            question: 'Which database should this use?',
+            excerpt: 'Which database should this use?',
+        });
+        expect(problem?.actions).toEqual(['answer', 'open']);
+        const detail = problemDetail({ db, project, runsRoot }, 'app:M1.9');
+        expect(detail.sections.find((s) => s.label === 'Question')?.text).toBe('Which database should this use?');
+        expect(detail.labels.answer).toBe('Answer and send back');
+    });
+
     test('blocked: a blocked issue with no run is a problem with the reason', async () => {
         const issues = newIssueServiceFromDb({ DB: db });
         issues.create({ project: 'app', key: 'M1.9', title: 'Blocked task', status: 'blocked' });

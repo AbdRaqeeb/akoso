@@ -7,6 +7,8 @@
  *   AKOSO_MOCK_FAIL_FIRST=1)
  * - researcher: writes AKOSO_RESEARCH_OUTPUT, or docs/research/mock-research.md
  * - AKOSO_MOCK_DELAY (seconds) slows every step, to watch the board move
+ * - AKOSO_MOCK_ASK=1 makes the first builder turn ask a question and wait;
+ *   the resumed turn (with resumeSession) finishes normally with the same session id
  */
 
 import { randomUUID } from 'node:crypto';
@@ -51,6 +53,21 @@ async function work(
     const round = Number(req.env.AKOSO_ROUND ?? 1);
     let finalText = `mock ${req.role} finished`;
     let usage = emptyUsage();
+
+    if (process.env.AKOSO_MOCK_ASK === '1' && req.role === 'builder' && !req.resumeSession) {
+        const question = `Mock question for ${req.task}: how should I proceed?`;
+        emit({ type: 'ask', question });
+        const deadline = Date.now() + 1000;
+        while (!stopped() && Date.now() < deadline) await Bun.sleep(5);
+        return {
+            ok: !stopped(),
+            exitCode: stopped() ? -9 : 0,
+            finalText: stopped() ? 'waiting for a reply' : 'asked a question',
+            sessionId,
+            usage,
+            ...(stopped() ? { error: { kind: 'stopped' as const, message: 'stopped' } } : {}),
+        };
+    }
 
     if (req.role === 'builder') {
         const rel = join('akoso-mock', `${slug(req.task)}.md`);

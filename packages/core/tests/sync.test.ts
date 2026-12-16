@@ -2,10 +2,18 @@ import { afterEach, beforeEach, expect, test } from 'bun:test';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { defineSource } from '@akoso/adapter-sdk';
 import { type Database, openDb } from '@akoso/db';
 import { nowIso } from '@akoso/shared';
 import markdown from '@akoso/source-markdown';
-import { type IssueService, lockOwner, newIssueServiceFromDb, syncSource, writeBackDone } from '../src';
+import {
+    type IssueService,
+    lockOwner,
+    newIssueServiceFromDb,
+    newRunRepository,
+    syncSource,
+    writeBackDone,
+} from '../src';
 
 let dir: string;
 let db: Database;
@@ -87,4 +95,35 @@ test('write-back ticks the plan and the next sync sees no change', async () => {
     expect(issues.get('p', 'M1.1')?.status).toBe('done');
     const native = issues.create({ project: 'p', title: 'native' });
     expect(await writeBackDone(db, native, markdown, ctx())).toBe(false);
+});
+
+test('a human reply on a waiting task is imported from a source that supports comments', async () => {
+    const fake = defineSource({
+        id: 'github',
+        displayName: 'Fake GitHub',
+        async load() {
+            return [{ key: '#1', title: 'One', body: '', acceptance: [], state: 'open' as const, position: 0 }];
+        },
+        async loadComments() {
+            return [
+                { author: 'Old', body: 'Older than the question', createdAt: '2025-12-31T23:59:00.000Z' },
+                { author: 'Bea', body: 'Use option B.', createdAt: '2026-01-01T00:01:00.000Z' },
+            ];
+        },
+    });
+    newRunRepository({ DB: db }).create({
+        project: 'p',
+        task: '#1',
+        state: 'waiting',
+        step: 'question',
+        artifactDir: join(dir, 'run-1'),
+        data: { question: 'Which option?', question_at: '2026-01-01T00:00:00.000Z' },
+    });
+    const first = await syncSource(db, issues, 'p', fake, { repo: dir, options: {} });
+    expect(first.replies).toEqual(['#1: Bea']);
+    expect(issues.comments('p', '#1').map((c) => ({ author: c.author, kind: c.authorKind, body: c.body }))).toEqual([
+        { author: 'Bea', kind: 'human', body: 'Use option B.' },
+    ]);
+    const second = await syncSource(db, issues, 'p', fake, { repo: dir, options: {} });
+    expect(second.replies).toEqual([]);
 });

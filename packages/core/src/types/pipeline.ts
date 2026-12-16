@@ -45,6 +45,8 @@ export interface RunTaskOptions {
     resume?: boolean;
     /** Instruction for a resumed run. */
     note?: string;
+    /** A person's reply to an `ask` question: resumes the same session with this answer. */
+    answer?: string;
     maxFixRounds?: number;
     /** Stop after the builder's checks pass, waiting for a verifier slot (the scheduler uses this). */
     stopAfterChecks?: boolean;

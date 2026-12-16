@@ -44,6 +44,7 @@ export async function sync(argv: string[]): Promise<number> {
                     `${result.created.length} new`,
                     `${result.updated.length} updated`,
                     `${result.moved.length} moved`,
+                    result.replies.length ? `${result.replies.length} replies` : '',
                     result.skipped.length
                         ? `${result.skipped.length} skipped (key used by another source: ${result.skipped.join(', ')})`
                         : '',

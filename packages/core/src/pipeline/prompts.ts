@@ -204,3 +204,25 @@ When the note is written, print exactly:
 
 AKOSO_DONE
 `;
+
+export interface AnswerValues {
+    ANSWER: string | number;
+    BRANCH: string | number;
+    BRIEF: string | number;
+    CHECKS: string | number;
+    QUESTION: string | number;
+    TASK: string | number;
+    WORKTREE: string | number;
+}
+
+/** Resume a paused builder session with a person's reply; starts with "A person answered: …". */
+export const answerPrompt = (v: AnswerValues): string => `A person answered: ${v.ANSWER}
+
+Your earlier question was:
+${v.QUESTION || '(no question recorded)'}
+
+Continue task ${v.TASK} in the same worktree \`${v.WORKTREE}\` on branch \`${v.BRANCH}\`.
+The work order is at \`${v.BRIEF}\`. Apply the answer, finish the task, run ${v.CHECKS}, and commit in the project's style with the task id. Print exactly:
+
+AKOSO_DONE
+`;

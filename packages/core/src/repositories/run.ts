@@ -126,6 +126,29 @@ export function newRunRepository({ DB }: RunStore): RunRepository {
         });
     }
 
+    function updateIfState(id: number, expectedState: string, patch: RunUpdate): Run | undefined {
+        return writeTx(db, () => {
+            const run = get(id);
+            if (!run || run.state !== expectedState) return undefined;
+            const data = patch.data ? { ...run.data, ...patch.data } : run.data;
+            const now = nowIso();
+            const finishedAt = patch.finished === true ? now : patch.finished === false ? null : run.finishedAt;
+            const result = db.run(
+                'UPDATE runs SET state = ?, step = ?, data = ?, updated_at = ?, finished_at = ? WHERE id = ? AND state = ?',
+                [
+                    patch.state ?? run.state,
+                    patch.step === undefined ? run.step : patch.step,
+                    JSON.stringify(data),
+                    now,
+                    finishedAt,
+                    id,
+                    expectedState,
+                ]
+            );
+            return result.changes ? (get(id) as Run) : undefined;
+        });
+    }
+
     function replaceHistory(id: number, input: RunHistory): Run {
         writeTx(db, () => {
             if (!get(id)) throw new Error(`no run ${id}`);
@@ -146,5 +169,5 @@ export function newRunRepository({ DB }: RunStore): RunRepository {
         return get(id) as Run;
     }
 
-    return { create, get, list, latestPerTask, update, replaceHistory };
+    return { create, get, list, latestPerTask, update, updateIfState, replaceHistory };
 }

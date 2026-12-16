@@ -39,6 +39,28 @@ test('builder writes and commits; events stream; result is ok', async () => {
     expect(log).toContain('feat(mock): M1.1');
 });
 
+test('AKOSO_MOCK_ASK asks on the first builder turn, then resumes with the same session id', async () => {
+    process.env.AKOSO_MOCK_ASK = '1';
+    try {
+        if (mock.mode !== 'custom') throw new Error('expected custom runner');
+        const first = mock.start(req('builder'));
+        const events: RunnerEvent[] = [];
+        for await (const e of first.events) {
+            events.push(e);
+            if (e.type === 'ask') first.stop();
+        }
+        const asked = await first.result;
+        expect(events.some((e) => e.type === 'ask' && e.question.includes('M1.1'))).toBe(true);
+        expect(asked.sessionId).toMatch(/^mock-/);
+        const resumed = mock.start({ ...req('builder'), resumeSession: asked.sessionId });
+        const result = await resumed.result;
+        expect(result.ok).toBe(true);
+        expect(result.sessionId).toBe(asked.sessionId);
+    } finally {
+        delete process.env.AKOSO_MOCK_ASK;
+    }
+});
+
 test('verifier writes a PASS verdict', async () => {
     if (mock.mode !== 'custom') throw new Error('expected custom runner');
     const result = await mock.start(req('verifier')).result;

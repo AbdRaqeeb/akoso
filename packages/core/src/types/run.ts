@@ -73,6 +73,8 @@ export interface RunRepository {
     /** The newest run for every task in a project. */
     latestPerTask(project: string): Run[];
     update(id: number, patch: RunUpdate): Run;
+    /** Atomically update a run only when it is still in `expectedState`. */
+    updateIfState(id: number, expectedState: string, patch: RunUpdate): Run | undefined;
     replaceHistory(id: number, input: RunHistory): Run;
 }
 

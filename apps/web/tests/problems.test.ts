@@ -44,8 +44,10 @@ describe('web problem action mapping', () => {
 
     test('labels, tones and prepared routes are stable', () => {
         expect(problemKindLabel('checks-failed')).toBe('Checks failing');
+        expect(problemKindLabel('question')).toBe('Question');
         expect(problemTone('merge-conflict')).toBe('merge');
         expect(problemTone('missing-cli')).toBe('bad');
+        expect(problemTone('question')).toBe('wait');
         expect(problemTaskLabel({ task: '', kind: 'dirty-base' })).toBe('main checkout');
         expect(conflictResolverPath({ project: 'alpha', task: 'T-1' })).toBe('/projects/alpha/issues/T-1/conflicts');
     });

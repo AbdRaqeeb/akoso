@@ -71,6 +71,36 @@ export default defineSource({
         const issues = JSON.parse(result.stdout || '[]') as GhIssue[];
         return issues.sort((a, b) => a.number - b.number).map(toTask);
     },
+    async loadComments(ctx, task) {
+        const number = task.key.replace(/^#/, '');
+        if (!/^\d+$/.test(number)) return [];
+        const result = await run(
+            ['gh', 'issue', 'view', number, '--json', 'comments', ...repoArgs(ctx.options as Options)],
+            { cwd: ctx.repo, timeoutMs: 60_000 }
+        );
+        if (result.code !== 0) {
+            throw new Error(`gh issue view failed: ${(result.stderr || result.stdout).trim().slice(0, 500)}`);
+        }
+        const data = JSON.parse(result.stdout || '{}') as {
+            comments?: {
+                body?: string;
+                createdAt?: string;
+                url?: string;
+                author?: { login?: string; type?: string };
+            }[];
+        };
+        return (data.comments ?? [])
+            .filter((comment) => {
+                const login = comment.author?.login ?? '';
+                return comment.author?.type !== 'Bot' && !login.endsWith('[bot]');
+            })
+            .map((comment) => ({
+                id: comment.url,
+                author: comment.author?.login ?? 'github',
+                body: comment.body ?? '',
+                createdAt: comment.createdAt,
+            }));
+    },
     async markDone(ctx, task) {
         const number = task.key.replace(/^#/, '');
         if (!/^\d+$/.test(number)) return false;

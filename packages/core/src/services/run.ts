@@ -10,6 +10,7 @@ import { newRunRepository } from '../repositories/run';
 import { startRun } from '../runner-host';
 import type { Repository } from '../types/repository';
 import type { AgentSessionInput, RunEvent, RunService } from '../types/run';
+import { newAgentTools } from './agent-tools';
 
 /** One line of event text: whitespace collapsed, at most 300 characters. */
 export function eventText(text: string): string {
@@ -93,6 +94,16 @@ export async function runAgentSession(db: Database, s: AgentSessionInput): Promi
         }
     };
     write({ actor, kind: 'start', text: `${s.runner.id}${s.model ? ` · ${s.model}` : ''}` });
+    const env = {
+        AKOSO_PROJECT: s.run.project,
+        AKOSO_TASK: s.run.task,
+        AKOSO_RUN_ID: String(s.run.id),
+        AKOSO_WORKTREE: s.cwd,
+        AKOSO_RUN_DIR: s.artifactDir,
+        AKOSO_ROLE: s.role,
+        AKOSO_AGENT: s.role,
+        ...s.env,
+    };
     const handle = startRun(
         s.runner,
         {
@@ -103,16 +114,7 @@ export async function runAgentSession(db: Database, s: AgentSessionInput): Promi
             extraDirs: s.extraDirs ?? [],
             model: s.model,
             timeoutMs: s.timeoutMs,
-            env: {
-                AKOSO_PROJECT: s.run.project,
-                AKOSO_TASK: s.run.task,
-                AKOSO_RUN_ID: String(s.run.id),
-                AKOSO_WORKTREE: s.cwd,
-                AKOSO_RUN_DIR: s.artifactDir,
-                AKOSO_ROLE: s.role,
-                AKOSO_AGENT: s.role,
-                ...s.env,
-            },
+            env,
             resumeSession: s.resumeSession,
             signal: s.signal,
             project: s.run.project,
@@ -121,31 +123,77 @@ export async function runAgentSession(db: Database, s: AgentSessionInput): Promi
         },
         s.host
     );
-    for await (const event of handle.events) {
-        const shown = toRunEvent(actor, event);
-        if (shown) write(shown);
+    // `akoso agent ask` (or an adapters ask event) puts the run in state
+    // `waiting` from inside the agent; stop the agent process cleanly.
+    let stoppedForWait = false;
+    const stopForWait = () => {
+        if (stoppedForWait) return;
+        if (runs.get(s.run.id)?.state !== 'waiting') return;
+        stoppedForWait = true;
+        handle.stop();
+    };
+    const watcher = setInterval(stopForWait, 100);
+    try {
+        for await (const event of handle.events) {
+            if (event.type === 'session') {
+                const current = runs.get(s.run.id);
+                const primary =
+                    s.role === 'builder' || !current?.data.session_id ? event.sessionId : current.data.session_id;
+                runs.update(s.run.id, {
+                    data: { session_id: primary, [`${s.role}_session`]: event.sessionId },
+                });
+            } else if (event.type === 'ask') {
+                newAgentTools({ DB: db, env }).ask(event.question);
+                stopForWait();
+                handle.stop();
+            }
+            const shown = toRunEvent(actor, event);
+            if (shown) write(shown);
+            if (runs.get(s.run.id)?.state === 'waiting') {
+                stoppedForWait = true;
+                handle.stop();
+            }
+        }
+        const result = await handle.result;
+        costs.record(s.run, { agent: s.role, runner: s.runner.id, model: s.model, result });
+        const seconds = Math.round((Date.now() - started) / 1000);
+        const cost = result.usage.costUsd ? ` · $${result.usage.costUsd.toFixed(2)}` : '';
+        const latest = runs.get(s.run.id);
+        const waiting = latest?.state === 'waiting';
+        if (waiting) {
+            write({ actor, kind: 'log', text: 'waiting for a reply' });
+        } else {
+            write({
+                actor,
+                kind: result.ok ? 'done' : 'warn',
+                text: result.ok ? `finished in ${seconds}s${cost}` : `failed after ${seconds}s${cost}`,
+            });
+        }
+        write({ actor, kind: 'exit', text: `exit ${result.exitCode}` });
+        const previousSession =
+            typeof latest?.data[`${s.role}_session`] === 'string' && latest.data[`${s.role}_session`]
+                ? (latest.data[`${s.role}_session`] as string)
+                : typeof latest?.data.session_id === 'string' && latest.data.session_id
+                  ? latest.data.session_id
+                  : null;
+        const sessionId = result.sessionId ?? s.resumeSession ?? previousSession;
+        const primarySession =
+            s.role === 'builder' || !latest?.data.session_id ? sessionId : (latest.data.session_id as string);
+        runs.update(s.run.id, {
+            data: {
+                last_event: last,
+                events_count: count,
+                [`${s.role}_runner`]: s.runner.id,
+                [`${s.role}_model`]: s.model ?? '',
+                [`${s.role}_session`]: sessionId,
+                ...(primarySession ? { session_id: primarySession } : {}),
+                last_duration_s: seconds,
+            },
+        });
+        return result;
+    } finally {
+        clearInterval(watcher);
     }
-    const result = await handle.result;
-    costs.record(s.run, { agent: s.role, runner: s.runner.id, model: s.model, result });
-    const seconds = Math.round((Date.now() - started) / 1000);
-    const cost = result.usage.costUsd ? ` · $${result.usage.costUsd.toFixed(2)}` : '';
-    write({
-        actor,
-        kind: result.ok ? 'done' : 'warn',
-        text: result.ok ? `finished in ${seconds}s${cost}` : `failed after ${seconds}s${cost}`,
-    });
-    write({ actor, kind: 'exit', text: `exit ${result.exitCode}` });
-    runs.update(s.run.id, {
-        data: {
-            last_event: last,
-            events_count: count,
-            [`${s.role}_runner`]: s.runner.id,
-            [`${s.role}_model`]: s.model ?? '',
-            [`${s.role}_session`]: result.sessionId ?? null,
-            last_duration_s: seconds,
-        },
-    });
-    return result;
 }
 
 export function newRunService(repo: Repository): RunService {

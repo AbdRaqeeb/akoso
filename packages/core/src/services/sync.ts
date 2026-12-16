@@ -15,6 +15,7 @@
 import type { SourceContext, SourceTask, SourceTaskState, TaskSourceAdapter } from '@akoso/adapter-sdk';
 import type { Database, IssueStatus } from '@akoso/db';
 import { newIssueRepository } from '../repositories/issue';
+import { newRunRepository } from '../repositories/run';
 import { CLOSED_STATUSES, type Issue, type IssueService } from '../types/issue';
 
 export interface SyncResult {
@@ -25,6 +26,8 @@ export interface SyncResult {
     moved: string[];
     /** Keys found in the source that clash with an issue from another source. */
     skipped: string[];
+    /** Human replies imported from the source for waiting runs, as "KEY: author". */
+    replies: string[];
 }
 
 function statusFor(state: SourceTaskState, current: Issue | null): IssueStatus | null {
@@ -53,7 +56,7 @@ export async function syncSource(
 ): Promise<SyncResult> {
     void db;
     const tasks: SourceTask[] = await adapter.load(ctx);
-    const result: SyncResult = { source: adapter.id, created: [], updated: [], moved: [], skipped: [] };
+    const result: SyncResult = { source: adapter.id, created: [], updated: [], moved: [], skipped: [], replies: [] };
     const sourceStates = new Map<string, string | null>(
         issues.sourceStates(project, adapter.id).map((r) => [r.key, r.state])
     );
@@ -107,6 +110,36 @@ export async function syncSource(
                 result.moved.push(`${task.key} ${current.status}->${target}`);
             }
             issues.setSourceState(project, task.key, task.state);
+        }
+    }
+    if (adapter.loadComments) {
+        const runs = newRunRepository({ DB: db });
+        for (const key of seen) {
+            const issue = issues.get(project, key);
+            if (!issue || issue.source !== adapter.id) continue;
+            const run = runs.list({ project, task: key, limit: 1 })[0];
+            if (run?.state !== 'waiting') continue;
+            const task = tasks.find((item) => item.key === key);
+            if (!task) continue;
+            const questionAt = typeof run.data.question_at === 'string' ? run.data.question_at : '';
+            const existing = issues.comments(project, key);
+            const comments = await adapter.loadComments(ctx, task);
+            for (const reply of comments) {
+                const body = (reply.body ?? '').trim();
+                if (!body) continue;
+                if (questionAt) {
+                    const at = reply.createdAt ? Date.parse(reply.createdAt) : Number.NaN;
+                    const questionTime = Date.parse(questionAt);
+                    if (Number.isFinite(at) && Number.isFinite(questionTime) && at <= questionTime) continue;
+                }
+                const author = reply.author?.trim() || adapter.id;
+                if (existing.some((c) => c.authorKind === 'human' && c.author === author && c.body.trim() === body)) {
+                    continue;
+                }
+                const made = issues.comment(project, key, { author, authorKind: 'human', body });
+                existing.push(made);
+                result.replies.push(`${key}: ${author}`);
+            }
         }
     }
     return result;

@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { loadProject, registerProject } from '@akoso/config';
-import { newRegistry, runTask } from '@akoso/core';
+import { newRegistry, newScheduler, runTask } from '@akoso/core';
 import { nowIso, runSync } from '@akoso/shared';
 import mockRunner from '../../../../adapters/runners/mock/src/index';
 import { newTestServer } from '../utils/server';
@@ -77,6 +77,7 @@ beforeEach(async () => {
 });
 
 afterEach(() => {
+    delete process.env.AKOSO_MOCK_ASK;
     server.close();
     rmSync(server.dir, { recursive: true, force: true });
 });
@@ -176,6 +177,99 @@ describe('problems API', () => {
         const brief = readFileSync(join(latest?.artifactDir as string, 'brief.md'), 'utf8');
         expect(brief).toContain('These checks fail on the branch');
         expect(brief).toContain('boom failure line');
+    });
+
+    test('question problem lists, shows detail, enforces access and answer posts a human reply and resumes', async () => {
+        addRepo('app');
+        server.repo.issue.create({ project: 'app', key: 'M1.1', title: 'Login form', status: 'todo' });
+        process.env.AKOSO_MOCK_ASK = '1';
+        const waiting = await runTask(pipelineFor('app'), 'M1.1', { stopAfterChecks: true });
+        delete process.env.AKOSO_MOCK_ASK;
+        expect(waiting).toMatchObject({ state: 'waiting', step: 'question' });
+        const sessionId = String(waiting.data.session_id ?? '');
+        expect(sessionId).toMatch(/^mock-/);
+
+        const viewer = await server.createUser({
+            name: 'Vera',
+            email: 'vera@example.com',
+            project: { name: 'app', role: 'viewer' },
+        });
+        const asViewer = cookieCall(viewer.cookie);
+        expect((await asViewer('GET', '/api/problems/app:M1.1')).status).toBe(200);
+        const denied = await asViewer('POST', '/api/problems/app:M1.1/action', {
+            action: 'answer',
+            message: 'nope',
+        });
+        expect(denied.status).toBe(403);
+
+        const list = await server.call('GET', '/api/problems?project=app');
+        const problem = (list.body.data as { id: string; kind: string; primary: string; question?: string }[]).find(
+            (item) => item.id === 'app:M1.1'
+        );
+        expect(problem).toMatchObject({
+            id: 'app:M1.1',
+            kind: 'question',
+            primary: 'answer',
+            question: 'Mock question for M1.1: how should I proceed?',
+        });
+        const detail = await server.call('GET', '/api/problems/app:M1.1');
+        expect(detail.body.data.labels.answer).toBe('Answer and send back');
+        expect(detail.body.data.sections.find((s: { label: string }) => s.label === 'Question')?.text).toBe(
+            'Mock question for M1.1: how should I proceed?'
+        );
+
+        const answered = await server.call('POST', '/api/problems/app:M1.1/action', {
+            action: 'answer',
+            message: 'Use option B.',
+        });
+        expect(answered.status).toBe(202);
+        expect(answered.body.data).toEqual({ ok: true, action: 'answer' });
+
+        let latest = server.repo.run.list({ project: 'app', task: 'M1.1', limit: 1 })[0];
+        for (let i = 0; i < 400; i++) {
+            latest = server.repo.run.list({ project: 'app', task: 'M1.1', limit: 1 })[0];
+            if (latest && ['passed', 'merged', 'failed', 'needs-human'].includes(latest.state)) break;
+            await Bun.sleep(25);
+        }
+        expect(latest?.id).toBe(waiting.id);
+        expect(latest?.state).toBe('passed');
+        expect(latest?.data.session_id).toBe(sessionId);
+        expect(Number(latest?.data.resume_count ?? 0)).toBeGreaterThanOrEqual(1);
+        expect(latest?.data.question).toBeNull();
+        const comments = server.application.services.issue.comments('app', 'M1.1');
+        expect(comments.some((c) => c.authorKind === 'human' && c.body === 'Use option B.')).toBe(true);
+        expect(server.application.services.issue.require('app', 'M1.1').status).toBe('in_review');
+        const mockFile = readFileSync(join(latest?.worktree as string, 'akoso-mock', 'm1.1.md'), 'utf8');
+        expect(mockFile).toContain('A person answered: Use option B.');
+    });
+
+    test('a comment endpoint reply wakes a waiting run via the scheduler', async () => {
+        addRepo('app');
+        server.repo.issue.create({ project: 'app', key: 'M1.1', title: 'Login form', status: 'todo' });
+        process.env.AKOSO_MOCK_ASK = '1';
+        const waiting = await runTask(pipelineFor('app'), 'M1.1', { stopAfterChecks: true });
+        delete process.env.AKOSO_MOCK_ASK;
+        const sessionId = String(waiting.data.session_id ?? '');
+
+        const posted = await server.call('POST', '/api/projects/app/issues/M1.1/comments', {
+            body: 'Use option C.',
+        });
+        expect(posted.status).toBe(201);
+        expect(posted.body.data).toMatchObject({ authorKind: 'human', body: 'Use option C.' });
+
+        const scheduler = newScheduler(() => pipelineFor('app'), { once: true, intervalMs: 5 });
+        try {
+            await scheduler.run();
+        } finally {
+            await scheduler.shutdown();
+        }
+        const latest = server.repo.run.list({ project: 'app', task: 'M1.1', limit: 1 })[0];
+        expect(latest?.id).toBe(waiting.id);
+        expect(latest?.state).toBe('passed');
+        expect(latest?.data.session_id).toBe(sessionId);
+        expect(server.application.services.issue.require('app', 'M1.1').status).toBe('in_review');
+        const mockFile = readFileSync(join(latest?.worktree as string, 'akoso-mock', 'm1.1.md'), 'utf8');
+        expect(mockFile).toContain('A person answered: Use option C.');
     });
 
     test('unblock clears the issue block and the run give-up marker; the issue route does too', async () => {

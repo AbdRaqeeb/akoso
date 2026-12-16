@@ -21,6 +21,7 @@ import type { Scheduler, SchedulerLoader, SchedulerOptions } from '../types/sche
 import { newIssueServiceFromDb } from './issue';
 import { ACTIVE_STATES, ISSUE_STATUS_FOR, isTransient, mergeTask, runTask, verifyTask, worktreeFor } from './pipeline';
 import { recordPushState } from './push-state';
+import { claimWaitingAnswer } from './questions';
 
 type LaneKind = 'builder' | 'verifier' | 'merge';
 type Overrides = NonNullable<RunTaskOptions['overrides']>;
@@ -179,6 +180,7 @@ export function newScheduler(load: SchedulerLoader, opts: SchedulerOptions = {})
             }
         }
 
+        if (claimAnswers(ctx, skip)) did = true;
         if (autoRequeue(ctx, now)) did = true;
         if (await mergeOne(ctx, skip)) did = true;
         if (fillVerifiers(ctx, now, skip)) did = true;
@@ -565,6 +567,36 @@ export function newScheduler(load: SchedulerLoader, opts: SchedulerOptions = {})
         return did;
     }
 
+    /** A human replied after a run asked a question: claim it and queue the same run to resume. */
+    function claimAnswers(ctx: PipelineContext, skip: Set<string>): boolean {
+        const issues = newIssueServiceFromDb({ DB: ctx.db, bus: ctx.bus });
+        const all = latestRuns(ctx);
+        const capacity = Math.max(0, Number(ctx.project.limits.builders ?? 0));
+        const activeBuilders = [...lanes.values()].filter((lane) => lane.kind === 'builder').length;
+        const queuedFixing = all.filter((run) => run.state === 'fixing' && !lanes.has(run.task)).length;
+        let free = capacity - activeBuilders - queuedFixing;
+        if (free <= 0) return false;
+        let did = false;
+        const waiting = all
+            .filter((run) => run.state === 'waiting' && !lanes.has(run.task) && !skip.has(run.task))
+            .sort(compareOldest);
+        for (const run of waiting) {
+            if (free <= 0) break;
+            const issue = issues.get(ctx.project.project, run.task);
+            if (!issue || issue.status === 'done' || issue.status === 'cancelled') continue;
+            const worktree = run.worktree || worktreeFor(ctx.project, run.task);
+            const branch = run.branch || branchFor(run.task);
+            if (!worktreeExists(ctx.project.repo, worktree) || !branchExists(ctx.project.repo, branch)) continue;
+            if (issue.lockedBy && !lockIsStale(issue.lockedBy)) continue;
+            const claimed = claimWaitingAnswer({ db: ctx.db, run, issueService: issues, bus: ctx.bus });
+            if (claimed) {
+                did = true;
+                free--;
+            }
+        }
+        return did;
+    }
+
     function fillBuilders(ctx: PipelineContext, nowMs: number, skip: Set<string>): boolean {
         const capacity = Math.max(0, Number(ctx.project.limits.builders ?? 0));
         let free = capacity - [...lanes.values()].filter((lane) => lane.kind === 'builder').length;
@@ -582,10 +614,12 @@ export function newScheduler(load: SchedulerLoader, opts: SchedulerOptions = {})
         for (const run of fixing) {
             if (free <= 0) break;
             const overrides = overridesOf(run);
+            const answer =
+                typeof run.data.answer === 'string' && run.data.answer.trim() ? run.data.answer.trim() : undefined;
             startLane(ctx, 'builder', run.task, (laneCtx) =>
                 runTask(laneCtx, run.task, {
                     resume: true,
-                    continueRound: true,
+                    ...(answer ? { answer } : { continueRound: true }),
                     stopAfterChecks: true,
                     overrides,
                 })

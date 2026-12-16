@@ -21,6 +21,15 @@ export interface SourceTask {
     labels?: string[];
 }
 
+export interface SourceComment {
+    /** Stable id from the source, when it has one. */
+    id?: string;
+    author: string;
+    body: string;
+    /** ISO timestamp from the source (used to ignore comments older than a question). */
+    createdAt?: string;
+}
+
 export interface SourceContext {
     /** Absolute path of the project's main checkout. */
     repo: string;
@@ -38,6 +47,11 @@ export interface TaskSourceAdapter {
      * the source changed. Optional: read-only sources leave it out.
      */
     markDone?(ctx: SourceContext, task: Pick<SourceTask, 'key' | 'ref'>): Promise<boolean>;
+    /**
+     * Read comments/replies on a source task. Optional: sync only calls it for
+     * runs waiting on a question, so a person replying at the source resumes it.
+     */
+    loadComments?(ctx: SourceContext, task: Pick<SourceTask, 'key' | 'ref'>): Promise<SourceComment[]>;
 }
 
 export function defineSource(spec: Omit<TaskSourceAdapter, 'kind'>): TaskSourceAdapter {

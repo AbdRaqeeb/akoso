@@ -12,6 +12,7 @@ import { access } from './commands/access';
 import { adapters } from './commands/adapters';
 import { agent } from './commands/agent';
 import { agents } from './commands/agents';
+import { comment } from './commands/comment';
 import { config } from './commands/config';
 import { doctor } from './commands/doctor';
 import { importCommand } from './commands/import';
@@ -43,6 +44,10 @@ const COMMANDS: Record<string, Command> = {
         help: 'import aroom [--from P]     Import an Agent Room registry, tasks, blocked and last runs',
     },
     issue: { run: issue, help: 'issue <command>             Create, list, edit, close, comment on issues' },
+    comment: {
+        run: comment,
+        help: 'comment KEY "text"           Post a human reply on a task thread (resumes a waiting run)',
+    },
     ui: { run: ui, help: 'ui [--host H] [--port P]    Serve the dashboard and board (default 127.0.0.1:4500)' },
     token: { run: token, help: 'token [--new | --clear]     Show, rotate or remove the dashboard sign-in token' },
     user: {

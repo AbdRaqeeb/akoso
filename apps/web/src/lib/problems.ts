@@ -39,6 +39,7 @@ export const PROBLEM_KIND_LABEL: Record<ProblemKind, string> = {
     blocked: 'Skipped',
     'push-failed': 'Push failed',
     'missing-cli': 'Missing CLI',
+    question: 'Question',
 };
 
 export function problemKindLabel(kind: ProblemKind): string {

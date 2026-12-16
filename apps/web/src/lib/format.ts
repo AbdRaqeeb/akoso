@@ -18,7 +18,7 @@ export const COLUMNS: Column[] = [
         status: 'in_review',
         label: 'In review',
         tone: 'merge',
-        hint: 'Verifier running, or passed and waiting to merge',
+        hint: 'Verifier running, a question waiting for a reply, or passed and waiting to merge',
     },
     { status: 'done', label: 'Done', tone: 'done', hint: 'Merged' },
     { status: 'blocked', label: 'Blocked', tone: 'wait', hint: 'Needs you, or waiting on something outside' },

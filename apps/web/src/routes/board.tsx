@@ -480,7 +480,8 @@ export const Card = memo(function Card({
 }) {
     const working = Boolean(issue.lockedBy) && issue.status === 'in_progress';
     const live = Boolean(run && RUN_ACTIVE.has(run.state));
-    const showStep = Boolean(run?.step && (live || ['built', 'passed'].includes(run.state)));
+    const question = run?.state === 'waiting';
+    const showStep = Boolean(run?.step && (live || question || ['built', 'passed'].includes(run.state)));
     return (
         <button
             type='button'
@@ -504,7 +505,15 @@ export const Card = memo(function Card({
                 )}
             </div>
             <p className='mt-1 line-clamp-3 text-[14px] leading-snug text-ink'>{issue.title}</p>
-            {run && showStep && (
+            {question && (
+                <div className='mt-2 flex min-w-0 items-center gap-1.5'>
+                    <Badge tone='wait'>question</Badge>
+                    {typeof run?.data.question === 'string' && run.data.question.trim() && (
+                        <span className='min-w-0 truncate text-xs text-warn-ink'>{run.data.question}</span>
+                    )}
+                </div>
+            )}
+            {run && showStep && !question && (
                 <p
                     className={cx('mt-1 flex items-center gap-1.5 truncate text-xs', live ? 'text-live' : 'text-ink-3')}
                     title={run.step ?? RUN_STATE_LABEL[run.state] ?? run.state}

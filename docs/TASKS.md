@@ -22,11 +22,10 @@ Rules for every task:
 
 ## State when this was written
 
-- T1–T17 and T7b are done and on `main`: Phase 0 is complete; named agents and the
-  in-run agent tools (`issue new`, `comment`, `block`, `ask`), CLI tools, MCP server,
-  Claude `--mcp-config` and builder prompt mentions are in place.
-- Next are T18–T20 (threads that resume runs, costs, retention/prune/backup) in order,
-  starting with T18.
+- T1–T18 and T7b are done and on `main`: Phase 0 is complete; named agents, agent
+  tools/MCP, and waiting-question threads that resume the same run/session from web,
+  CLI or source replies are in place.
+- Next are T19–T20 (cost views; retention/prune/backup) in order, starting with T19.
 
 ---
 
@@ -679,7 +678,7 @@ The builder prompt mentions the tools. The Claude runner adds the MCP server wit
 
 Tests: the CLI commands with a fake run env, and an MCP client calling each tool.
 
-## T18. Threads that resume runs (P1.3)
+## T18. Threads that resume runs (P1.3) — DONE
 
 - `ask` sets the run to state `waiting` (add it to `RunState` and the board's In review
   column, with an amber "question" badge) and stops the agent process cleanly. Store the

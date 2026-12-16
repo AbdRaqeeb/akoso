@@ -33,7 +33,7 @@ import {
     worktreeExists,
 } from '@akoso/git';
 import { appError, dataDir, isAppError, nowIso, pidAlive, readJson, slug } from '@akoso/shared';
-import { builderPrompt, researcherPrompt, verifierPrompt } from '../pipeline/prompts';
+import { answerPrompt, builderPrompt, researcherPrompt, verifierPrompt } from '../pipeline/prompts';
 import {
     type CheckResult,
     checkCommands,
@@ -236,13 +236,23 @@ function throwIfWaiting(db: Database, runId: number): void {
     }
 }
 
+function sessionIdFor(run: Run | undefined, role: AgentRole): string | undefined {
+    if (!run) return undefined;
+    const roleValue = run.data[`${role}_session`];
+    if (typeof roleValue === 'string' && roleValue.trim()) return roleValue.trim();
+    const direct = run.data.session_id;
+    if (typeof direct === 'string' && direct.trim()) return direct.trim();
+    return undefined;
+}
+
 async function session(
     c: RunControl,
     role: AgentRole,
     prompt: string,
     cwd: string,
     opts: RunTaskOptions,
-    extra: Record<string, string> = {}
+    extra: Record<string, string> = {},
+    sessionOpts: { resumeSession?: string } = {}
 ) {
     const issue = c.issues.get(c.run.project, c.run.task) ?? undefined;
     const agent = agentFor(c.ctx, role, opts.overrides, issue);
@@ -257,6 +267,7 @@ async function session(
         extraDirs: [c.ctx.project.repo],
         timeoutMs: agent.timeoutMs,
         env: { AKOSO_ROUND: String(c.data.round ?? 1), AKOSO_AGENT: agent.name, ...extra },
+        resumeSession: sessionOpts.resumeSession,
         signal: c.ctx.signal,
         host: { envScript: c.ctx.project.isolation.env_script || undefined },
         onEvent: c.ctx.log ? (e) => c.ctx.log?.(`${c.run.task} ${e.actor}: ${e.text}`) : undefined,
@@ -391,6 +402,15 @@ export async function runTask(ctx: PipelineContext, key: string, opts: RunTaskOp
     // A resume continues the same run (its events, counters and findings);
     // anything else starts a new one.
     const reuse = opts.resume && previous && previous.state !== 'merged' && previous.artifactDir ? previous : undefined;
+    const answerQuestion =
+        reuse && typeof reuse.data.question === 'string' && reuse.data.question.trim()
+            ? reuse.data.question.trim()
+            : '';
+    const answerRole =
+        reuse && typeof reuse.data.question_role === 'string' && reuse.data.question_role.trim()
+            ? (reuse.data.question_role.trim() as AgentRole)
+            : 'builder';
+    const answerSession = opts.answer ? sessionIdFor(reuse, answerRole) : undefined;
     let runId: number;
     if (reuse) {
         runId = reuse.id;
@@ -409,6 +429,17 @@ export async function runTask(ctx: PipelineContext, key: string, opts: RunTaskOp
                 gave_up: null,
                 gave_up_reason: null,
                 gave_up_at: null,
+                ...(opts.answer
+                    ? {
+                          question: null,
+                          question_at: null,
+                          question_comment_id: null,
+                          question_role: null,
+                          answer: null,
+                          answer_comment_id: null,
+                          answer_at: null,
+                      }
+                    : {}),
             },
         });
     } else {
@@ -480,7 +511,7 @@ export async function runTask(ctx: PipelineContext, key: string, opts: RunTaskOp
             baseSha,
             artifactDir: c.dir,
             researchPath,
-            resumeNote: opts.resume ? opts.note : undefined,
+            resumeNote: opts.resume ? (opts.answer ? `A person answered: ${opts.answer}` : opts.note) : undefined,
             resumed: opts.resume,
         });
         c.event('akoso', 'log', 'brief written');
@@ -504,30 +535,45 @@ export async function runTask(ctx: PipelineContext, key: string, opts: RunTaskOp
                 opts.resume && round === 1
                     ? `## Resume\n\nThis worktree already contains work from a previous attempt. Do **not** discard it. Run \`git status\` and \`git diff\`, keep the useful edits, finish the task, run the checks, and commit everything that belongs to this task.\n${opts.note ? `\nInstruction: ${opts.note}\n` : ''}`
                     : '';
+            const answerRound = Boolean(opts.answer) && round === 1;
             const built = await session(
                 c,
                 'builder',
-                builderPrompt({
-                    PROJECT: project.project,
-                    TASK: key,
-                    WORKTREE: worktree,
-                    BRANCH: branch,
-                    BASE: project.base_branch,
-                    BASE_SHA: baseSha,
-                    BRIEF: brief,
-                    NOTES: join(c.dir, 'notes.md'),
-                    TASK_FILE: project.tasks.file || '(none)',
-                    ALLOW: quote(project.paths.allow.length ? project.paths.allow : ['the whole worktree']),
-                    DENY: quote(project.paths.deny.length ? project.paths.deny : ['nothing beyond the rules above']),
-                    CHECKS: quote(checkCommands(project, true)) || '(none)',
-                    RESEARCH_SECTION: researchPath
-                        ? `## Research\n\nRead \`${researchPath}\` before choosing a vendor, API or approach. It contains the options, sources and recommendation for this task.\n`
-                        : '',
-                    RESUME_SECTION: resumeSection,
-                    ROUND_SECTION: roundSection,
-                }),
+                answerRound
+                    ? answerPrompt({
+                          ANSWER: opts.answer as string,
+                          QUESTION: answerQuestion,
+                          TASK: key,
+                          WORKTREE: worktree,
+                          BRANCH: branch,
+                          BRIEF: brief,
+                          CHECKS: quote(checkCommands(project, true)) || '(none)',
+                      })
+                    : builderPrompt({
+                          PROJECT: project.project,
+                          TASK: key,
+                          WORKTREE: worktree,
+                          BRANCH: branch,
+                          BASE: project.base_branch,
+                          BASE_SHA: baseSha,
+                          BRIEF: brief,
+                          NOTES: join(c.dir, 'notes.md'),
+                          TASK_FILE: project.tasks.file || '(none)',
+                          ALLOW: quote(project.paths.allow.length ? project.paths.allow : ['the whole worktree']),
+                          DENY: quote(
+                              project.paths.deny.length ? project.paths.deny : ['nothing beyond the rules above']
+                          ),
+                          CHECKS: quote(checkCommands(project, true)) || '(none)',
+                          RESEARCH_SECTION: researchPath
+                              ? `## Research\n\nRead \`${researchPath}\` before choosing a vendor, API or approach. It contains the options, sources and recommendation for this task.\n`
+                              : '',
+                          RESUME_SECTION: resumeSection,
+                          ROUND_SECTION: roundSection,
+                      }),
                 worktree,
-                opts
+                opts,
+                {},
+                { resumeSession: answerRound ? answerSession : undefined }
             );
             if (!built.ok) {
                 throw pipelineError(

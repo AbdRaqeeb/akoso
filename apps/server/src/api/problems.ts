@@ -6,6 +6,7 @@
 import { getProject, listProjects, loadProject, type ResolvedProject } from '@akoso/config';
 import {
     agentFixNote,
+    claimWaitingAnswer,
     cleanTask,
     diagnoseAll,
     diagnoseProject,
@@ -28,7 +29,7 @@ import { bad, errorResponse, serverErrorResponse, successResponse } from '../lib
 import { problemActionSchema } from '../lib/validations';
 import type { Router, Server } from '../types';
 import { HttpStatusCode } from '../types/enums';
-import { actorId, currentUser, projectRunsRoot } from './context';
+import { actorId, currentUser, displayName, projectRunsRoot } from './context';
 
 function parseProblemId(raw: string): { project: string; task: string; id: string } {
     let id = raw;
@@ -408,10 +409,41 @@ export function problemsHttpService(server: Server) {
             }
 
             if (choice === 'answer') {
-                const note = parsed.data.note?.trim();
-                if (!note) throw bad('an answer is required');
+                const answer = (parsed.data.message ?? parsed.data.note ?? '').trim();
+                if (!answer) throw bad('an answer is required');
+                const author = displayName(currentUser(context));
+                const made = server.services.issue.comment(name, task, {
+                    author,
+                    body: answer,
+                    authorKind: 'human',
+                    authorUserId: actor,
+                });
+                activity(context, name, task, 'issue.commented', `${author} answered`, {
+                    action: choice,
+                    commentId: made.id,
+                });
+                const run = latestRun(server, name, task);
+                if (run && run.state === 'waiting') {
+                    const claimed = claimWaitingAnswer({
+                        db: server.db,
+                        run,
+                        issueService: server.services.issue,
+                        bus: server.bus,
+                        actor: actor ?? undefined,
+                    });
+                    if (!claimed) {
+                        server.feed.check(true);
+                        return successResponse(context, HttpStatusCode.Accepted, 'Answer recorded', {
+                            ok: true,
+                            action: choice,
+                        });
+                    }
+                    return startBackground(context, name, task, choice, project, (ctx) =>
+                        runTask(ctx, task, { resume: true, answer })
+                    );
+                }
                 return startBackground(context, name, task, choice, project, (ctx) =>
-                    runTask(ctx, task, { resume: true, note })
+                    runTask(ctx, task, { resume: true, note: answer })
                 );
             }
 

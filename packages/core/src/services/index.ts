@@ -19,6 +19,7 @@ export * from './issue';
 export * from './pipeline';
 export * from './preview';
 export * from './push-state';
+export * from './questions';
 export * from './run';
 export * from './scheduler';
 export * from './sessions';
