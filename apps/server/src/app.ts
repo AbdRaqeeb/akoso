@@ -48,6 +48,8 @@
  *   GET    /api/config/history?project=               config snapshots (project settings/admin)
  *   GET    /api/config/history/:id                    one snapshot
  *   POST   /api/config/history/:id/rollback           restore a snapshot
+ *   GET    /api/org?project=&portfolio=               org chart of visible agents
+ *   GET    /api/search?q=&limit=&kinds=               FTS5 search across visible projects
  *   GET    /api/approvals?status=&project=&kind=      pending (or all) visible approvals
  *   GET    /api/approvals/:id                         one approval
  *   POST   /api/approvals/:id/decide                  { decision: approve|reject|revise, note? }
@@ -221,6 +223,8 @@ export function createApplication(opts: ApplicationOptions): Server {
     httpServices.usersHttpService(server).registerUserRoutes(router);
     httpServices.projectsHttpService(server).registerProjectRoutes(router);
     httpServices.portfoliosHttpService(server).registerPortfolioRoutes(router);
+    httpServices.orgHttpService(server).registerOrgRoutes(router);
+    httpServices.searchHttpService(server).registerSearchRoutes(router);
     httpServices.membersHttpService(server).registerMemberRoutes(router);
     httpServices.modelsHttpService(server).registerModelRoutes(router);
     httpServices.goalsHttpService(server).registerGoalRoutes(router);

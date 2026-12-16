@@ -16,6 +16,7 @@ import type {
     NewIssueInput,
     NewPortfolioInput,
     NewRoutineInput,
+    OrgChart,
     PortfolioBoard,
     PortfolioDetail,
     PortfolioPatchInput,
@@ -26,6 +27,8 @@ import type {
     ProjectRole,
     RoutinePatchInput,
     RunAction,
+    SearchKind,
+    SearchResults,
     SecretMetadata,
     User,
 } from './types';
@@ -50,6 +53,9 @@ export const keys = {
     goals: ['goals'] as const,
     goal: (id: number) => ['goal', id] as const,
     routines: ['routines'] as const,
+    org: (query: { project?: string; portfolio?: string }) =>
+        ['org', query.project ?? '', query.portfolio ?? ''] as const,
+    search: (q: string, kinds?: SearchKind[]) => ['search', q, kinds?.join(',') ?? ''] as const,
     issues: ['issues'] as const,
     issue: (project: string, key: string) => ['issue', project, key] as const,
     runs: ['runs'] as const,
@@ -303,6 +309,21 @@ export function useSetPortfolioProjects() {
         onError: (error) => toast(error.message, true),
     });
 }
+
+export const useOrg = (query: { project?: string; portfolio?: string } = {}) =>
+    useQuery({
+        queryKey: keys.org(query),
+        queryFn: () => api.org(query),
+        refetchInterval: 5000,
+    });
+
+export const useSearch = (q: string, enabled = true, kinds?: SearchKind[]) =>
+    useQuery({
+        queryKey: keys.search(q, kinds),
+        queryFn: () => api.search(q, kinds ? { kinds } : {}),
+        enabled: enabled && q.trim().length > 0,
+        staleTime: 0,
+    });
 
 export const useGoals = () => useQuery({ queryKey: keys.goals, queryFn: api.goals });
 

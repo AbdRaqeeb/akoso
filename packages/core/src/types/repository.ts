@@ -14,6 +14,7 @@ import type { PortfolioRepository } from './portfolio';
 import type { PreviewRepository } from './preview';
 import type { RoutineRepository } from './routine';
 import type { RunRepository } from './run';
+import type { SearchRepository } from './search';
 import type { SecretRepository } from './secret';
 
 export interface Repository {
@@ -34,4 +35,5 @@ export interface Repository {
     routines: RoutineRepository;
     chat: ChatRepository;
     secrets: SecretRepository;
+    search: SearchRepository;
 }

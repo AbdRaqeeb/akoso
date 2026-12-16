@@ -34,6 +34,7 @@ import type {
     NewIssueInput,
     NewPortfolioInput,
     NewRoutineInput,
+    OrgChart,
     PasswordResetLink,
     PendingInvite,
     PlanStartResult,
@@ -58,6 +59,8 @@ import type {
     RunAction,
     RunDetail,
     RunEvent,
+    SearchKind,
+    SearchResults,
     SecretMetadata,
     SessionDetail,
     SessionList,
@@ -303,6 +306,19 @@ export const api = {
         request<BudgetStatus>('PATCH', `/api/budgets/${id}`, patch),
     removeBudget: (id: number) => request<{ removed: true }>('DELETE', `/api/budgets/${id}`),
     overrideBudget: (id: number) => request<Approval>('POST', `/api/budgets/${id}/override`, {}),
+    org: (params: { project?: string; portfolio?: string } = {}) => {
+        const search = new URLSearchParams();
+        if (params.project) search.set('project', params.project);
+        if (params.portfolio) search.set('portfolio', params.portfolio);
+        const q = search.toString();
+        return request<OrgChart>('GET', `/api/org${q ? `?${q}` : ''}`);
+    },
+    search: (q: string, params: { limit?: number; kinds?: SearchKind[] } = {}) => {
+        const search = new URLSearchParams({ q });
+        if (params.limit !== undefined) search.set('limit', String(params.limit));
+        if (params.kinds?.length) search.set('kinds', params.kinds.join(','));
+        return request<SearchResults>('GET', `/api/search?${search.toString()}`);
+    },
     approvals: (params: { status?: ApprovalStatus | 'all'; project?: string; kind?: string } = {}) => {
         const search = new URLSearchParams();
         if (params.status) search.set('status', params.status);

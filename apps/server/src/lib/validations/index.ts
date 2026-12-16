@@ -240,3 +240,19 @@ export const secretSetSchema = z.object({
 export const secretValueSchema = z.object({
     value: z.string().min(1, 'value is required').max(65536, 'value is too long'),
 });
+
+export const orgQuerySchema = z.object({
+    project: z.string().trim().min(1, 'project must not be empty').optional(),
+    portfolio: z.string().trim().min(1, 'portfolio must not be empty').optional(),
+});
+
+export const searchQuerySchema = z.object({
+    q: z.string().max(500, 'query is too long').optional(),
+    limit: z.coerce
+        .number()
+        .int('limit must be an integer')
+        .min(1, 'limit must be 1-50')
+        .max(50, 'limit must be 1-50')
+        .optional(),
+    kinds: z.string().optional(),
+});

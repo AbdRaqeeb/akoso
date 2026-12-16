@@ -16,6 +16,7 @@ import { newPortfolioRepository } from './portfolio';
 import { newPreviewRepository } from './preview';
 import { newRoutineRepository } from './routine';
 import { newRunRepository } from './run';
+import { newSearchRepository } from './search';
 import { newSecretRepository } from './secret';
 
 export { newAccessRepository } from './access';
@@ -35,6 +36,7 @@ export { newPortfolioRepository } from './portfolio';
 export { newPreviewRepository } from './preview';
 export { newRoutineRepository } from './routine';
 export { newRunRepository } from './run';
+export { buildFtsQuery, newSearchRepository } from './search';
 export { newSecretRepository } from './secret';
 
 /** Build every repository over one database handle. */
@@ -57,5 +59,6 @@ export function createRepositories(DB: Database): Repository {
         routines: newRoutineRepository({ DB }),
         chat: newChatRepository({ DB }),
         secrets: newSecretRepository({ DB }),
+        search: newSearchRepository({ DB }),
     };
 }

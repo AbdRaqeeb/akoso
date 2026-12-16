@@ -10,6 +10,7 @@ import { type ReactElement, StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { RootLayout } from './components/root-layout';
 import { ActivityPage } from './routes/activity';
+import { ApprovalsPage } from './routes/approvals';
 import { InvitePage, LoginPage, ResetPage, SetupPage } from './routes/auth';
 import { BoardPage, type BoardSearch } from './routes/board';
 import { ConflictsPage } from './routes/conflicts';
@@ -17,6 +18,7 @@ import { CostsPage } from './routes/costs';
 import { GitPage } from './routes/git';
 import { GoalsPage } from './routes/goals';
 import { InboxPage } from './routes/inbox';
+import { OrgPage } from './routes/org';
 import { OverviewPage } from './routes/overview';
 import {
     PORTFOLIO_TABS,
@@ -134,6 +136,8 @@ const router = createRouter({
         page('/activity', ActivityPage),
         page('/costs', CostsPage),
         page('/goals', GoalsPage),
+        page('/org', OrgPage),
+        page('/approvals', ApprovalsPage),
         page('/routines', RoutinesPage),
         page('/skills', SkillsPage),
         page('/git', () => <GitPage />),

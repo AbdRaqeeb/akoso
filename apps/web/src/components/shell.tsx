@@ -14,13 +14,17 @@ import {
     type LucideIcon,
     Monitor,
     Moon,
+    MoreHorizontal,
+    Network,
     Repeat,
+    Search,
     Sun,
     Target,
     UserRound,
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { ApprovalCountBadge } from '@/components/approvals';
+import { paletteShortcutLabel, SearchPalette } from '@/components/search-palette';
 import { api } from '@/lib/api';
 import { RUN_ACTIVE } from '@/lib/format';
 import { useApprovals, useLiveUpdates, useMe, useProblems, useProjects, useRuns } from '@/lib/hooks';
@@ -33,8 +37,8 @@ interface NavEntry {
     to: string;
     label: string;
     icon: LucideIcon;
-    /** Show the "needs you" count. */
-    badge?: boolean;
+    /** Show a count badge: problems + approvals, or approvals only. */
+    badge?: 'needs' | 'approvals';
 }
 
 const NAV: NavEntry[] = [
@@ -42,13 +46,18 @@ const NAV: NavEntry[] = [
     { to: '/', label: 'Board', icon: KanbanSquare },
     { to: '/goals', label: 'Goals', icon: Target },
     { to: '/routines', label: 'Routines', icon: Repeat },
-    { to: '/skills', label: 'Skills', icon: BookOpen },
-    { to: '/inbox', label: 'Needs you', icon: Inbox, badge: true },
-    { to: '/activity', label: 'Activity', icon: Activity },
-    { to: '/costs', label: 'Costs', icon: Coins },
-    { to: '/projects', label: 'Projects', icon: FolderGit2 },
+    { to: '/org', label: 'Organization', icon: Network },
     { to: '/portfolios', label: 'Portfolios', icon: Layers },
+    { to: '/inbox', label: 'Needs you', icon: Inbox, badge: 'needs' },
+    { to: '/approvals', label: 'Approvals', icon: CheckCheck, badge: 'approvals' },
+    { to: '/costs', label: 'Costs', icon: Coins },
+    { to: '/activity', label: 'Activity', icon: Activity },
+    { to: '/skills', label: 'Skills', icon: BookOpen },
+    { to: '/projects', label: 'Projects', icon: FolderGit2 },
 ];
+
+const PRIMARY_MOBILE = ['/overview', '/', '/inbox', '/projects'];
+const PRIMARY_MOBILE_ENTRIES = PRIMARY_MOBILE.map((to) => NAV.find((entry) => entry.to === to) as NavEntry);
 
 function isActive(path: string, to: string): boolean {
     return to === '/' ? path === '/' : path === to || path.startsWith(`${to}/`);
@@ -115,7 +124,7 @@ function ThemeSwitch() {
     );
 }
 
-function LiveDot({ live }: { live: 'live' | 'polling' }) {
+function LiveDot({ live, compact = false }: { live: 'live' | 'polling'; compact?: boolean }) {
     return (
         <span
             className={cx('inline-flex items-center gap-1.5 text-xs', live === 'live' ? 'text-ink-3' : 'text-warn-ink')}
@@ -126,7 +135,7 @@ function LiveDot({ live }: { live: 'live' | 'polling' }) {
             }
         >
             <span className={cx('size-1.5 rounded-full', live === 'live' ? 'bg-done' : 'bg-wait')} />
-            {live === 'live' ? 'Live' : 'Reconnecting'}
+            <span className={cx(compact && 'sr-only')}>{live === 'live' ? 'Live' : 'Reconnecting'}</span>
         </span>
     );
 }
@@ -148,7 +157,10 @@ export function Shell() {
     const navigate = useNavigate();
     const client = useQueryClient();
     const [accountOpen, setAccountOpen] = useState(false);
+    const [menuOpen, setMenuOpen] = useState(false);
+    const [paletteOpen, setPaletteOpen] = useState(false);
     const [signingOut, setSigningOut] = useState(false);
+    const shortcut = paletteShortcutLabel();
 
     const signOut = async () => {
         setSigningOut(true);
@@ -172,16 +184,35 @@ export function Shell() {
     }, [runs.data]);
     const runningCount = (runs.data ?? []).filter((r) => RUN_ACTIVE.has(r.state)).length;
     const problemsFor = (name: string) => problems.filter((p) => p.project === name).length;
+    const badgeFor = (entry: NavEntry) => {
+        if (entry.badge === 'needs') return { problems: problems.length, approvals: approvalCount };
+        if (entry.badge === 'approvals') return { problems: 0, approvals: approvalCount };
+        return { problems: 0, approvals: 0 };
+    };
 
     return (
         <div className='flex h-dvh'>
             {/* Sidebar (desktop) */}
-            <aside className='hidden w-[248px] shrink-0 flex-col border-r border-line bg-rail md:flex'>
-                <a href='/overview' className='flex items-center gap-2.5 px-5 pt-5 pb-6'>
+            <aside className='hidden w-[248px] shrink-0 flex-col overflow-y-auto border-r border-line bg-rail md:flex'>
+                <a href='/overview' className='flex items-center gap-2.5 px-5 pt-5 pb-4'>
                     <Mark />
                     <span className='text-[15px] font-semibold tracking-[-0.01em] text-ink'>Akoso</span>
                 </a>
-                <nav className='space-y-0.5 px-3' aria-label='Main'>
+                <div className='px-3 pb-3'>
+                    <button
+                        type='button'
+                        onClick={() => setPaletteOpen(true)}
+                        className='flex h-9 w-full items-center gap-2.5 rounded-lg border border-line bg-surface px-2.5 text-sm text-ink-3 hover:border-line-strong hover:text-ink'
+                        aria-label='Search issues, runs, comments and agents'
+                    >
+                        <Search className='size-4 shrink-0' />
+                        <span className='min-w-0 flex-1 truncate text-left'>Search</span>
+                        <kbd className='rounded-md border border-line bg-sunken px-1.5 py-0.5 font-mono text-[11px] text-ink-3'>
+                            {shortcut}
+                        </kbd>
+                    </button>
+                </div>
+                <nav className='shrink-0 space-y-0.5 px-3 pb-1' aria-label='Main'>
                     {NAV.map((entry) => {
                         const active = isActive(path, entry.to);
                         const Icon = entry.icon;
@@ -199,19 +230,23 @@ export function Shell() {
                             >
                                 <Icon className='size-[18px]' />
                                 {entry.label}
-                                {entry.badge && (problems.length > 0 || approvalCount > 0) && (
-                                    <span className='ml-auto inline-flex items-center gap-1'>
-                                        {problems.length > 0 && (
-                                            <span
-                                                className='tnum rounded-md bg-wait-soft px-1.5 text-xs font-medium text-warn-ink'
-                                                title={`${problems.length} problem${problems.length === 1 ? '' : 's'}`}
-                                            >
-                                                {problems.length}
-                                            </span>
-                                        )}
-                                        <ApprovalCountBadge count={approvalCount} />
-                                    </span>
-                                )}
+                                {(() => {
+                                    const counts = badgeFor(entry);
+                                    if (counts.problems === 0 && counts.approvals === 0) return null;
+                                    return (
+                                        <span className='ml-auto inline-flex items-center gap-1'>
+                                            {counts.problems > 0 && (
+                                                <span
+                                                    className='tnum rounded-md bg-wait-soft px-1.5 text-xs font-medium text-warn-ink'
+                                                    title={`${counts.problems} problem${counts.problems === 1 ? '' : 's'}`}
+                                                >
+                                                    {counts.problems}
+                                                </span>
+                                            )}
+                                            <ApprovalCountBadge count={counts.approvals} />
+                                        </span>
+                                    );
+                                })()}
                             </Link>
                         );
                     })}
@@ -316,10 +351,12 @@ export function Shell() {
                             <span className='tnum'>{approvalCount}</span>
                         </a>
                     )}
-                    <span className={approvalCount > 0 ? '' : 'ml-auto'}>
-                        <LiveDot live={live} />
+                    <span className={approvalCount > 0 ? 'ml-auto' : 'ml-auto'}>
+                        <LiveDot live={live} compact />
                     </span>
-                    <ThemeSwitch />
+                    <IconButton label='Search' className='size-8' onClick={() => setPaletteOpen(true)}>
+                        <Search className='size-4' />
+                    </IconButton>
                     <IconButton label='Account' className='size-8' onClick={() => setAccountOpen(true)}>
                         <UserRound className='size-4' />
                     </IconButton>
@@ -330,38 +367,90 @@ export function Shell() {
                 </main>
             </div>
 
-            {/* Phone tab bar */}
+            {/* Phone tab bar: primary tabs plus a menu sheet for every page. */}
             <nav
-                className='fixed inset-x-0 bottom-0 z-30 grid grid-cols-10 border-t border-line bg-rail pb-[env(safe-area-inset-bottom)] md:hidden'
+                className='fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-line bg-rail pb-[env(safe-area-inset-bottom)] md:hidden'
                 aria-label='Main'
             >
-                {NAV.map((entry) => {
+                {PRIMARY_MOBILE_ENTRIES.map((entry) => {
                     const active = isActive(path, entry.to);
                     const Icon = entry.icon;
+                    const counts = badgeFor(entry);
+                    const totalBadge = counts.problems + counts.approvals;
                     return (
                         <Link
                             key={entry.to}
                             to={entry.to}
                             aria-current={active ? 'page' : undefined}
                             className={cx(
-                                'relative flex h-[60px] min-w-0 flex-col items-center justify-center gap-0.5 px-0.5 text-[8px] font-medium sm:text-[10px]',
+                                'relative flex h-[60px] min-w-0 flex-col items-center justify-center gap-0.5 px-0.5 text-[10px] font-medium',
                                 active ? 'text-accent' : 'text-ink-3'
                             )}
                         >
                             <Icon className='size-5' />
                             <span className='max-w-full truncate'>{entry.label}</span>
-                            {entry.badge && problems.length + approvalCount > 0 && (
+                            {totalBadge > 0 && (
                                 <span
                                     className='tnum absolute top-1.5 left-[calc(50%+6px)] min-w-[18px] rounded-full bg-wait px-1 text-center text-[11px] leading-[18px] font-semibold text-[oklch(0.25_0.05_80)]'
-                                    title={`${problems.length} problem${problems.length === 1 ? '' : 's'}, ${approvalCount} pending approval${approvalCount === 1 ? '' : 's'}`}
+                                    title={`${counts.problems} problem${counts.problems === 1 ? '' : 's'}, ${counts.approvals} pending approval${counts.approvals === 1 ? '' : 's'}`}
                                 >
-                                    {problems.length + approvalCount}
+                                    {totalBadge}
                                 </span>
                             )}
                         </Link>
                     );
                 })}
+                <button
+                    type='button'
+                    onClick={() => setMenuOpen(true)}
+                    aria-label='More pages'
+                    aria-current={!PRIMARY_MOBILE.includes(path) ? 'page' : undefined}
+                    className={cx(
+                        'relative flex h-[60px] min-w-0 flex-col items-center justify-center gap-0.5 px-0.5 text-[10px] font-medium',
+                        !PRIMARY_MOBILE.includes(path) ? 'text-accent' : 'text-ink-3'
+                    )}
+                >
+                    <MoreHorizontal className='size-5' />
+                    <span className='max-w-full truncate'>More</span>
+                    {problems.length + approvalCount > 0 && (
+                        <span className='tnum absolute top-1.5 left-[calc(50%+6px)] min-w-[18px] rounded-full bg-wait px-1 text-center text-[11px] leading-[18px] font-semibold text-[oklch(0.25_0.05_80)]'>
+                            {problems.length + approvalCount}
+                        </span>
+                    )}
+                </button>
             </nav>
+            <Dialog open={menuOpen} onOpenChange={setMenuOpen} title='All pages'>
+                <nav className='grid grid-cols-2 gap-2' aria-label='All pages'>
+                    {NAV.map((entry) => {
+                        const active = isActive(path, entry.to);
+                        const Icon = entry.icon;
+                        const counts = badgeFor(entry);
+                        const totalBadge = counts.problems + counts.approvals;
+                        return (
+                            <Link
+                                key={entry.to}
+                                to={entry.to}
+                                onClick={() => setMenuOpen(false)}
+                                aria-current={active ? 'page' : undefined}
+                                className={cx(
+                                    'flex h-11 min-w-0 items-center gap-2.5 rounded-xl border px-3 text-sm',
+                                    active
+                                        ? 'border-accent/40 bg-accent-soft font-medium text-ink'
+                                        : 'border-line bg-surface text-ink-2 hover:bg-sunken hover:text-ink'
+                                )}
+                            >
+                                <Icon className='size-4 shrink-0' />
+                                <span className='min-w-0 flex-1 truncate'>{entry.label}</span>
+                                {totalBadge > 0 && (
+                                    <span className='tnum rounded-full bg-wait px-1.5 text-xs font-semibold text-[oklch(0.25_0.05_80)]'>
+                                        {totalBadge}
+                                    </span>
+                                )}
+                            </Link>
+                        );
+                    })}
+                </nav>
+            </Dialog>
             <Dialog
                 open={accountOpen}
                 onOpenChange={setAccountOpen}
@@ -389,7 +478,12 @@ export function Shell() {
                         <p className='truncate text-[13px] text-ink-3'>{me.data?.email}</p>
                     </div>
                 </div>
+                <div className='mt-4 flex items-center justify-between gap-3 border-t border-line pt-4'>
+                    <span className='text-sm text-ink-2'>Theme</span>
+                    <ThemeSwitch />
+                </div>
             </Dialog>
+            <SearchPalette open={paletteOpen} onOpenChange={setPaletteOpen} />
         </div>
     );
 }

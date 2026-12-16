@@ -676,6 +676,171 @@ export const MIGRATIONS: Migration[] = [
         CREATE UNIQUE INDEX goals_portfolio_mission ON goals(portfolio_id) WHERE project IS NULL AND portfolio_id IS NOT NULL;
         `,
     },
+    {
+        version: 17,
+        sql: `
+        -- Full-text search (T34): FTS5 tables for issues, runs, comments and
+        -- agents, kept in sync by triggers and backfilled from existing rows.
+        -- Row ids match the source row ids so search hits join straight back.
+        CREATE VIRTUAL TABLE issues_fts USING fts5(
+            project UNINDEXED,
+            key,
+            title,
+            body,
+            acceptance,
+            labels,
+            tokenize = 'unicode61 remove_diacritics 2'
+        );
+        INSERT INTO issues_fts (rowid, project, key, title, body, acceptance, labels)
+        SELECT i.id, i.project, i.key, i.title, i.body, i.acceptance,
+            COALESCE((SELECT group_concat(label, ' ') FROM issue_labels l WHERE l.issue_id = i.id), '')
+        FROM issues i;
+
+        CREATE TRIGGER issues_fts_ai AFTER INSERT ON issues BEGIN
+            INSERT INTO issues_fts (rowid, project, key, title, body, acceptance, labels)
+            VALUES (
+                new.id, new.project, new.key, new.title, new.body, new.acceptance,
+                COALESCE((SELECT group_concat(label, ' ') FROM issue_labels l WHERE l.issue_id = new.id), '')
+            );
+        END;
+        CREATE TRIGGER issues_fts_ad AFTER DELETE ON issues BEGIN
+            DELETE FROM issues_fts WHERE rowid = old.id;
+            DELETE FROM comments_fts WHERE issue_id = old.id;
+        END;
+        CREATE TRIGGER issues_fts_au AFTER UPDATE OF project, key, title, body, acceptance ON issues BEGIN
+            DELETE FROM issues_fts WHERE rowid = old.id;
+            INSERT INTO issues_fts (rowid, project, key, title, body, acceptance, labels)
+            VALUES (
+                new.id, new.project, new.key, new.title, new.body, new.acceptance,
+                COALESCE((SELECT group_concat(label, ' ') FROM issue_labels l WHERE l.issue_id = new.id), '')
+            );
+        END;
+        CREATE TRIGGER issue_labels_fts_ai AFTER INSERT ON issue_labels BEGIN
+            UPDATE issues_fts SET labels = COALESCE((SELECT group_concat(label, ' ') FROM issue_labels l WHERE l.issue_id = new.issue_id), '')
+            WHERE rowid = new.issue_id;
+        END;
+        CREATE TRIGGER issue_labels_fts_ad AFTER DELETE ON issue_labels BEGIN
+            UPDATE issues_fts SET labels = COALESCE((SELECT group_concat(label, ' ') FROM issue_labels l WHERE l.issue_id = old.issue_id), '')
+            WHERE rowid = old.issue_id;
+        END;
+
+        CREATE VIRTUAL TABLE runs_fts USING fts5(
+            project UNINDEXED,
+            task,
+            title,
+            state,
+            kind,
+            agent,
+            step,
+            branch,
+            error,
+            data,
+            tokenize = 'unicode61 remove_diacritics 2'
+        );
+        INSERT INTO runs_fts (rowid, project, task, title, state, kind, agent, step, branch, error, data)
+        SELECT r.id, r.project, r.task,
+            CASE WHEN json_valid(r.data) THEN COALESCE(json_extract(r.data, '$.title'), '') ELSE '' END,
+            r.state, r.kind, COALESCE(r.agent, ''), COALESCE(r.step, ''), COALESCE(r.branch, ''),
+            CASE WHEN json_valid(r.data) THEN COALESCE(json_extract(r.data, '$.error'), json_extract(r.data, '$.question'), '') ELSE '' END,
+            r.data
+        FROM runs r;
+
+        CREATE TRIGGER runs_fts_ai AFTER INSERT ON runs BEGIN
+            INSERT INTO runs_fts (rowid, project, task, title, state, kind, agent, step, branch, error, data)
+            VALUES (
+                new.id, new.project, new.task,
+                CASE WHEN json_valid(new.data) THEN COALESCE(json_extract(new.data, '$.title'), '') ELSE '' END,
+                new.state, new.kind, COALESCE(new.agent, ''), COALESCE(new.step, ''), COALESCE(new.branch, ''),
+                CASE WHEN json_valid(new.data) THEN COALESCE(json_extract(new.data, '$.error'), json_extract(new.data, '$.question'), '') ELSE '' END,
+                new.data
+            );
+        END;
+        CREATE TRIGGER runs_fts_ad AFTER DELETE ON runs BEGIN
+            DELETE FROM runs_fts WHERE rowid = old.id;
+        END;
+        CREATE TRIGGER runs_fts_au AFTER UPDATE OF project, task, state, kind, agent, step, branch, data ON runs BEGIN
+            DELETE FROM runs_fts WHERE rowid = old.id;
+            INSERT INTO runs_fts (rowid, project, task, title, state, kind, agent, step, branch, error, data)
+            VALUES (
+                new.id, new.project, new.task,
+                CASE WHEN json_valid(new.data) THEN COALESCE(json_extract(new.data, '$.title'), '') ELSE '' END,
+                new.state, new.kind, COALESCE(new.agent, ''), COALESCE(new.step, ''), COALESCE(new.branch, ''),
+                CASE WHEN json_valid(new.data) THEN COALESCE(json_extract(new.data, '$.error'), json_extract(new.data, '$.question'), '') ELSE '' END,
+                new.data
+            );
+        END;
+
+        CREATE VIRTUAL TABLE comments_fts USING fts5(
+            project UNINDEXED,
+            issue_id UNINDEXED,
+            issue_key,
+            issue_title,
+            author,
+            body,
+            tokenize = 'unicode61 remove_diacritics 2'
+        );
+        INSERT INTO comments_fts (rowid, project, issue_id, issue_key, issue_title, author, body)
+        SELECT c.id, i.project, i.id, i.key, i.title, c.author, c.body
+        FROM comments c JOIN issues i ON i.id = c.issue_id;
+
+        CREATE TRIGGER comments_fts_ai AFTER INSERT ON comments BEGIN
+            INSERT INTO comments_fts (rowid, project, issue_id, issue_key, issue_title, author, body)
+            SELECT new.id, i.project, i.id, i.key, i.title, new.author, new.body
+            FROM issues i WHERE i.id = new.issue_id;
+        END;
+        CREATE TRIGGER comments_fts_ad AFTER DELETE ON comments BEGIN
+            DELETE FROM comments_fts WHERE rowid = old.id;
+        END;
+        CREATE TRIGGER comments_fts_au AFTER UPDATE OF issue_id, author, body ON comments BEGIN
+            DELETE FROM comments_fts WHERE rowid = old.id;
+            INSERT INTO comments_fts (rowid, project, issue_id, issue_key, issue_title, author, body)
+            SELECT new.id, i.project, i.id, i.key, i.title, new.author, new.body
+            FROM issues i WHERE i.id = new.issue_id;
+        END;
+        CREATE TRIGGER issues_comments_fts_au AFTER UPDATE OF project, key, title ON issues BEGIN
+            UPDATE comments_fts
+            SET project = new.project, issue_key = new.key, issue_title = new.title
+            WHERE issue_id = new.id;
+        END;
+
+        CREATE VIRTUAL TABLE agents_fts USING fts5(
+            project UNINDEXED,
+            name,
+            role,
+            manager,
+            skills,
+            instructions,
+            runner UNINDEXED,
+            model UNINDEXED,
+            tokenize = 'unicode61 remove_diacritics 2'
+        );
+        INSERT INTO agents_fts (rowid, project, name, role, manager, skills, instructions, runner, model)
+        SELECT a.rowid, a.project, a.name, a.role, COALESCE(a.manager, ''), a.skills, a.instructions, a.runner, a.model
+        FROM agents a;
+
+        CREATE TRIGGER agents_fts_ai AFTER INSERT ON agents BEGIN
+            INSERT INTO agents_fts (rowid, project, name, role, manager, skills, instructions, runner, model)
+            VALUES (new.rowid, new.project, new.name, new.role, COALESCE(new.manager, ''), new.skills, new.instructions, new.runner, new.model);
+        END;
+        CREATE TRIGGER agents_fts_ad AFTER DELETE ON agents BEGIN
+            DELETE FROM agents_fts WHERE rowid = old.rowid;
+        END;
+        CREATE TRIGGER agents_fts_au AFTER UPDATE OF project, name, role, manager, skills, instructions, runner, model ON agents BEGIN
+            DELETE FROM agents_fts WHERE rowid = old.rowid;
+            INSERT INTO agents_fts (rowid, project, name, role, manager, skills, instructions, runner, model)
+            VALUES (new.rowid, new.project, new.name, new.role, COALESCE(new.manager, ''), new.skills, new.instructions, new.runner, new.model);
+        END;
+
+        -- Project deletes cascade to children; clean any rows left behind, and
+        -- guard against FTS rowid reuse if a project is registered again.
+        CREATE TRIGGER projects_fts_ad AFTER DELETE ON projects BEGIN
+            DELETE FROM issues_fts WHERE project = old.name;
+            DELETE FROM runs_fts WHERE project = old.name;
+            DELETE FROM comments_fts WHERE project = old.name;
+            DELETE FROM agents_fts WHERE project = old.name;
+        END;
+        `,
+    },
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.at(-1)?.version ?? 0;

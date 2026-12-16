@@ -40,6 +40,9 @@ by an interface in `packages/core/src/types/`.
   `newSupervisor(...)`. `createServices(repo, deps)` builds the common services.
 - `types/` — entities, create/update/filter shapes, repository/service
   interfaces, and `errors.ts` helpers (`pipelineError`, `pipelineErrorKind`).
+- `search` (FTS5 over issues, runs, comments and agents, triggers in schema v17)
+  and `org` (manager trees, working/idle/paused status and current tasks over
+  visible projects) follow the same repository/service split.
 
 Supporting factories:
 

@@ -885,3 +885,82 @@ export interface PortfolioPatchInput {
     missionTitle?: string;
     missionBody?: string;
 }
+
+export type OrgAgentStatus = 'working' | 'idle' | 'paused';
+
+export interface OrgTask {
+    kind: 'run' | 'issue';
+    project: string;
+    key: string;
+    title: string;
+    status: string;
+    issueKey?: string;
+    runId?: number;
+}
+
+export interface OrgManager {
+    project: string;
+    name: string;
+}
+
+export interface OrgAgent {
+    key: string;
+    project: string;
+    name: string;
+    role: string;
+    runner: string;
+    model: string;
+    paused: boolean;
+    status: OrgAgentStatus;
+    working: boolean;
+    currentTask: OrgTask | null;
+    manager: OrgManager | null;
+    openAssignedIssues: number;
+}
+
+export interface OrgNode extends OrgAgent {
+    children: OrgNode[];
+}
+
+export interface OrgCounts {
+    total: number;
+    working: number;
+    idle: number;
+    paused: number;
+}
+
+export interface OrgChart {
+    projects: string[];
+    portfolioId: string | null;
+    agents: OrgAgent[];
+    roots: OrgNode[];
+    counts: OrgCounts;
+}
+
+export type SearchKind = 'issues' | 'runs' | 'comments' | 'agents';
+
+export interface SearchHit {
+    kind: SearchKind;
+    id: number;
+    project: string;
+    title: string;
+    snippet: string;
+    timestamp: string | null;
+    issueKey?: string;
+    task?: string;
+    runId?: number;
+    commentId?: number;
+    agentName?: string;
+    status?: string;
+    author?: string;
+    role?: string;
+    runner?: string;
+    model?: string;
+}
+
+export interface SearchResults {
+    issues: SearchHit[];
+    runs: SearchHit[];
+    comments: SearchHit[];
+    agents: SearchHit[];
+}

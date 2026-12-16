@@ -40,6 +40,7 @@ describe('repositories and services', () => {
             'preview',
             'routines',
             'run',
+            'search',
             'secrets',
         ]);
         const activity = repo.activity.create({ project: 'p', task: 'T-1', kind: 'note', message: 'hello' });
@@ -57,10 +58,12 @@ describe('repositories and services', () => {
             'cost',
             'goals',
             'issue',
+            'org',
             'plan',
             'portfolios',
             'routines',
             'run',
+            'search',
             'secrets',
             'sessions',
             'skills',

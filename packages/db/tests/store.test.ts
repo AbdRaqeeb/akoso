@@ -111,6 +111,62 @@ describe('store', () => {
         }, path);
     });
 
+    test('migration v17 backfills FTS tables and keeps them in sync on an upgraded database', () => {
+        mkdirSync(join(dir, 'nested'), { recursive: true });
+        const raw = new Database(path, { create: true, strict: true });
+        raw.run('CREATE TABLE schema_version (version INTEGER PRIMARY KEY, applied_at TEXT NOT NULL)');
+        raw.run('PRAGMA foreign_keys = OFF');
+        for (const migration of MIGRATIONS.filter((item) => item.version <= 16)) {
+            if (migration.disableForeignKeys) raw.run('PRAGMA foreign_keys = OFF');
+            raw.run(migration.sql);
+            raw.run('INSERT INTO schema_version (version, applied_at) VALUES (?, ?)', [migration.version, nowIso()]);
+            if (migration.disableForeignKeys) raw.run('PRAGMA foreign_keys = ON');
+        }
+        raw.run('PRAGMA foreign_keys = ON');
+        const now = nowIso();
+        raw.run("INSERT INTO projects (name, path, created_at, updated_at) VALUES ('legacy', '/repo', ?, ?)", [
+            now,
+            now,
+        ]);
+        const issue = raw.run(
+            "INSERT INTO issues (project, key, title, body, acceptance, created_at, updated_at) VALUES ('legacy', 'T-1', 'Authentication bug', 'Session expires', '[\"stay logged in\"]', ?, ?)",
+            [now, now]
+        );
+        const issueId = Number(issue.lastInsertRowid);
+        raw.run("INSERT INTO issue_labels (issue_id, label) VALUES (?, 'regression')", [issueId]);
+        raw.run(
+            "INSERT INTO runs (project, task, issue_id, state, data, started_at, updated_at) VALUES ('legacy', 'T-1', ?, 'building', ?, ?, ?)",
+            [issueId, JSON.stringify({ title: 'Deployed preview', error: 'flaky network' }), now, now]
+        );
+        raw.run(
+            "INSERT INTO comments (issue_id, author, body, created_at) VALUES (?, 'alice', 'Rollback carefully', ?)",
+            [issueId, now]
+        );
+        raw.run(
+            "INSERT INTO agents (project, name, role, runner, skills, instructions, created_at, updated_at) VALUES ('legacy', 'builder', 'builder', 'mock', ?, 'Use TypeScript strict mode', ?, ?)",
+            ['["tests"]', now, now]
+        );
+        raw.close();
+
+        withDb((db) => {
+            expect(currentVersion(db)).toBe(SCHEMA_VERSION);
+            const hit = (table: string, query: string) =>
+                db.query(`SELECT rowid FROM ${table} WHERE ${table} MATCH ?`).all(query) as { rowid: number }[];
+            expect(hit('issues_fts', '"authentication"*')).toHaveLength(1);
+            expect(hit('issues_fts', '"regression"*')).toHaveLength(1);
+            expect(hit('runs_fts', '"deployed"*')).toHaveLength(1);
+            expect(hit('runs_fts', '"flaky"*')).toHaveLength(1);
+            expect(hit('comments_fts', '"rollback"*')).toHaveLength(1);
+            expect(hit('agents_fts', '"typescript"*')).toHaveLength(1);
+            db.run("UPDATE issues SET title = 'Renamed issue' WHERE id = ?", [issueId]);
+            expect(hit('issues_fts', '"authentication"*')).toHaveLength(0);
+            expect(hit('issues_fts', '"renamed"*')).toHaveLength(1);
+            expect(hit('comments_fts', '"renamed"*')).toHaveLength(1);
+            db.run("DELETE FROM issue_labels WHERE issue_id = ? AND label = 'regression'", [issueId]);
+            expect(hit('issues_fts', '"regression"*')).toHaveLength(0);
+        }, path);
+    });
+
     test('migrate is idempotent', () => {
         withDb((db) => {
             expect(migrate(db)).toBe(SCHEMA_VERSION);

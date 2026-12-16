@@ -12,10 +12,12 @@ import { newConfigHistoryService } from './config-history';
 import { newCostService } from './cost';
 import { newGoalService } from './goal';
 import { newIssueService } from './issue';
+import { newOrgService } from './org';
 import { newPlanService } from './plan';
 import { newPortfolioService } from './portfolio';
 import { newRoutineService } from './routine';
 import { newRunService } from './run';
+import { newSearchService } from './search';
 import { newSecretService } from './secret';
 import { newSessionService } from './sessions';
 import { newSkillsService } from './skills';
@@ -35,6 +37,7 @@ export * from './goal';
 export * from './heartbeat';
 export * from './issue';
 export * from './maintenance';
+export * from './org';
 export * from './pipeline';
 export * from './plan';
 export * from './portfolio';
@@ -44,6 +47,7 @@ export * from './questions';
 export * from './routine';
 export * from './run';
 export * from './scheduler';
+export * from './search';
 export * from './secret';
 export * from './sessions';
 export * from './skills';
@@ -97,6 +101,13 @@ export function createServices(repo: Repository, deps: ServiceDependencies): Ser
         }),
         goals,
         issue: newIssueService(repo, deps),
+        org: newOrgService({
+            access,
+            agents: repo.agents,
+            issues: repo.issue,
+            runs: repo.run,
+            portfolios: repo.portfolios,
+        }),
         plan: newPlanService({
             db: deps.db as import('@akoso/db').Database,
             repo,
@@ -124,6 +135,7 @@ export function createServices(repo: Repository, deps: ServiceDependencies): Ser
         }),
         run: newRunService(repo),
         secrets: newSecretService({ secrets: repo.secrets }),
+        search: newSearchService(repo.search),
         sessions: newSessionService({
             registry: deps.registry ?? newRegistry(),
             projects: deps.projects ?? (() => []),

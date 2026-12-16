@@ -22,11 +22,9 @@ Rules for every task:
 
 ## State when this was written
 
-- T1–T33 and T7b are done and on `main`: Phases 0–4 complete and Phase 5 started;
-  portfolios have mission goals, portfolio budgets, org charts and combined
-  board/overview pages plus CLI/API.
-- Next are T34–T35 (organization UI + Cmd-K FTS search; templates), then T37–T40,
-  starting with T34.
+- T1–T34 and T7b are done and on `main`: Phases 0–4 complete; Phase 5 has portfolios,
+  org chart/approvals pages, mobile navigation and Cmd-K FTS5 search.
+- Next is T35 (templates), then Phase 6 (T37–T40) in order, starting with T35.
 
 ---
 
@@ -847,7 +845,7 @@ A `portfolios` table, and `projects.portfolio_id`. A portfolio has a mission goa
 a budget (T25) and an org chart (agents with `manager`, T16). It has its own
 board and overview, which combine its projects.
 
-## T34. Organization UI (P5.2)
+## T34. Organization UI (P5.2) — DONE
 
 Pages:
 
