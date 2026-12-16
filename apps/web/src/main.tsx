@@ -12,6 +12,7 @@ import { RootLayout } from './components/root-layout';
 import { ActivityPage } from './routes/activity';
 import { InvitePage, LoginPage, ResetPage, SetupPage } from './routes/auth';
 import { BoardPage, type BoardSearch } from './routes/board';
+import { ConflictsPage } from './routes/conflicts';
 import { GitPage } from './routes/git';
 import { InboxPage } from './routes/inbox';
 import { OverviewPage } from './routes/overview';
@@ -108,6 +109,7 @@ const router = createRouter({
         page('/git', () => <GitPage />),
         page('/settings', () => <SettingsPage />),
         page('/projects', ProjectsPage),
+        page('/projects/$name/issues/$key/conflicts', ConflictsPage),
         projectRoute,
     ]),
     defaultErrorComponent: PageError,

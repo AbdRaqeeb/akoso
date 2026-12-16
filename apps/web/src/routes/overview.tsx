@@ -1,10 +1,8 @@
 import { CircleCheck, Inbox } from 'lucide-react';
-import { useMemo } from 'react';
 import { ProblemCard } from '@/components/problems';
 import { Badge, Empty, PipelineBar, Skeleton } from '@/components/ui';
 import { RUN_ACTIVE, RUN_STATE_LABEL } from '@/lib/format';
-import { useIssues, useProjects, useRuns } from '@/lib/hooks';
-import { buildProblems } from '@/lib/problems';
+import { useIssues, useProblems, useProjects, useRuns } from '@/lib/hooks';
 import type { PipelineRun, Run } from '@/lib/types';
 
 function Page({ children }: { children: React.ReactNode }) {
@@ -15,8 +13,9 @@ export function OverviewPage() {
     const projects = useProjects();
     const issues = useIssues();
     const runs = useRuns();
-    const problems = useMemo(() => buildProblems(issues.data ?? [], runs.data ?? []), [issues.data, runs.data]);
-    if (projects.isLoading || issues.isLoading) {
+    const problemsQuery = useProblems();
+    const problems = problemsQuery.data ?? [];
+    if (projects.isLoading || issues.isLoading || problemsQuery.isLoading) {
         return (
             <Page>
                 <Skeleton className='mb-3 h-8 w-64' />

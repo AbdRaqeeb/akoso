@@ -22,12 +22,13 @@ Rules for every task:
 
 ## State when this was written
 
-- T1–T9b and T7b are done and on `main` (including better-auth users/workspaces/API keys,
+- T1–T10 and T7b are done and on `main` (including better-auth users/workspaces/API keys,
   per-project roles and access checks, CLI user/access/key commands and web
-  login/setup/invite/reset, Members tab and admin Users/API keys settings).
+  login/setup/invite/reset, Members tab, admin Users/API keys settings, and the full
+  "needs you" diagnosis API/inbox).
 - P0.13 was ticked too early and is unticked again: the conflict resolver, preview,
-  chat, external sessions and the full "needs you" diagnosis are still missing (T10–T14).
-- Next are T10–T40 in order, starting with T10 ("Needs you" diagnosis).
+  chat and external sessions are still missing (T11–T14).
+- Next are T11–T40 in order, starting with T11 (conflict resolver).
 
 ---
 
@@ -534,7 +535,7 @@ Accept:
 - From a phone on the LAN you sign in with email and password
 - A viewer you invite to one project sees only that project and cannot move its cards
 
-## T10. "Needs you" diagnosis (P0.13)
+## T10. "Needs you" diagnosis (P0.13) — DONE
 
 Port `aroom/agentroom/diagnose.py` (read all of it) to `packages/core/src/services/diagnosis.ts`.
 

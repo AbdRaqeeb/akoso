@@ -45,6 +45,8 @@ export interface ApplicationOptions {
     bus?: EventBus;
     /** Runners and sources for dashboard-started actions. */
     registry?: Registry;
+    /** Project run root: `<runsRoot>/<project>/<task>/<run id>`. Default `<data>/runs`. */
+    runsRoot?: string;
     /** Built dashboard (index.html + assets). Omit to serve the API only. */
     webDir?: string;
     version: string;
@@ -103,6 +105,7 @@ export function createApplication(opts: ApplicationOptions): Server {
         feed,
         bus,
         registry,
+        runsRoot: opts.runsRoot,
         webDir: opts.webDir,
         version: opts.version,
         token: opts.token ?? loadToken,
@@ -139,6 +142,7 @@ export function createApplication(opts: ApplicationOptions): Server {
     httpServices.projectsHttpService(server).registerProjectRoutes(router);
     httpServices.membersHttpService(server).registerMemberRoutes(router);
     httpServices.issuesHttpService(server).registerIssueRoutes(router);
+    httpServices.problemsHttpService(server).registerProblemRoutes(router);
     httpServices.runsHttpService(server).registerRunRoutes(router);
     httpServices.activityHttpService(server).registerActivityRoutes(router);
     httpServices.gitHttpService(server).registerGitRoutes(router);

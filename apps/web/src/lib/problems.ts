@@ -1,44 +1,96 @@
-/** Build the "needs you" list from blocked issues and the latest failed runs. */
+/** Client-side labels, tones and permission rules for the "needs you" problem inbox. */
 
-import type { Issue, Problem, Run, RunAction } from './types';
+import type { Tone } from '../components/ui';
+import type { ProjectAction } from './permissions';
+import type { Problem, ProblemAction, ProblemKind } from './types';
 
-export function buildProblems(issues: Issue[], runs: Run[]): Problem[] {
-    const latest = new Map<string, Run>();
-    for (const run of runs) {
-        const id = `${run.project}\t${run.task}`;
-        if (!latest.has(id)) latest.set(id, run);
+export const PROBLEM_ACTION_LABEL: Record<ProblemAction, string> = {
+    resolve: 'Resolve conflicts here',
+    'agent-fix': 'Let the agent fix it',
+    answer: 'Answer and send back',
+    'retry-merge': 'Retry merge',
+    'mark-merged': 'Mark merged',
+    merge: 'Merge',
+    resume: 'Resume',
+    reverify: 'Re-verify',
+    unblock: 'Unblock (retry later)',
+    'run-fresh': 'Start over',
+    clean: 'Discard work',
+    stash: 'Stash changes',
+    'commit-base': 'Commit changes',
+    push: 'Retry push',
+    stop: 'Stop',
+    open: 'Open run',
+};
+
+export const PROBLEM_KIND_LABEL: Record<ProblemKind, string> = {
+    'merge-conflict': 'Merge conflict',
+    'merge-hook': 'Commit hook',
+    'dirty-base': 'Main checkout',
+    quota: 'Quota or billing',
+    budget: 'Budget',
+    'verification-failed': 'Verification failed',
+    'checks-failed': 'Checks failing',
+    'integration-failed': 'Integration failed',
+    'build-failed': 'Agent error',
+    'needs-human': 'Needs a decision',
+    stopped: 'Stopped',
+    stalled: 'Stuck',
+    blocked: 'Skipped',
+    'push-failed': 'Push failed',
+    'missing-cli': 'Missing CLI',
+};
+
+export function problemKindLabel(kind: ProblemKind): string {
+    return PROBLEM_KIND_LABEL[kind] ?? kind;
+}
+
+export function problemTone(kind: ProblemKind): Tone {
+    if (kind === 'merge-conflict' || kind === 'integration-failed' || kind === 'merge-hook') return 'merge';
+    if (
+        kind === 'checks-failed' ||
+        kind === 'verification-failed' ||
+        kind === 'build-failed' ||
+        kind === 'push-failed' ||
+        kind === 'missing-cli'
+    ) {
+        return 'bad';
     }
-    const out: Problem[] = [];
-    for (const run of latest.values()) {
-        if (run.state !== 'needs-human' && run.state !== 'failed') continue;
-        const reason = String(run.data.error ?? run.data.issues ?? run.step ?? run.state);
-        const actions: RunAction[] = ['resume', 'run', 'clean'];
-        if (run.state === 'needs-human' && run.data.verdict === 'PASS' && String(run.step ?? '').startsWith('merge')) {
-            actions.unshift('merge');
-        }
-        out.push({
-            id: `${run.project}/${run.task}`,
-            project: run.project,
-            task: run.task,
-            kind: run.state,
-            headline: `${run.task}: ${reason.split('\n')[0]?.slice(0, 120) || run.state}`,
-            summary: reason,
-            actions,
-        });
-    }
-    const seen = new Set(out.map((p) => p.id));
-    for (const issue of issues) {
-        const id = `${issue.project}/${issue.key}`;
-        if (issue.status !== 'blocked' || seen.has(id)) continue;
-        out.push({
-            id,
-            project: issue.project,
-            task: issue.key,
-            kind: 'blocked',
-            headline: issue.title,
-            summary: issue.blockedBy.length ? `Waiting on ${issue.blockedBy.join(', ')}` : 'Blocked',
-            actions: ['run'],
-        });
-    }
-    return out;
+    return 'wait';
+}
+
+/** Where a problem's task lives; project-level blockers have no task key. */
+export function problemTaskLabel(problem: Pick<Problem, 'task' | 'kind'>): string {
+    if (problem.task) return problem.task;
+    return problem.kind === 'dirty-base' ? 'main checkout' : 'project';
+}
+
+/** The permission needed for a problem action; null means read-only (open detail). */
+export function problemActionPermission(action: ProblemAction): ProjectAction | null {
+    if (action === 'open') return null;
+    if (action === 'unblock') return 'edit_issue';
+    return 'run';
+}
+
+export function canUseProblemAction(can: (action: ProjectAction) => boolean, action: ProblemAction): boolean {
+    const needed = problemActionPermission(action);
+    return needed === null || can(needed);
+}
+
+/** Hide mutating buttons the current role cannot use (viewers only get "Open run"). */
+export function visibleProblemActions(
+    problem: Pick<Problem, 'actions'>,
+    can: (action: ProjectAction) => boolean
+): ProblemAction[] {
+    return problem.actions.filter((action) => canUseProblemAction(can, action));
+}
+
+/** Prepared route for the T11 conflict resolver. */
+export function conflictResolverPath(problem: Pick<Problem, 'project' | 'task'>): string {
+    return `/projects/${encodeURIComponent(problem.project)}/issues/${encodeURIComponent(problem.task)}/conflicts`;
+}
+
+export function problemIssuePath(problem: Pick<Problem, 'project' | 'task'>): string | null {
+    if (!problem.task) return null;
+    return `/?project=${encodeURIComponent(problem.project)}&issue=${encodeURIComponent(problem.task)}`;
 }

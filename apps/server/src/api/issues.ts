@@ -15,7 +15,8 @@ import { bad, errorResponse, serverErrorResponse, successResponse } from '../lib
 import { issueCreateSchema, issuePatchSchema, runActionSchema } from '../lib/validations';
 import type { Router, Server } from '../types';
 import { HttpStatusCode } from '../types/enums';
-import { actorId, currentUser, displayName } from './context';
+import { actorId, currentUser, displayName, projectRunsRoot } from './context';
+import { unblockIssue } from './problems';
 
 export function issuesHttpService(server: Server) {
     function registerIssueRoutes(router: Router) {
@@ -27,6 +28,7 @@ export function issuesHttpService(server: Server) {
         router.post('/projects/:project/issues/:key/comments', comment);
         router.post('/projects/:project/issues/:key/blockers', addBlocker);
         router.delete('/projects/:project/issues/:key/blockers/:other', removeBlocker);
+        router.post('/projects/:project/issues/:key/unblock', unblock);
         router.post('/projects/:project/issues/:key/run', runAction);
     }
 
@@ -187,6 +189,8 @@ export function issuesHttpService(server: Server) {
                 input.priority,
                 input.assignee,
                 input.parentKey,
+                input.blockedReason,
+                input.blockedAt,
             ].some((value) => value !== undefined);
             if (editsSomething || input.status === undefined) server.access.assertCan(user, name, 'edit_issue');
             const patchBody: IssuePatch = {
@@ -198,6 +202,8 @@ export function issuesHttpService(server: Server) {
                 priority: input.priority,
                 assignee: input.assignee,
                 parentKey: input.parentKey,
+                blockedReason: input.blockedReason,
+                blockedAt: input.blockedAt,
             };
             const actor = actorId(server, context);
             const data = repo().update(name, context.req.param('key') ?? '', patchBody, actor ?? undefined);
@@ -280,6 +286,28 @@ export function issuesHttpService(server: Server) {
         }
     }
 
+    function unblock(context: Context) {
+        try {
+            const name = projectFor(context, 'edit_issue');
+            const key = context.req.param('key') ?? '';
+            const actor = actorId(server, context);
+            const data = unblockIssue(server, name, key, actor);
+            if (actor) {
+                server.repo.activity.create({
+                    project: name,
+                    task: key,
+                    actor,
+                    kind: 'issue.updated',
+                    message: `unblocked ${key}`,
+                });
+            }
+            server.feed.check(true);
+            return successResponse(context, HttpStatusCode.Ok, 'Issue unblocked', data);
+        } catch (error) {
+            return serverErrorResponse(context, '[IssuesHttpService][Unblock]', error);
+        }
+    }
+
     async function runAction(context: Context) {
         try {
             const name = projectFor(context, 'run');
@@ -312,6 +340,7 @@ export function issuesHttpService(server: Server) {
                 registry: server.registry,
                 project: loadProject(row.path),
                 bus: server.bus,
+                runsRoot: projectRunsRoot(server, name),
                 actor: actor ?? undefined,
             };
             void (async () => {

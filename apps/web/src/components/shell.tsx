@@ -16,8 +16,7 @@ import {
 import { useMemo, useState } from 'react';
 import { api } from '@/lib/api';
 import { RUN_ACTIVE } from '@/lib/format';
-import { useIssues, useLiveUpdates, useMe, useProjects, useRuns } from '@/lib/hooks';
-import { buildProblems } from '@/lib/problems';
+import { useLiveUpdates, useMe, useProblems, useProjects, useRuns } from '@/lib/hooks';
 import { toast } from '@/lib/toast';
 import { Button, cx, Dialog, IconButton } from './ui';
 
@@ -130,7 +129,7 @@ export function Shell() {
     const live = useLiveUpdates();
     const path = useRouterState().location.pathname;
     const projects = useProjects();
-    const issues = useIssues();
+    const problemsQuery = useProblems();
     const runs = useRuns();
     const me = useMe();
     const navigate = useNavigate();
@@ -151,7 +150,7 @@ export function Shell() {
         }
     };
 
-    const problems = useMemo(() => buildProblems(issues.data ?? [], runs.data ?? []), [issues.data, runs.data]);
+    const problems = useMemo(() => problemsQuery.data ?? [], [problemsQuery.data]);
     const running = useMemo(() => {
         const set = new Set<string>();
         for (const run of runs.data ?? []) if (RUN_ACTIVE.has(run.state)) set.add(run.project);

@@ -1,10 +1,8 @@
 import { Link } from '@tanstack/react-router';
 import { FolderGit2 } from 'lucide-react';
-import { useMemo } from 'react';
 import { Badge, cx, Empty, Skeleton } from '@/components/ui';
 import { COLUMNS, RUN_ACTIVE, shortPath } from '@/lib/format';
-import { useIssues, useProjects, useRuns } from '@/lib/hooks';
-import { buildProblems } from '@/lib/problems';
+import { useProblems, useProjects, useRuns } from '@/lib/hooks';
 import type { Project } from '@/lib/types';
 
 /** A thin bar showing how a project's tasks split across the board's columns. */
@@ -39,9 +37,8 @@ export function StatusBar({ project, className }: { project: Project; className?
 
 export function ProjectsPage() {
     const projects = useProjects();
-    const issues = useIssues();
     const runs = useRuns();
-    const problems = useMemo(() => buildProblems(issues.data ?? [], runs.data ?? []), [issues.data, runs.data]);
+    const problems = useProblems().data ?? [];
 
     return (
         <div className='mx-auto w-full max-w-4xl px-4 py-6 md:px-6 md:py-8'>

@@ -21,6 +21,8 @@ export interface Issue {
     lockedAt: string | null;
     labels: string[];
     blockedBy: string[];
+    blockedReason: string | null;
+    blockedAt: string | null;
     createdAt: string;
     updatedAt: string;
     closedAt: string | null;
@@ -255,14 +257,82 @@ export interface CreatedApiKey {
     createdAt: string;
 }
 
-export type ProblemKind = 'blocked' | 'needs-human' | 'failed';
+export type ProblemKind =
+    | 'merge-conflict'
+    | 'merge-hook'
+    | 'dirty-base'
+    | 'quota'
+    | 'budget'
+    | 'verification-failed'
+    | 'checks-failed'
+    | 'integration-failed'
+    | 'build-failed'
+    | 'needs-human'
+    | 'stopped'
+    | 'stalled'
+    | 'blocked'
+    | 'push-failed'
+    | 'missing-cli';
+
+export type ProblemAction =
+    | 'resolve'
+    | 'agent-fix'
+    | 'answer'
+    | 'retry-merge'
+    | 'mark-merged'
+    | 'merge'
+    | 'resume'
+    | 'reverify'
+    | 'unblock'
+    | 'run-fresh'
+    | 'clean'
+    | 'stash'
+    | 'commit-base'
+    | 'push'
+    | 'stop'
+    | 'open';
+
+export interface ProblemBlocked {
+    reason: string;
+    at?: string | null;
+}
+
+export interface ProblemSection {
+    label: string;
+    text: string;
+    kind: 'text' | 'code';
+}
 
 export interface Problem {
     id: string;
     project: string;
+    /** Empty for a project-level problem (`__base__`, `__push__`). */
     task: string;
     kind: ProblemKind;
     headline: string;
     summary: string;
-    actions: RunAction[];
+    next: string;
+    actions: ProblemAction[];
+    primary: ProblemAction;
+    excerpt: string;
+    title?: string;
+    state?: string;
+    step?: string | null;
+    since?: string | null;
+    hasRun: boolean;
+    runId?: number | null;
+    worktree?: string | null;
+    worktreeExists?: boolean;
+    branch?: string | null;
+    branchExists?: boolean;
+    artifactDir?: string | null;
+    conflictFiles?: string[];
+    question?: string;
+    warning?: string;
+    blocked?: ProblemBlocked;
+}
+
+export interface ProblemDetail extends Problem {
+    sections: ProblemSection[];
+    labels: Record<string, string>;
 }

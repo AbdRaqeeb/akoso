@@ -1,12 +1,10 @@
 import { useNavigate, useParams, useSearch } from '@tanstack/react-router';
 import { CircleCheck, History, KanbanSquare } from 'lucide-react';
-import { useMemo } from 'react';
 import { MembersTab } from '@/components/members';
 import { ProblemCard } from '@/components/problems';
 import { Badge, cx, Empty, PipelineBar, Skeleton } from '@/components/ui';
 import { COLUMNS, RUN_ACTIVE, RUN_STATE_LABEL, relativeTime, shortPath } from '@/lib/format';
-import { useIssues, useProjectPermissions, useProjects, useRuns } from '@/lib/hooks';
-import { buildProblems } from '@/lib/problems';
+import { useProblems, useProjectPermissions, useProjects, useRuns } from '@/lib/hooks';
 import { cardHref, money, pipelineOf, runTone } from '@/lib/run-view';
 import type { Run } from '@/lib/types';
 import { GitPage } from './git';
@@ -48,13 +46,9 @@ function RunRow({ run }: { run: Run }) {
 
 function OverviewTab({ name }: { name: string }) {
     const projects = useProjects();
-    const issues = useIssues();
     const runs = useRuns();
     const project = projects.data?.find((p) => p.name === name);
-    const problems = useMemo(
-        () => buildProblems(issues.data ?? [], runs.data ?? []).filter((p) => p.project === name),
-        [issues.data, runs.data, name]
-    );
+    const problems = useProblems(name).data ?? [];
     const mine = (runs.data ?? []).filter((r) => r.project === name);
     const active = mine.filter((r) => RUN_ACTIVE.has(r.state));
     const recent = mine.filter((r) => !RUN_ACTIVE.has(r.state)).slice(0, 8);

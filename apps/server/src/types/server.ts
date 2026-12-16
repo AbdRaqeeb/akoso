@@ -19,6 +19,8 @@ export interface Server {
     feed: ChangeFeed;
     bus: EventBus;
     registry: Registry;
+    /** Project run root: `<runsRoot>/<project>/<task>/<run id>`. Default `<data>/runs`. */
+    runsRoot?: string;
     /** Built dashboard (index.html + assets). Omit to serve the API only. */
     webDir?: string;
     version: string;

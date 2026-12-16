@@ -2,6 +2,7 @@ import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { AuthConfig, EmailMessage, EmailService } from '@akoso/auth';
+import type { Registry } from '@akoso/core';
 import { openDb } from '@akoso/db';
 import { createApplication } from '../../src/app';
 import { newChangeFeed } from '../../src/changes';
@@ -13,6 +14,8 @@ export interface TestServerOptions {
     baseURL?: string;
     email?: EmailService;
     config?: AuthConfig;
+    registry?: Registry;
+    runsRoot?: string;
 }
 
 export const TEST_ADMIN = { name: 'Ada', email: 'ada@example.com', password: 'password123' };
@@ -36,9 +39,12 @@ export async function newTestServer(options: TestServerOptions = {}) {
     };
     const setupCodeFile = join(dir, 'setup-code');
     const legacyTokenFile = join(dir, 'ui-token');
+    const runsRoot = options.runsRoot ?? join(dir, 'runs');
     const application = createApplication({
         db,
         feed,
+        registry: options.registry,
+        runsRoot,
         version: '0.0.0-test',
         token: options.token ?? (() => ''),
         config,

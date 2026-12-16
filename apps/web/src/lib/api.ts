@@ -11,6 +11,9 @@ import type {
     NewIssueInput,
     PasswordResetLink,
     PendingInvite,
+    Problem,
+    ProblemAction,
+    ProblemDetail,
     Project,
     ProjectMember,
     ProjectRole,
@@ -136,6 +139,15 @@ export const api = {
             `${issuePath(project, key)}/run`,
             note === undefined ? { action } : { action, note }
         ),
+    problems: (project?: string) =>
+        request<Problem[]>('GET', `/api/problems${project ? `?project=${enc(project)}` : ''}`),
+    problem: (id: string) => request<ProblemDetail>('GET', `/api/problems/${enc(id)}`),
+    problemAction: (id: string, action: ProblemAction, note?: string, message?: string) =>
+        request<{ ok: true; action: ProblemAction }>('POST', `/api/problems/${enc(id)}/action`, {
+            action,
+            ...(note === undefined ? {} : { note }),
+            ...(message === undefined ? {} : { message }),
+        }),
     runs: (project?: string, task?: string) => {
         const params = new URLSearchParams();
         if (project) params.set('project', project);

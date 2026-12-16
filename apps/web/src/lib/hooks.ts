@@ -3,7 +3,16 @@ import { useEffect, useState } from 'react';
 import { api } from './api';
 import { canProject, isInstanceAdmin, type ProjectAction, roleFor } from './permissions';
 import { toast } from './toast';
-import type { Issue, IssueStatus, NewIssueInput, ProjectMember, ProjectRole, RunAction, User } from './types';
+import type {
+    Issue,
+    IssueStatus,
+    NewIssueInput,
+    ProblemAction,
+    ProjectMember,
+    ProjectRole,
+    RunAction,
+    User,
+} from './types';
 
 export const keys = {
     setup: ['setup'] as const,
@@ -22,6 +31,8 @@ export const keys = {
     run: (id: number) => ['run', id] as const,
     runEvents: (id: number) => ['run-events', id] as const,
     runFile: (id: number, name: string) => ['run-file', id, name] as const,
+    problems: (project?: string) => (project ? (['problems', project] as const) : (['problems'] as const)),
+    problem: (id: string) => ['problem', id] as const,
 };
 
 export const useSetupStatus = () =>
@@ -189,6 +200,21 @@ export function useMoveIssue() {
 
 export const useRuns = () => useQuery({ queryKey: keys.runs, queryFn: () => api.runs(), refetchInterval: 2000 });
 
+export const useProblems = (project?: string) =>
+    useQuery({
+        queryKey: keys.problems(project),
+        queryFn: () => api.problems(project),
+        refetchInterval: 10_000,
+    });
+
+export const useProblem = (id: string | undefined, enabled = true) =>
+    useQuery({
+        queryKey: keys.problem(id ?? ''),
+        queryFn: () => api.problem(id as string),
+        enabled: Boolean(id) && enabled,
+        retry: false,
+    });
+
 export const useLatestRun = (project: string | undefined, key: string | undefined) =>
     useQuery({
         queryKey: keys.latestRun(project ?? '', key ?? ''),
@@ -237,6 +263,28 @@ export function useRunAction() {
                 clean: 'Cleaning up',
             };
             toast(label[action]);
+            void client.invalidateQueries();
+        },
+        onError: (error) => toast(error.message, true),
+    });
+}
+
+/** Run an action from the "needs you" inbox and refresh the lists and detail. */
+export function useProblemAction() {
+    const client = useQueryClient();
+    return useMutation({
+        mutationFn: async (vars: {
+            id: string;
+            action: ProblemAction;
+            note?: string;
+            message?: string;
+            label?: string;
+        }) => {
+            const result = await api.problemAction(vars.id, vars.action, vars.note, vars.message);
+            return { ...result, label: vars.label };
+        },
+        onSuccess: (res) => {
+            toast(res.label ? `${res.label} requested` : 'Action started');
             void client.invalidateQueries();
         },
         onError: (error) => toast(error.message, true),

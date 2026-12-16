@@ -21,11 +21,36 @@ export const issuePatchSchema = z.object({
     priority: z.number().int().min(0).max(4).optional(),
     assignee: z.string().nullable().optional(),
     parentKey: z.string().nullable().optional(),
+    blockedReason: z.string().nullable().optional(),
+    blockedAt: z.string().nullable().optional(),
 });
 
 export const runActionSchema = z.object({
     action: z.enum(['run', 'resume', 'verify', 'merge', 'clean']),
     note: z.string().optional(),
+});
+
+export const problemActionSchema = z.object({
+    action: z.enum([
+        'resolve',
+        'agent-fix',
+        'answer',
+        'retry-merge',
+        'mark-merged',
+        'merge',
+        'resume',
+        'reverify',
+        'unblock',
+        'run-fresh',
+        'clean',
+        'stash',
+        'commit-base',
+        'push',
+        'stop',
+        'open',
+    ]),
+    note: z.string().optional(),
+    message: z.string().optional(),
 });
 
 export const settingsPatchSchema = z.object({

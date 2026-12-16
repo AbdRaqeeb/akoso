@@ -1,16 +1,13 @@
 import { Inbox } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import { ProblemCard } from '@/components/problems';
 import { Chip, Empty, Skeleton } from '@/components/ui';
-import { useIssues, useRuns } from '@/lib/hooks';
-import { buildProblems } from '@/lib/problems';
+import { useProblems } from '@/lib/hooks';
 
 export function InboxPage() {
-    const issues = useIssues();
-    const runs = useRuns();
+    const problemsQuery = useProblems();
     const [project, setProject] = useState('');
-    const problems = useMemo(() => buildProblems(issues.data ?? [], runs.data ?? []), [issues.data, runs.data]);
-    if (issues.isLoading) {
+    if (problemsQuery.isLoading) {
         return (
             <div className='mx-auto w-full max-w-3xl px-4 py-6 md:px-6 md:py-8'>
                 <Skeleton className='mb-6 h-8 w-64' />
@@ -18,6 +15,7 @@ export function InboxPage() {
             </div>
         );
     }
+    const problems = problemsQuery.data ?? [];
     const projects = [...new Set(problems.map((p) => p.project))];
     const shown = problems.filter((p) => !project || p.project === project);
     return (
@@ -29,6 +27,9 @@ export function InboxPage() {
                         ? `${problems.length} waiting. Everything else keeps running.`
                         : 'Nothing is waiting on you.'}
                 </p>
+                {problemsQuery.error && (
+                    <p className='mt-2 text-sm text-bad'>Could not load problems: {problemsQuery.error.message}</p>
+                )}
             </header>
             {problems.length > 0 && (
                 <div className='mb-5 flex flex-wrap gap-2'>
