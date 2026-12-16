@@ -1,10 +1,10 @@
 /**
  * Where the "Help" button goes for each dashboard page: its page in the docs
- * (apps/docs). VITE_AKOSO_DOCS_URL points at a hosted copy of the docs site;
- * without it, links open the Markdown source on GitHub.
+ * site (apps/docs), published to GitHub Pages. VITE_AKOSO_DOCS_URL points at
+ * another copy, for example a local `bun run docs` on http://localhost:4700.
  */
-const GITHUB_DOCS = 'https://github.com/AbdRaqeeb/akoso/blob/main/apps/docs/docs';
-const BASE = (import.meta.env.VITE_AKOSO_DOCS_URL as string | undefined)?.replace(/\/+$/, '') || GITHUB_DOCS;
+const PUBLISHED_DOCS = 'https://abdraqeeb.github.io/akoso';
+const BASE = (import.meta.env.VITE_AKOSO_DOCS_URL as string | undefined)?.replace(/\/+$/, '') || PUBLISHED_DOCS;
 
 const PAGES: [RegExp, string][] = [
     [/^\/projects\/[^/]+\/issues\/[^/]+\/conflicts/, 'guide/needs-you#resolving-conflicts-in-the-dashboard'],
@@ -34,6 +34,5 @@ export function helpUrl(pathname: string, tab?: string): string {
     let doc = PAGES.find(([re]) => re.test(pathname))?.[1] ?? 'pages/index';
     if (doc === 'pages/project' && tab && tab !== 'overview') doc = `pages/project#${tab}`;
     const [page, anchor] = doc.split('#');
-    const file = BASE.startsWith(GITHUB_DOCS) ? `${page}.md` : page;
-    return `${BASE}/${file}${anchor ? `#${anchor}` : ''}`;
+    return `${BASE}/${page}${anchor ? `#${anchor}` : ''}`;
 }

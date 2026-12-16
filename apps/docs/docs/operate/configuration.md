@@ -23,7 +23,7 @@ sidebar_position: 3
 | `AKOSO_LOG_LEVEL` | `debug`, `info` (default), `warn`, `error`. |
 | `AKOSO_TOKEN` | The shared token (before setup only). |
 | `AKOSO_REPO`, `AKOSO_REF` | Which GitHub repo and release the install scripts download. |
-| `VITE_AKOSO_DOCS_URL` | Build time only (`bun run build:web`): where the dashboard's **Help** links go, for example a hosted copy of these docs. Without it they open the docs' Markdown on GitHub. |
+| `VITE_AKOSO_DOCS_URL` | Build time only (`bun run build:web`): where the dashboard's **Help** links go, for example a hosted copy of these docs. Without it they open the published docs at https://abdraqeeb.github.io/akoso/. |
 
 ## settings.json (the whole install)
 

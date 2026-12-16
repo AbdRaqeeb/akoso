@@ -2,12 +2,17 @@ import type * as Preset from '@docusaurus/preset-classic';
 import type { Config } from '@docusaurus/types';
 import { themes as prismThemes } from 'prism-react-renderer';
 
+/** GitHub Pages serves the site at https://abdraqeeb.github.io/akoso/ (set by .github/workflows/docs.yml). */
+const baseUrl = process.env.DOCS_BASE_URL ?? '/';
+
 const config: Config = {
     title: 'Akoso',
     tagline: 'A coordinator for teams of coding agents across your git repos',
     favicon: 'img/favicon.ico',
     url: process.env.DOCS_URL ?? 'http://localhost:4700',
-    baseUrl: process.env.DOCS_BASE_URL ?? '/',
+    baseUrl,
+    // GitHub Pages serves pages/settings.html at /pages/settings without a redirect.
+    trailingSlash: false,
     onBrokenLinks: 'throw',
     markdown: { format: 'detect', hooks: { onBrokenMarkdownLinks: 'throw' } },
     i18n: { defaultLocale: 'en', locales: ['en'] },
@@ -38,7 +43,9 @@ const config: Config = {
             },
         ],
     ],
-    headTags: [{ tagName: 'link', attributes: { rel: 'apple-touch-icon', href: '/img/apple-touch-icon.png' } }],
+    headTags: [
+        { tagName: 'link', attributes: { rel: 'apple-touch-icon', href: `${baseUrl}img/apple-touch-icon.png` } },
+    ],
     themeConfig: {
         image: 'img/akoso-logo.png',
         colorMode: { respectPrefersColorScheme: true },

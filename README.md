@@ -200,7 +200,9 @@ docs/                  architecture, porting map, cutover, roadmap, cloud notes
 ## Docs
 
 The user guide, a page-by-page tour of the dashboard, the runbook and the CLI
-reference are a Docusaurus site in `apps/docs`:
+reference are at **https://abdraqeeb.github.io/akoso/**. The site lives in
+`apps/docs` (Docusaurus) and is published by `.github/workflows/docs.yml` on
+every push to `main` that changes it:
 
 ```bash
 bun run docs          # http://localhost:4700
