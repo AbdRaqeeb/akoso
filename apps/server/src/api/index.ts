@@ -10,5 +10,6 @@ export * from './preview';
 export * from './problems';
 export * from './projects';
 export * from './runs';
+export * from './sessions';
 export * from './settings';
 export * from './users';

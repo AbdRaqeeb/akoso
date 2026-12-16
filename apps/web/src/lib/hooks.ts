@@ -38,6 +38,8 @@ export const keys = {
     conflictFile: (project: string, key: string, path: string) => ['conflict-file', project, key, path] as const,
     preview: (project: string) => ['preview', project] as const,
     chat: (project: string) => ['chat', project] as const,
+    sessions: (project?: string) => (project ? (['sessions', project] as const) : (['sessions'] as const)),
+    session: (id: string) => ['session', id] as const,
 };
 
 export const useSetupStatus = () =>
@@ -238,6 +240,22 @@ export const useProblems = (project?: string) =>
         queryKey: keys.problems(project),
         queryFn: () => api.problems(project),
         refetchInterval: 10_000,
+    });
+
+export const useSessions = (project?: string) =>
+    useQuery({
+        queryKey: keys.sessions(project),
+        queryFn: () => api.sessions(project),
+        refetchInterval: 15_000,
+    });
+
+export const useSession = (id: string | undefined, enabled = true) =>
+    useQuery({
+        queryKey: keys.session(id ?? ''),
+        queryFn: () => api.session(id as string),
+        enabled: Boolean(id) && enabled,
+        retry: false,
+        refetchInterval: 5000,
     });
 
 export const useChat = (project: string | undefined) =>

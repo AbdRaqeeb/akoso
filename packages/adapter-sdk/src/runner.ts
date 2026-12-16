@@ -89,6 +89,46 @@ export interface RunnerCapabilities {
     usage: boolean;
     /** Streams tool calls as they happen. */
     streaming: boolean;
+    /** Can list live sessions started outside Akoso and read their transcripts (read-only). */
+    sessions?: boolean;
+}
+
+export interface ExternalSession {
+    id: string;
+    name: string;
+    pid: number | null;
+    kind: string;
+    status: string;
+    busy: boolean;
+    live: boolean;
+    cwd: string;
+    branch: string;
+    model: string;
+    started: string | null;
+    updated: string | null;
+    tokensIn: number;
+    tokensOut: number;
+    cacheRead: number;
+    lastText: string;
+    lastTool: string;
+    /** Transcript file on the local machine, if one was found. */
+    file?: string;
+}
+
+export interface ExternalSessionEvent {
+    ts: string;
+    role: 'user' | 'assistant' | 'tool' | (string & {});
+    text: string;
+}
+
+export interface ExternalSessionDetail extends ExternalSession {
+    events: ExternalSessionEvent[];
+}
+
+/** Read-only view of an agent's sessions discovered on this machine. */
+export interface RunnerSessions {
+    list(): Promise<ExternalSession[]>;
+    detail(id: string): Promise<ExternalSessionDetail | null>;
 }
 
 interface RunnerBase {
@@ -98,6 +138,8 @@ interface RunnerBase {
     capabilities: RunnerCapabilities;
     checkEnv(): Promise<EnvCheck>;
     listModels?(): Promise<ModelInfo[]>;
+    /** Optional capability: sessions the CLI runs outside Akoso. Never attach or control them. */
+    sessions?(): RunnerSessions;
 }
 
 export interface CustomRunner extends RunnerBase {

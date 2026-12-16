@@ -22,14 +22,14 @@ Rules for every task:
 
 ## State when this was written
 
-- T1–T13 and T7b are done and on `main` (including better-auth users/workspaces/API keys,
+- T1–T14 and T7b are done and on `main` (including better-auth users/workspaces/API keys,
   per-project roles/access, CLI user/access/key commands, web login/setup/invite/reset,
   Members tab, Users/API keys settings, needs-you diagnosis API/inbox, worktree conflict
-  resolver API/page, live preview service/table/card, and project chat with resumed
-  sessions/streaming through the change feed).
-- P0.13 was ticked too early and is unticked again: external agent sessions are still
-  missing (T14), then cutover from aroom (T15).
-- Next are T14–T40 in order, starting with T14 (external agent sessions).
+  resolver API/page, live preview, project chat, and read-only external Claude sessions
+  via optional adapter capability).
+- P0.13 still needs T15 (cutover from aroom: `akoso import aroom`, docs/CUTOVER.md and
+  full parity check) before the roadmap item can be ticked.
+- Next are T15–T40 in order, starting with T15 (cutover from aroom).
 
 ---
 
@@ -613,7 +613,7 @@ Web: a chat page with a message list, tool calls collapsed, markdown, and a comp
 
 Tests use the mock runner, and check that the second message resumes the first session.
 
-## T14. External agent sessions (P0.13)
+## T14. External agent sessions (P0.13) — DONE
 
 Port `aroom/agentroom/sessions.py`. It is **read-only**: it never attaches to or controls
 another process. It lists live Claude Code sessions (`claude agents --json`, cached for

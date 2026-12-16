@@ -29,6 +29,8 @@ import type {
     RunAction,
     RunDetail,
     RunEvent,
+    SessionDetail,
+    SessionList,
     Settings,
     SetupStatus,
     User,
@@ -190,6 +192,9 @@ export const api = {
     run: (id: number) => request<RunDetail>('GET', `/api/runs/${id}`),
     runEvents: (id: number, after = 0) => request<RunEvent[]>('GET', `/api/runs/${id}/events?after=${after}`),
     runFile: (id: number, name: string) => textRequest(`/api/runs/${id}/files/${enc(name)}`),
+    sessions: (project?: string) =>
+        request<SessionList>('GET', `/api/sessions${project ? `?project=${enc(project)}` : ''}`),
+    session: (id: string) => request<SessionDetail>('GET', `/api/sessions/${enc(id)}`),
     activity: (project?: string, limit = 300) => {
         const params = new URLSearchParams({ limit: String(limit) });
         if (project) params.set('project', project);

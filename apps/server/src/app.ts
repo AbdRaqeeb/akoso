@@ -23,13 +23,14 @@
  *   POST   /api/projects/:project/chat                { message } starts a background turn
  *   DELETE /api/projects/:project/chat                start a new session (clears transcript)
  *   GET    /api/runs?project=&task=                   visible runs and events
+ *   GET    /api/sessions /api/sessions/:id            external agent sessions (read-only)
  *   GET    /api/activity /api/git /api/settings       dashboard pages
  *   GET    /api/changes                               server-sent events: "change" on any write
  */
 
 import { join, normalize, sep } from 'node:path';
 import { type AuthConfig, type EmailService, newAuth, newAuthAdmin, newLogEmailService } from '@akoso/auth';
-import { loadSettings } from '@akoso/config';
+import { listProjects, loadSettings } from '@akoso/config';
 import type { EventBus, Registry } from '@akoso/core';
 import { createRepositories, createServices, newChatService, newEventBus, newRegistry } from '@akoso/core';
 import type { Database } from '@akoso/db';
@@ -79,7 +80,11 @@ export function createApplication(opts: ApplicationOptions): Server {
     const registry = opts.registry ?? newRegistry();
 
     const repo = createRepositories(db);
-    const services = createServices(repo, { bus });
+    const services = createServices(repo, {
+        bus,
+        registry,
+        projects: () => listProjects(db).map((p) => ({ name: p.name, path: p.path })),
+    });
     const chat = newChatService({
         chat: repo.chat,
         registry,
@@ -164,6 +169,7 @@ export function createApplication(opts: ApplicationOptions): Server {
     httpServices.previewHttpService(server).registerPreviewRoutes(router);
     httpServices.chatHttpService(server).registerChatRoutes(router);
     httpServices.runsHttpService(server).registerRunRoutes(router);
+    httpServices.sessionsHttpService(server).registerSessionRoutes(router);
     httpServices.activityHttpService(server).registerActivityRoutes(router);
     httpServices.gitHttpService(server).registerGitRoutes(router);
     httpServices.settingsHttpService(server).registerSettingsRoutes(router);

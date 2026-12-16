@@ -1,5 +1,6 @@
 import { CircleCheck, Inbox } from 'lucide-react';
 import { ProblemCard } from '@/components/problems';
+import { SessionsSection } from '@/components/sessions';
 import { Badge, Empty, PipelineBar, Skeleton } from '@/components/ui';
 import { RUN_ACTIVE, RUN_STATE_LABEL } from '@/lib/format';
 import { useIssues, useProblems, useProjects, useRuns } from '@/lib/hooks';
@@ -106,6 +107,8 @@ export function OverviewPage() {
             ) : (
                 <Empty icon={<Inbox className='size-7' />} title='No agents are working right now' />
             )}
+
+            <SessionsSection />
         </Page>
     );
 }

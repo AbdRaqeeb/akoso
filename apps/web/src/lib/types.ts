@@ -437,3 +437,45 @@ export interface ChatSendResult {
     message: ChatMessage;
     chat: ChatView;
 }
+
+export type SessionEventRole = 'user' | 'assistant' | 'tool' | (string & {});
+
+export interface SessionEvent {
+    ts: string;
+    role: SessionEventRole;
+    text: string;
+}
+
+export interface SessionInfo {
+    id: string;
+    name: string;
+    pid: number | null;
+    kind: string;
+    status: string;
+    busy: boolean;
+    live: boolean;
+    cwd: string;
+    branch: string;
+    model: string;
+    started: string | null;
+    updated: string | null;
+    tokensIn: number;
+    tokensOut: number;
+    cacheRead: number;
+    lastText: string;
+    lastTool: string;
+    file?: string;
+    runner: string;
+    runnerName: string;
+    project: string | null;
+}
+
+export interface SessionDetail extends SessionInfo {
+    events: SessionEvent[];
+}
+
+export interface SessionList {
+    sessions: SessionInfo[];
+    unregistered: SessionInfo[];
+    at: string;
+}

@@ -4,6 +4,7 @@ import { ChatPage } from '@/components/chat';
 import { MembersTab } from '@/components/members';
 import { PreviewCard } from '@/components/preview';
 import { ProblemCard } from '@/components/problems';
+import { SessionsSection } from '@/components/sessions';
 import { Badge, cx, Empty, PipelineBar, Skeleton } from '@/components/ui';
 import { COLUMNS, RUN_ACTIVE, RUN_STATE_LABEL, relativeTime, shortPath } from '@/lib/format';
 import { useProblems, useProjectPermissions, useProjects, useRuns } from '@/lib/hooks';
@@ -106,6 +107,8 @@ function OverviewTab({ name }: { name: string }) {
                     <p className='text-sm text-ink-3'>No agents are working on this project right now.</p>
                 )}
             </section>
+
+            <SessionsSection project={name} />
 
             {recent.length > 0 && (
                 <section>

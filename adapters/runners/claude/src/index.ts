@@ -6,8 +6,18 @@
  * `result` (final text, cost, token usage) and `rate_limit_event`.
  */
 
-import { defineCliRunner, type ErrorKind, type ModelInfo, type RunnerEvent, toolSummary } from '@akoso/adapter-sdk';
+import {
+    defineCliRunner,
+    type ErrorKind,
+    type ModelInfo,
+    type RunnerEvent,
+    type RunnerSessions,
+    toolSummary,
+} from '@akoso/adapter-sdk';
 import { runSync } from '@akoso/shared';
+import { createClaudeSessions } from './sessions';
+
+export { type ClaudeSessionsOptions, createClaudeSessions } from './sessions';
 
 type Json = Record<string, unknown>;
 const obj = (v: unknown): Json => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Json) : {});
@@ -122,10 +132,23 @@ export function parseClaudeLine(line: string): RunnerEvent[] {
     return [];
 }
 
+const sessionsByEnvironment = new Map<string, RunnerSessions>();
+
 export default defineCliRunner({
     id: 'claude',
     displayName: 'Claude Code',
-    capabilities: { resume: true, usage: true, streaming: true },
+    capabilities: { resume: true, usage: true, streaming: true, sessions: true },
+    sessions() {
+        // Keep the 15s caches while HOME/PATH stay the same; tests that point
+        // HOME or PATH at fixtures get a fresh cache automatically.
+        const key = [process.env.HOME ?? '', process.env.USERPROFILE ?? '', process.env.PATH ?? ''].join('\0');
+        let instance = sessionsByEnvironment.get(key);
+        if (!instance) {
+            instance = createClaudeSessions();
+            sessionsByEnvironment.set(key, instance);
+        }
+        return instance;
+    },
     command(req) {
         const args = [
             '-p',
