@@ -94,7 +94,10 @@ const COMMANDS: Record<string, Command> = {
         help: 'agent <runner> "prompt" | agent issue|comment|block|ask  Run an agent or its tools',
     },
     mcp: { run: mcp, help: 'mcp                         Run the MCP stdio server for agent tools' },
-    agents: { run: agents, help: 'agents [-p P] | agents show <name>  List or show named agents' },
+    agents: {
+        run: agents,
+        help: 'agents [-p P] | show|pause|resume|reassign|terminate ...  Manage named agents',
+    },
     approvals: { run: approvals, help: 'approvals [--all] [--json]   List pending approvals' },
     approve: { run: approve, help: 'approve <id> [--note TEXT]  Approve a pending request' },
     reject: { run: reject, help: 'reject <id> [--note TEXT]   Reject a pending request' },

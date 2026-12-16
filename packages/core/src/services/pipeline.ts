@@ -33,7 +33,7 @@ import {
     worktreeExists,
 } from '@akoso/git';
 import { appError, dataDir, isAppError, nowIso, pidAlive, readJson, slug } from '@akoso/shared';
-import { answerPrompt, builderPrompt, researcherPrompt, verifierPrompt } from '../pipeline/prompts';
+import { answerPrompt, builderPrompt, researcherPrompt, stagePrompt, verifierPrompt } from '../pipeline/prompts';
 import {
     type CheckResult,
     checkCommands,
@@ -46,7 +46,9 @@ import {
     integrationGate,
     needsE2e,
     parseVerify,
+    policyStageFile,
     researchNeeded,
+    selectPolicyStages,
     writeBrief,
 } from '../pipeline/steps';
 import { createRepositories } from '../repositories';
@@ -282,6 +284,37 @@ async function session(
     return result;
 }
 
+async function namedSession(
+    c: RunControl,
+    agent: Agent,
+    role: string,
+    prompt: string,
+    cwd: string,
+    opts: RunTaskOptions,
+    extra: Record<string, string> = {}
+) {
+    const override = opts.overrides?.verifier ?? {};
+    const runner = c.ctx.registry.runner(override.runner || agent.runner);
+    const result = await runAgentSession(c.ctx.db, {
+        run: c.run,
+        role,
+        agent: agent.name,
+        runner,
+        model: override.model || agent.model || undefined,
+        prompt: withAgentInstructions(prompt, agent),
+        cwd,
+        artifactDir: c.dir,
+        extraDirs: [c.ctx.project.repo],
+        timeoutMs: agent.timeoutMin * 60_000,
+        env: { AKOSO_ROUND: String(c.data.round ?? 1), AKOSO_AGENT: agent.name, ...extra },
+        signal: c.ctx.signal,
+        host: { envScript: c.ctx.project.isolation.env_script || undefined },
+        onEvent: c.ctx.log ? (e) => c.ctx.log?.(`${c.run.task} ${e.actor}: ${e.text}`) : undefined,
+    });
+    throwIfWaiting(c.ctx.db, c.run.id);
+    return result;
+}
+
 async function runChecks(c: RunControl, worktree: string, includeE2e: boolean, actor = 'checks'): Promise<boolean> {
     const commands = checkCommands(c.ctx.project, includeE2e);
     const checks: Record<string, CheckResult> = {};
@@ -356,6 +389,191 @@ async function research(
 
 function latestRun(db: Database, project: string, key: string): Run | undefined {
     return newRunRepository({ DB: db }).list({ project, task: key, limit: 1 })[0];
+}
+
+export interface VerifyStageResult {
+    name: string;
+    label: string;
+    file: string;
+    verdict: 'PASS' | 'FAIL';
+    issues?: string;
+}
+
+interface VerificationInput {
+    c: RunControl;
+    key: string;
+    worktree: string;
+    branch: string;
+    baseSha: string;
+    round: number;
+    includeE2e: boolean;
+    brief: string;
+    researchPath?: string;
+    overrides?: RunTaskOptions['overrides'];
+}
+
+interface VerificationOutcome {
+    verdict: 'PASS' | 'FAIL';
+    issues: string;
+    stages: VerifyStageResult[];
+    skipped: boolean;
+    labels: string[];
+}
+
+/**
+ * Run verification for one round: policy-selected named stages in order, or
+ * the default verifier when no issue label has a policy entry, or nothing
+ * (PASS) when the matched policy list is empty.
+ */
+async function runVerification(v: VerificationInput): Promise<VerificationOutcome> {
+    const { c, key, worktree, branch, baseSha, round, includeE2e, brief, researchPath } = v;
+    const project = c.ctx.project;
+    const quote = (list: string[]) => list.map((x) => `\`${x}\``).join(', ');
+    const issue = c.issues.get(c.run.project, key);
+    const selection = selectPolicyStages(project.policy ?? {}, issue?.labels ?? []);
+    const researchSection = researchPath
+        ? `## Research\n\nThe builder was given \`${researchPath}\`. Check that the implementation matches the documented API/limits and does not rely on guessed behaviour.\n`
+        : '';
+    const verifyPath = join(c.dir, 'verify.md');
+    const opts: RunTaskOptions = { overrides: v.overrides };
+
+    if (selection.skip) {
+        if (existsSync(verifyPath)) unlinkSync(verifyPath);
+        writeFileSync(
+            verifyPath,
+            `# Verify ${key}\n\nVerdict: PASS\n\nSkipped by execution policy (labels: ${selection.matchedLabels.join(', ')}).\n`
+        );
+        c.save({ verdict: 'PASS', policy_labels: selection.matchedLabels, verify_stages: [], verification: 'skipped' });
+        c.event('akoso', 'log', `verification skipped by policy (labels: ${selection.matchedLabels.join(', ')})`);
+        return {
+            verdict: 'PASS',
+            issues: 'See verify.md.',
+            stages: [],
+            skipped: true,
+            labels: selection.matchedLabels,
+        };
+    }
+
+    if (selection.stages.length) {
+        const agentService = newAgentService({ agents: newAgentRepository({ DB: c.ctx.db }) });
+        const ref = { name: project.project, path: project.repo };
+        const resolved = selection.stages.map((stage) => {
+            const agent = agentService.get(ref, stage.name);
+            if (!agent) {
+                throw pipelineError(
+                    `execution policy label "${stage.label}" names unknown agent "${stage.name}" (add .akoso/agents/${stage.name}.md)`
+                );
+            }
+            return { ...stage, agent };
+        });
+        c.save({ policy_labels: selection.matchedLabels, verification: 'stages' });
+        const results: VerifyStageResult[] = [];
+        let verdict: 'PASS' | 'FAIL' = 'PASS';
+        let issuesText = 'See verify.md.';
+        for (const { name, label, agent } of resolved) {
+            const file = join(c.dir, policyStageFile(name));
+            if (existsSync(file)) unlinkSync(file);
+            const prompt = stagePrompt({
+                PROJECT: project.project,
+                TASK: key,
+                STAGE: name,
+                LABEL: label,
+                WORKTREE: worktree,
+                BRANCH: branch,
+                BASE: project.base_branch,
+                BASE_SHA: baseSha,
+                DIFF: join(c.dir, 'diff.patch'),
+                BRIEF: brief,
+                VERIFY: file,
+                CHECKS: quote(checkCommands(project, includeE2e)) || '(none)',
+                ROUND: round,
+                RESEARCH_SECTION: researchSection,
+            });
+            const checked = await namedSession(c, agent, name, prompt, worktree, opts, {
+                AKOSO_STAGE: name,
+                AKOSO_POLICY_LABEL: label,
+                AKOSO_VERIFY_FILE: file,
+                AKOSO_VERIFY: file,
+            });
+            if (!checked.ok) {
+                const detail = checked.error?.message ?? `exit ${checked.exitCode}`;
+                c.event(name, 'warn', `review stage ${name} failed: ${detail}`);
+                if (!existsSync(file)) {
+                    throw pipelineError(`review stage ${name} failed: ${detail}`, checked.error?.kind);
+                }
+            }
+            if (c.overBudget()) throw pipelineError(`run budget exceeded ($${c.run.costUsd.toFixed(2)})`);
+            const parsed = parseVerify(file);
+            const result: VerifyStageResult = {
+                name,
+                label,
+                file,
+                verdict: parsed.verdict,
+                ...(parsed.verdict === 'FAIL' ? { issues: parsed.issues } : {}),
+            };
+            results.push(result);
+            c.event(name, parsed.verdict === 'PASS' ? 'log' : 'warn', `stage ${name} verdict ${parsed.verdict}`);
+            c.save({ verify_stages: results });
+            if (parsed.verdict === 'FAIL') {
+                verdict = 'FAIL';
+                issuesText = `Review stage "${name}" (label "${label}") failed:\n\n${parsed.issues}`;
+                break;
+            }
+        }
+        if (verdict === 'PASS') {
+            issuesText =
+                results.length === 1 && results[0]?.name === 'verifier'
+                    ? 'See verify.md.'
+                    : `All review stages passed: ${results.map((r) => r.name).join(', ')}.`;
+        }
+        c.save({ verdict, verify_stages: results });
+        return { verdict, issues: issuesText, stages: results, skipped: false, labels: selection.matchedLabels };
+    }
+
+    // No policy label matched: the existing verifier flow.
+    c.save({ policy_labels: [], verification: 'default' });
+    if (existsSync(verifyPath)) unlinkSync(verifyPath);
+    const checked = await session(
+        c,
+        'verifier',
+        verifierPrompt({
+            PROJECT: project.project,
+            TASK: key,
+            WORKTREE: worktree,
+            BRANCH: branch,
+            BASE: project.base_branch,
+            BASE_SHA: baseSha,
+            DIFF: join(c.dir, 'diff.patch'),
+            BRIEF: brief,
+            VERIFY: verifyPath,
+            CHECKS: quote(checkCommands(project, includeE2e)) || '(none)',
+            ROUND: round,
+            RESEARCH_SECTION: researchSection,
+        }),
+        worktree,
+        opts,
+        { AKOSO_VERIFY: verifyPath }
+    );
+    if (!checked.ok) {
+        c.event('verifier', 'warn', `verifier failed: ${checked.error?.message ?? `exit ${checked.exitCode}`}`);
+        if (!existsSync(verifyPath)) {
+            throw pipelineError(
+                `verifier failed: ${checked.error?.message ?? `exit ${checked.exitCode}`}`,
+                checked.error?.kind
+            );
+        }
+    }
+    if (c.overBudget()) throw pipelineError(`run budget exceeded ($${c.run.costUsd.toFixed(2)})`);
+    const parsed = parseVerify(verifyPath);
+    c.save({ verdict: parsed.verdict });
+    c.event('akoso', parsed.verdict === 'PASS' ? 'log' : 'warn', `verdict ${parsed.verdict}`);
+    return {
+        verdict: parsed.verdict,
+        issues: parsed.issues,
+        stages: [{ name: 'verifier', label: '', file: verifyPath, verdict: parsed.verdict, issues: parsed.issues }],
+        skipped: false,
+        labels: [],
+    };
 }
 
 /** Run one task through the pipeline. Resolves with the final run (it never throws for a failed build). */
@@ -619,48 +837,27 @@ export async function runTask(ctx: PipelineContext, key: string, opts: RunTaskOp
                     return c.run;
                 }
                 c.state('verifying', `verifier round ${round}`);
-                const verifyPath = join(c.dir, 'verify.md');
-                if (existsSync(verifyPath)) unlinkSync(verifyPath);
-                const checked = await session(
+                const verified = await runVerification({
                     c,
-                    'verifier',
-                    verifierPrompt({
-                        PROJECT: project.project,
-                        TASK: key,
-                        WORKTREE: worktree,
-                        BRANCH: branch,
-                        BASE: project.base_branch,
-                        BASE_SHA: baseSha,
-                        DIFF: join(c.dir, 'diff.patch'),
-                        BRIEF: brief,
-                        VERIFY: verifyPath,
-                        CHECKS: quote(checkCommands(project, includeE2e)) || '(none)',
-                        ROUND: round,
-                        RESEARCH_SECTION: researchPath
-                            ? `## Research\n\nThe builder was given \`${researchPath}\`. Check that the implementation matches the documented API/limits and does not rely on guessed behaviour.\n`
-                            : '',
-                    }),
+                    key,
                     worktree,
-                    opts,
-                    { AKOSO_VERIFY: verifyPath }
-                );
-                if (!checked.ok) {
-                    c.event(
-                        'verifier',
-                        'warn',
-                        `verifier failed: ${checked.error?.message ?? `exit ${checked.exitCode}`}`
-                    );
-                    if (!existsSync(verifyPath))
-                        throw pipelineError(
-                            `verifier failed: ${checked.error?.message ?? `exit ${checked.exitCode}`}`,
-                            checked.error?.kind
-                        );
-                }
-                if (c.overBudget()) throw pipelineError(`run budget exceeded ($${c.run.costUsd.toFixed(2)})`);
+                    branch,
+                    baseSha,
+                    round,
+                    includeE2e,
+                    brief,
+                    researchPath,
+                    overrides: opts.overrides,
+                });
                 verifierCommitted = commitVerifierChanges(worktree, key);
-                ({ verdict, issues: issuesText } = parseVerify(verifyPath));
+                verdict = verified.verdict;
+                issuesText = verified.issues;
                 c.save({ verdict });
-                c.event('akoso', verdict === 'PASS' ? 'log' : 'warn', `verdict ${verdict}`);
+                c.event(
+                    'akoso',
+                    verdict === 'PASS' ? 'log' : 'warn',
+                    verified.skipped ? 'verdict PASS (skipped by policy)' : `verdict ${verdict}`
+                );
                 if (verdict === 'PASS') break;
             }
             if (round > fixRounds) break;
@@ -776,43 +973,21 @@ export async function verifyTask(ctx: PipelineContext, key: string, opts: Verify
             c.event('akoso', 'log', `verifier round ${round}`);
             const includeE2e = needsE2e(project, worktree, baseSha);
             writeFileSync(join(c.dir, 'diff.patch'), diff(worktree, baseSha));
-            const verifyPath = join(c.dir, 'verify.md');
-            if (existsSync(verifyPath)) unlinkSync(verifyPath);
-            const quote = (list: string[]) => list.map((x) => `\`${x}\``).join(', ');
             const researchPath = typeof c.data.research === 'string' ? c.data.research : undefined;
-            const checked = await session(
+            const verified = await runVerification({
                 c,
-                'verifier',
-                verifierPrompt({
-                    PROJECT: project.project,
-                    TASK: key,
-                    WORKTREE: worktree,
-                    BRANCH: branch,
-                    BASE: project.base_branch,
-                    BASE_SHA: baseSha,
-                    DIFF: join(c.dir, 'diff.patch'),
-                    BRIEF: join(c.dir, 'brief.md'),
-                    VERIFY: verifyPath,
-                    CHECKS: quote(checkCommands(project, includeE2e)) || '(none)',
-                    ROUND: round,
-                    RESEARCH_SECTION: researchPath
-                        ? `## Research\n\nThe builder was given \`${researchPath}\`. Check that the implementation matches the documented API/limits and does not rely on guessed behaviour.\n`
-                        : '',
-                }),
+                key,
                 worktree,
-                { overrides: opts.overrides },
-                { AKOSO_VERIFY: verifyPath }
-            );
-            if (!checked.ok) {
-                const detail = checked.error?.message ?? `exit ${checked.exitCode}`;
-                c.event('verifier', 'warn', `verifier failed: ${detail}`);
-                if (!existsSync(verifyPath)) {
-                    throw pipelineError(`verifier failed: ${detail}`, checked.error?.kind);
-                }
-            }
-            if (c.overBudget()) throw pipelineError(`run budget exceeded ($${c.run.costUsd.toFixed(2)})`);
+                branch,
+                baseSha,
+                round,
+                includeE2e,
+                brief: join(c.dir, 'brief.md'),
+                researchPath,
+                overrides: opts.overrides,
+            });
             const verifierCommitted = commitVerifierChanges(worktree, key);
-            let { verdict, issues: issuesText } = parseVerify(verifyPath);
+            let { verdict, issues: issuesText } = verified;
             if (verdict === 'PASS' && verifierCommitted) {
                 if (!(await runChecks(c, worktree, needsE2e(project, worktree, baseSha)))) {
                     verdict = 'FAIL';

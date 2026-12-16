@@ -22,11 +22,10 @@ Rules for every task:
 
 ## State when this was written
 
-- T1–T26 and T7b are done and on `main`: Phases 0–2 complete; Phase 3 has budgets and
-  the full approvals workflow (plan/agent/merge/budget decisions, CLI, API, inbox
-  section + top-bar badge, requester wake).
-- Next are T27–T28 (execution policy + agent controls; config history) in order,
-  starting with T27.
+- T1–T27 and T7b are done and on `main`: Phases 0–2 complete; Phase 3 has budgets,
+  approvals and per-label execution policy + agent controls (pause/resume/reassign/
+  terminate).
+- Next are T28 (config history), then Phase 4 (T29–T32) and onwards.
 
 ---
 
@@ -777,7 +776,7 @@ Tests use a mock runner that emits a JSON plan.
 - CLI: `akoso approvals`, `akoso approve|reject|revise <id> [--note]`.
 - Inbox section, plus a badge in the top bar. Decisions wake the requester (T23).
 
-## T27. Execution policy (P3.3)
+## T27. Execution policy (P3.3) — DONE
 
 - Per-label review stages in config:
   `policy: { "security": ["verifier", "security-reviewer"], "docs": [] }`. Stages are

@@ -1,6 +1,8 @@
 import type {
     ActivityEvent,
     Agent,
+    AgentReassignResult,
+    AgentTerminateResult,
     ApiKeySummary,
     Approval,
     ApprovalDecision,
@@ -145,6 +147,14 @@ export const api = {
         request<Agent>('GET', `/api/projects/${enc(project)}/agents/${enc(name)}`),
     setAgentPaused: (project: string, name: string, paused: boolean) =>
         request<Agent>('PATCH', `/api/projects/${enc(project)}/agents/${enc(name)}`, { paused }),
+    pauseAgent: (project: string, name: string) =>
+        request<Agent>('POST', `/api/projects/${enc(project)}/agents/${enc(name)}/pause`),
+    resumeAgent: (project: string, name: string) =>
+        request<Agent>('POST', `/api/projects/${enc(project)}/agents/${enc(name)}/resume`),
+    reassignAgent: (project: string, name: string, to: string) =>
+        request<AgentReassignResult>('POST', `/api/projects/${enc(project)}/agents/${enc(name)}/reassign`, { to }),
+    terminateAgent: (project: string, name: string) =>
+        request<AgentTerminateResult>('POST', `/api/projects/${enc(project)}/agents/${enc(name)}/terminate`),
 
     members: (project: string) => request<ProjectMember[]>('GET', `/api/projects/${enc(project)}/members`),
     addMember: (project: string, input: { email?: string; userId?: string; role: ProjectRole }) =>

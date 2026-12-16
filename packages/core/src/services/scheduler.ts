@@ -12,6 +12,7 @@ import type { AgentRole } from '@akoso/adapter-sdk';
 import { branchExists, branchFor, git, pushFastForward, worktreeExists } from '@akoso/git';
 import { cronMatches, dataDir, logger, newestMtime, nowIso, parseIso, pidAlive } from '@akoso/shared';
 import { newActivityRepository } from '../repositories/activity';
+import { newAgentRepository } from '../repositories/agent';
 import { newApprovalRepository } from '../repositories/approval';
 import { lockIsStale } from '../repositories/issue';
 import { newRunRepository } from '../repositories/run';
@@ -23,6 +24,7 @@ import type { PipelineContext, RunState, RunTaskOptions } from '../types/pipelin
 import type { Routine } from '../types/routine';
 import type { Run } from '../types/run';
 import type { Scheduler, SchedulerLoader, SchedulerOptions } from '../types/scheduler';
+import { newAgentService } from './agent';
 import { newBudgetServiceFromDb } from './budget';
 import { newHeartbeatService } from './heartbeat';
 import { newIssueServiceFromDb } from './issue';
@@ -203,16 +205,28 @@ export function newScheduler(load: SchedulerLoader, opts: SchedulerOptions = {})
         const projectBlocked =
             budgets.isOverBudget('project', ctx.project.project, nowDate) ||
             budgets.isOverBudget('portfolio', DEFAULT_PORTFOLIO, nowDate);
+        const paused = pausedAgentNames(ctx);
 
-        if (claimAnswers(ctx, skip, projectBlocked, budgets, nowDate)) did = true;
-        if (autoRequeue(ctx, now, projectBlocked, budgets, nowDate)) did = true;
+        if (claimAnswers(ctx, skip, projectBlocked, budgets, nowDate, paused)) did = true;
+        if (autoRequeue(ctx, now, projectBlocked, budgets, nowDate, paused)) did = true;
         if (await mergeOne(ctx, skip, projectBlocked)) did = true;
         if (fillVerifiers(ctx, now, skip, projectBlocked)) did = true;
-        if (fireRoutines(ctx, now, projectBlocked, budgets, nowDate)) did = true;
-        if (fillBuilders(ctx, now, skip, projectBlocked, budgets, nowDate)) did = true;
+        if (fireRoutines(ctx, now, projectBlocked, budgets, nowDate, paused)) did = true;
+        if (fillBuilders(ctx, now, skip, projectBlocked, budgets, nowDate, paused)) did = true;
         if (fireHeartbeats(ctx, now, projectBlocked, budgets, nowDate)) did = true;
         if (await maybePush(ctx, now)) did = true;
         return did;
+    }
+
+    /** Named agents in this project whose paused flag is on. */
+    function pausedAgentNames(ctx: PipelineContext): Set<string> {
+        const service = newAgentService({ agents: newAgentRepository({ DB: ctx.db }) });
+        return new Set(
+            service
+                .list({ name: ctx.project.project, path: ctx.project.repo })
+                .filter((agent) => agent.paused)
+                .map((agent) => agent.name)
+        );
     }
 
     function recover(ctx: PipelineContext): Set<string> {
@@ -476,7 +490,8 @@ export function newScheduler(load: SchedulerLoader, opts: SchedulerOptions = {})
         nowMs: number,
         projectBlocked: boolean,
         budgets: ReturnType<typeof newBudgetServiceFromDb>,
-        nowDate: Date
+        nowDate: Date,
+        paused: Set<string>
     ): boolean {
         if (projectBlocked) return false;
         let did = false;
@@ -489,7 +504,7 @@ export function newScheduler(load: SchedulerLoader, opts: SchedulerOptions = {})
             if (lanes.has(run.task) || run.data.gave_up) continue;
             const issue = issues.get(ctx.project.project, run.task);
             const assignee = issue?.assignee?.trim();
-            if (assignee && budgets.isOverBudget('agent', assignee, nowDate)) continue;
+            if (assignee && (budgets.isOverBudget('agent', assignee, nowDate) || paused.has(assignee))) continue;
             const retryAt = parseIso(typeof run.data.retry_after === 'string' ? run.data.retry_after : null);
             if (retryAt !== null && retryAt * 1000 > nowMs) continue;
             const attempts = Number(run.data.requeue_count ?? 0);
@@ -620,7 +635,8 @@ export function newScheduler(load: SchedulerLoader, opts: SchedulerOptions = {})
         skip: Set<string>,
         projectBlocked: boolean,
         budgets: ReturnType<typeof newBudgetServiceFromDb>,
-        nowDate: Date
+        nowDate: Date,
+        paused: Set<string>
     ): boolean {
         if (projectBlocked) return false;
         const issues = newIssueServiceFromDb({ DB: ctx.db, bus: ctx.bus });
@@ -639,7 +655,7 @@ export function newScheduler(load: SchedulerLoader, opts: SchedulerOptions = {})
             const issue = issues.get(ctx.project.project, run.task);
             if (!issue || issue.status === 'done' || issue.status === 'cancelled') continue;
             const assignee = issue.assignee?.trim();
-            if (assignee && budgets.isOverBudget('agent', assignee, nowDate)) continue;
+            if (assignee && (budgets.isOverBudget('agent', assignee, nowDate) || paused.has(assignee))) continue;
             const worktree = run.worktree || worktreeFor(ctx.project, run.task);
             const branch = run.branch || branchFor(run.task);
             if (!worktreeExists(ctx.project.repo, worktree) || !branchExists(ctx.project.repo, branch)) continue;
@@ -659,7 +675,8 @@ export function newScheduler(load: SchedulerLoader, opts: SchedulerOptions = {})
         skip: Set<string>,
         projectBlocked: boolean,
         budgets: ReturnType<typeof newBudgetServiceFromDb>,
-        nowDate: Date
+        nowDate: Date,
+        paused: Set<string>
     ): boolean {
         if (projectBlocked) return false;
         const capacity = Math.max(0, Number(ctx.project.limits.builders ?? 0));
@@ -672,7 +689,8 @@ export function newScheduler(load: SchedulerLoader, opts: SchedulerOptions = {})
                 if (run.state !== 'fixing' || lanes.has(run.task) || skip.has(run.task)) return false;
                 if (!retryReady(run, nowMs) || issueLockedElsewhere(ctx, run.task)) return false;
                 const assignee = issues.get(ctx.project.project, run.task)?.assignee?.trim();
-                if (assignee && budgets.isOverBudget('agent', assignee, nowDate)) return false;
+                if (assignee && (budgets.isOverBudget('agent', assignee, nowDate) || paused.has(assignee)))
+                    return false;
                 const worktree = run.worktree || worktreeFor(ctx.project, run.task);
                 const branch = run.branch || branchFor(run.task);
                 return worktreeExists(ctx.project.repo, worktree) || branchExists(ctx.project.repo, branch);
@@ -701,7 +719,7 @@ export function newScheduler(load: SchedulerLoader, opts: SchedulerOptions = {})
             const key = issue.key;
             if (lanes.has(key) || skip.has(key)) continue;
             const assignee = issue.assignee?.trim();
-            if (assignee && budgets.isOverBudget('agent', assignee, nowDate)) continue;
+            if (assignee && (budgets.isOverBudget('agent', assignee, nowDate) || paused.has(assignee))) continue;
             if (issue.lockedBy && !lockIsStale(issue.lockedBy)) continue;
             const latest = latestRunFor(ctx, key);
             if (latest) {
@@ -748,7 +766,8 @@ export function newScheduler(load: SchedulerLoader, opts: SchedulerOptions = {})
         nowMs: number,
         projectBlocked: boolean,
         budgets: ReturnType<typeof newBudgetServiceFromDb>,
-        nowDate: Date
+        nowDate: Date,
+        paused: Set<string>
     ): boolean {
         if (projectBlocked) return false;
         const service = newRoutineServiceFromDb({ DB: ctx.db, bus: ctx.bus });
@@ -765,7 +784,7 @@ export function newScheduler(load: SchedulerLoader, opts: SchedulerOptions = {})
         for (const routine of routines) {
             if (!routine.enabled) continue;
             const assignee = routine.assignee?.trim();
-            if (assignee && budgets.isOverBudget('agent', assignee, nowDate)) continue;
+            if (assignee && (budgets.isOverBudget('agent', assignee, nowDate) || paused.has(assignee))) continue;
             try {
                 if (!cronMatches(routine.cron, nowMs)) continue;
                 const result = service.trigger(routine.id, { source: 'cron', now: nowMs, actor: 'scheduler' });

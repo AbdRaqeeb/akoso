@@ -53,6 +53,7 @@ export function defaultProject(): ProjectConfig {
         tick: { suffix: '' },
         push: { enabled: false, remote: 'origin', branch: '', no_verify: true },
         preview: { command: '', url: '', port: 0, cwd: '.', env_script: true },
+        policy: {},
         plugins: [],
     };
 }

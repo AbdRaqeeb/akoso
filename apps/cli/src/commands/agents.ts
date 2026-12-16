@@ -1,4 +1,4 @@
-/** `akoso agents`: list synced project agents and show one agent's details and instructions. */
+/** `akoso agents`: list/show synced named agents and pause/resume/reassign/terminate them. */
 
 import { parseArgs } from 'node:util';
 import { type Agent, newAgentRepository, newAgentService } from '@akoso/core';
@@ -7,7 +7,13 @@ import { output } from '../output';
 
 const USAGE = `usage:
   akoso agents [-p project] [--json]
-  akoso agents show <name> [-p project] [--json]`;
+  akoso agents show <name> [-p project] [--json]
+  akoso agents pause <name> [-p project] [--json]
+  akoso agents resume <name> [-p project] [--json]
+  akoso agents reassign <name> <to> [-p project] [--json]
+  akoso agents terminate <name> [-p project] [--json]`;
+
+const ACTIONS = new Set(['show', 'pause', 'resume', 'reassign', 'terminate']);
 
 function origin(agent: Agent): string {
     return agent.source === 'file' ? `.akoso/agents/${agent.name}.md` : 'config.json';
@@ -51,14 +57,13 @@ function showLines(agent: Agent): string[] {
 }
 
 export function agents(argv: string[]): number {
-    const [sub, ...rest] = argv;
-    if (sub === '--help' || sub === '-h' || sub === 'help') {
+    const [first, ...rest] = argv;
+    if (first === '--help' || first === '-h' || first === 'help') {
         output.log(USAGE);
         return 0;
     }
-    const showing = sub === 'show';
-    if (showing && !rest.length) throw usageError(USAGE);
-    const args = showing ? rest : argv;
+    const action = first && ACTIONS.has(first) ? first : 'list';
+    const args = action === 'list' ? argv : rest;
     const { values, positionals } = parseArgs({
         args,
         options: {
@@ -69,9 +74,10 @@ export function agents(argv: string[]): number {
     });
     return withDatabase((db) => {
         const project = resolveProject(db, values.project);
-        const service = newAgentService({ agents: newAgentRepository({ DB: db }) });
+        const service = newAgentService({ agents: newAgentRepository({ DB: db }), db });
         const ref = { name: project.project, path: project.repo };
-        if (showing) {
+
+        if (action === 'show') {
             const name = positionals[0];
             if (!name) throw usageError(USAGE);
             const agent = service.get(ref, name);
@@ -79,6 +85,41 @@ export function agents(argv: string[]): number {
             output.log(values.json ? JSON.stringify(agent, null, 2) : showLines(agent).join('\n'));
             return 0;
         }
+        if (action === 'pause' || action === 'resume') {
+            const name = positionals[0];
+            if (!name) throw usageError(USAGE);
+            const agent =
+                action === 'pause' ? service.pauseAgent(ref, name, 'cli') : service.resumeAgent(ref, name, 'cli');
+            output.log(
+                values.json
+                    ? JSON.stringify(agent, null, 2)
+                    : `${agent.paused ? 'Paused' : 'Resumed'} ${agent.name} in ${project.project}`
+            );
+            return 0;
+        }
+        if (action === 'reassign') {
+            const [name, to] = positionals;
+            if (!name || !to) throw usageError(USAGE);
+            const result = service.reassignAgent(ref, name, to, 'cli');
+            output.log(
+                values.json
+                    ? JSON.stringify(result, null, 2)
+                    : `Reassigned ${result.count} open issue${result.count === 1 ? '' : 's'} from ${result.from} to ${result.to}${result.keys.length ? `: ${result.keys.join(', ')}` : ''}`
+            );
+            return 0;
+        }
+        if (action === 'terminate') {
+            const name = positionals[0];
+            if (!name) throw usageError(USAGE);
+            const result = service.terminateAgent(ref, name, 'cli');
+            output.log(
+                values.json
+                    ? JSON.stringify(result, null, 2)
+                    : `Terminated ${result.agent.name} in ${project.project}: stopped ${result.stoppedRuns} run${result.stoppedRuns === 1 ? '' : 's'}; agent paused`
+            );
+            return 0;
+        }
+
         const list = service.list(ref);
         if (values.json) {
             output.log(JSON.stringify(list, null, 2));

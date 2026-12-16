@@ -7,6 +7,7 @@ import { applyAgentFiles, updateAgentFileSpec } from './agents';
 import { CONFIG_FILE, defaultProject, LEGACY_CONFIG_FILE } from './defaults';
 import { formatJson, jsonStyleFor } from './json-style';
 import { deepMerge, isPlain, setPath } from './merge';
+import { validatePolicy } from './policy';
 import { loadSettings } from './settings';
 import type { ProjectConfig, ResolvedProject } from './types';
 
@@ -55,6 +56,7 @@ export function loadProject(path: string): ResolvedProject {
     const repo = expand(path);
     const { raw } = readRawConfig(repo);
     const cfg = deepMerge(defaultProject(), raw) as ProjectConfig;
+    cfg.policy = validatePolicy(cfg.policy);
     applyAgentFiles(cfg, repo);
     const settings = loadSettings();
     cfg.project = cfg.project || basename(repo);
@@ -79,6 +81,9 @@ export function saveProject(repo: string, cfg: ProjectConfig | ResolvedProject):
 export function setConfigKey(repo: string, dotted: string, value: unknown): ResolvedProject {
     const { raw } = readRawConfig(repo);
     setPath(raw, dotted, value);
+    if (dotted === 'policy' || dotted.startsWith('policy.')) {
+        raw.policy = validatePolicy(raw.policy);
+    }
     writeRepoConfig(repo, raw);
     const parts = dotted.split('.');
     if (parts.length === 3 && parts[0] === 'agents') {

@@ -1,9 +1,10 @@
-/** Project Agents tab: the named team from `.akoso/agents/*.md`, with pause/resume. */
+/** Project Agents tab: the named team from `.akoso/agents/*.md`, with pause/resume, reassign and terminate controls. */
 
-import { Bot, Pause, Play } from 'lucide-react';
-import { useAgents, useProjectPermissions, useSetAgentPaused } from '@/lib/hooks';
+import { ArrowRightLeft, Bot, Pause, Play, SquareX } from 'lucide-react';
+import { useState } from 'react';
+import { useAgents, useProjectPermissions, useReassignAgent, useSetAgentPaused, useTerminateAgent } from '@/lib/hooks';
 import type { Agent } from '@/lib/types';
-import { Badge, Button, Empty, Skeleton, type Tone } from './ui';
+import { Badge, Button, Dialog, Empty, Field, Select, Skeleton, type Tone } from './ui';
 
 function roleTone(role: string): Tone {
     if (role === 'builder') return 'live';
@@ -24,11 +25,15 @@ function AgentCard({
     canManage,
     busy,
     onToggle,
+    onReassign,
+    onTerminate,
 }: {
     agent: Agent;
     canManage: boolean;
     busy: boolean;
     onToggle: () => void;
+    onReassign: () => void;
+    onTerminate: () => void;
 }) {
     return (
         <li className='px-4 py-4 sm:px-5'>
@@ -38,16 +43,35 @@ function AgentCard({
                 <Badge tone={roleTone(agent.role)}>{agent.role}</Badge>
                 {agent.paused && <Badge tone='wait'>paused</Badge>}
                 {canManage && (
-                    <Button
-                        size='sm'
-                        variant='ghost'
-                        busy={busy}
-                        icon={agent.paused ? <Play className='size-3.5' /> : <Pause className='size-3.5' />}
-                        onClick={onToggle}
-                        className='ml-auto'
-                    >
-                        {agent.paused ? 'Resume' : 'Pause'}
-                    </Button>
+                    <div className='ml-auto flex flex-wrap items-center justify-end gap-1.5'>
+                        <Button
+                            size='sm'
+                            variant='ghost'
+                            busy={busy}
+                            icon={agent.paused ? <Play className='size-3.5' /> : <Pause className='size-3.5' />}
+                            onClick={onToggle}
+                        >
+                            {agent.paused ? 'Resume' : 'Pause'}
+                        </Button>
+                        <Button
+                            size='sm'
+                            variant='ghost'
+                            icon={<ArrowRightLeft className='size-3.5' />}
+                            onClick={onReassign}
+                            disabled={busy}
+                        >
+                            Reassign
+                        </Button>
+                        <Button
+                            size='sm'
+                            variant='danger'
+                            icon={<SquareX className='size-3.5' />}
+                            onClick={onTerminate}
+                            disabled={busy}
+                        >
+                            Terminate
+                        </Button>
+                    </div>
                 )}
             </div>
             <dl className='mt-3 grid grid-cols-1 gap-x-4 gap-y-1.5 text-[13px] sm:grid-cols-2'>
@@ -113,8 +137,20 @@ export function AgentsTab({ project }: { project: string }) {
     const query = useAgents(project);
     const access = useProjectPermissions(project);
     const pause = useSetAgentPaused(project);
+    const reassign = useReassignAgent(project);
+    const terminate = useTerminateAgent(project);
     const agents = query.data ?? [];
     const canManage = access.can('settings');
+    const [reassigning, setReassigning] = useState<Agent | null>(null);
+    const [terminating, setTerminating] = useState<Agent | null>(null);
+    const [target, setTarget] = useState('');
+    const targets = reassigning ? agents.filter((agent) => agent.name !== reassigning.name) : [];
+
+    function openReassign(agent: Agent) {
+        const others = agents.filter((item) => item.name !== agent.name);
+        setTarget(others[0]?.name ?? '');
+        setReassigning(agent);
+    }
 
     if (query.isLoading || access.loading) return <Skeleton className='h-40' />;
     if (query.error) {
@@ -137,7 +173,7 @@ export function AgentsTab({ project }: { project: string }) {
                     instructions are added to every prompt for that agent. Add{' '}
                     <code className='font-mono text-xs'>heartbeat: N</code> (minutes) and/or{' '}
                     <code className='font-mono text-xs'>wake_on: [assigned, commented, approved]</code> to let the
-                    scheduler wake them. Paused agents are marked in the picker.
+                    scheduler wake them. Paused agents are skipped by the scheduler and marked in the picker.
                 </p>
             </section>
 
@@ -153,12 +189,99 @@ export function AgentsTab({ project }: { project: string }) {
                             key={agent.name}
                             agent={agent}
                             canManage={canManage}
-                            busy={pause.isPending && pause.variables?.name === agent.name}
+                            busy={
+                                (pause.isPending && pause.variables?.name === agent.name) ||
+                                (reassign.isPending && reassign.variables?.name === agent.name) ||
+                                (terminate.isPending && terminate.variables === agent.name)
+                            }
                             onToggle={() => pause.mutate({ name: agent.name, paused: !agent.paused })}
+                            onReassign={() => openReassign(agent)}
+                            onTerminate={() => setTerminating(agent)}
                         />
                     ))}
                 </ul>
             )}
+
+            <Dialog
+                open={reassigning !== null}
+                onOpenChange={(open) => !open && setReassigning(null)}
+                title={reassigning ? `Reassign ${reassigning.name}` : 'Reassign agent'}
+                description={
+                    reassigning ? `Move every open issue assigned to ${reassigning.name} to another agent.` : undefined
+                }
+                footer={
+                    <>
+                        <Button variant='ghost' onClick={() => setReassigning(null)}>
+                            Cancel
+                        </Button>
+                        <Button
+                            variant='primary'
+                            busy={reassign.isPending}
+                            disabled={!reassigning || !target}
+                            onClick={() => {
+                                if (!reassigning || !target) return;
+                                reassign.mutate(
+                                    { name: reassigning.name, to: target },
+                                    { onSuccess: () => setReassigning(null) }
+                                );
+                            }}
+                        >
+                            Reassign issues
+                        </Button>
+                    </>
+                }
+            >
+                {reassigning && (
+                    <Field label='Move open issues to'>
+                        <Select
+                            value={target}
+                            onChange={setTarget}
+                            aria-label='Target agent'
+                            disabled={!targets.length}
+                        >
+                            {targets.length === 0 && <option value=''>No other agents</option>}
+                            {targets.map((agent) => (
+                                <option key={agent.name} value={agent.name}>
+                                    {agent.name} · {agent.role}
+                                    {agent.paused ? ' (paused)' : ''}
+                                </option>
+                            ))}
+                        </Select>
+                    </Field>
+                )}
+                {reassigning && targets.length === 0 && (
+                    <p className='mt-2 text-sm text-ink-3'>Add another named agent before reassigning.</p>
+                )}
+            </Dialog>
+
+            <Dialog
+                open={terminating !== null}
+                onOpenChange={(open) => !open && setTerminating(null)}
+                title={terminating ? `Terminate ${terminating.name}` : 'Terminate agent'}
+                description={terminating ? `Stop ${terminating.name}'s live runs and mark it paused?` : undefined}
+                footer={
+                    <>
+                        <Button variant='ghost' onClick={() => setTerminating(null)}>
+                            Cancel
+                        </Button>
+                        <Button
+                            variant='danger'
+                            busy={terminate.isPending}
+                            onClick={() => {
+                                if (!terminating) return;
+                                terminate.mutate(terminating.name, { onSuccess: () => setTerminating(null) });
+                            }}
+                        >
+                            Terminate agent
+                        </Button>
+                    </>
+                }
+            >
+                <p className='text-sm text-ink-2'>
+                    Live task and heartbeat runs are stopped, their issue locks are released and interrupted issues
+                    return to To do. The agent is marked paused so the scheduler will not start new work for it.
+                </p>
+            </Dialog>
         </div>
     );
 }

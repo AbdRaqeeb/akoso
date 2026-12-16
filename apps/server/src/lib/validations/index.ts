@@ -146,6 +146,11 @@ export const settingsPatchSchema = z.object({
     auto_merge: z.boolean().optional(),
     fallbacks: z.array(z.object({ runner: z.string(), model: z.string() })).optional(),
     agents: z.record(z.object({ runner: z.string().optional(), model: z.string().optional() })).optional(),
+    policy: z.record(z.string(), z.array(z.string().trim().min(1, 'stage names must not be empty'))).optional(),
+});
+
+export const agentReassignSchema = z.object({
+    to: z.string().trim().min(1, 'to is required'),
 });
 
 const isoDate = (label: string) =>

@@ -5,6 +5,8 @@
  * - builder: appends to akoso-mock/<task>.md in the worktree and commits it
  * - verifier: writes verify.md (PASS, or FAIL on the first round when
  *   AKOSO_MOCK_FAIL_FIRST=1)
+ * - policy review stage (AKOSO_STAGE set): writes AKOSO_VERIFY_FILE (or
+ *   verify.md); AKOSO_MOCK_FAIL_STAGE=name[,name] fails those stages on round 1
  * - researcher: writes AKOSO_RESEARCH_OUTPUT, or docs/research/mock-research.md
  * - lead (or AKOSO_MOCK_PLAN=1): replies with a deterministic JSON plan
  * - heartbeat (T23): writes the wake prompt to `<artifactDir>/akoso-mock/<agent>.md`
@@ -136,6 +138,24 @@ async function work(
         writeFileSync(target, `# mock heartbeat for ${agent}\n\n${req.prompt}\n`);
         emit({ type: 'tool_call', name: 'Write', summary: `Write ${rel}` });
         finalText = `mock heartbeat finished (${agent})`;
+    } else if (req.role === 'verifier' || req.env.AKOSO_STAGE) {
+        const stage = req.env.AKOSO_STAGE?.trim() ?? '';
+        const failingStages = new Set(
+            (process.env.AKOSO_MOCK_FAIL_STAGE ?? '')
+                .split(',')
+                .map((name) => name.trim())
+                .filter(Boolean)
+        );
+        const failFirst = process.env.AKOSO_MOCK_FAIL_FIRST === '1' || (stage !== '' && failingStages.has(stage));
+        const verdict = failFirst && round <= 1 ? 'FAIL' : 'PASS';
+        const title = stage ? `Verify ${req.task} — ${stage}` : `Verify ${req.task}`;
+        let body = `# ${title}\n\nVerdict: ${verdict}\n\n- [x] mock criterion one — evidence: mock file\n\nChecks: mock ok\n`;
+        if (verdict === 'FAIL')
+            body += `\n## Issues\n\n- [blocker] akoso-mock/mock.md:1 — mock failure for the fix loop${stage ? ` (${stage})` : ''}\n`;
+        const target = req.env.AKOSO_VERIFY_FILE || join(req.artifactDir, 'verify.md');
+        mkdirSync(dirname(target), { recursive: true });
+        writeFileSync(target, body);
+        finalText = `verdict ${verdict}`;
     } else if (req.role === 'builder') {
         const rel = join('akoso-mock', `${slug(req.task)}.md`);
         mkdirSync(join(req.cwd, 'akoso-mock'), { recursive: true });
@@ -148,14 +168,6 @@ async function work(
         if ((await git(req.cwd, 'commit', '-m', `feat(mock): ${req.task} (round ${round})`)) === 0) {
             emit({ type: 'tool_call', name: 'Bash', summary: `Commit feat(mock): ${req.task}` });
         }
-    } else if (req.role === 'verifier') {
-        const verdict = process.env.AKOSO_MOCK_FAIL_FIRST === '1' && round <= 1 ? 'FAIL' : 'PASS';
-        let body = `# Verify ${req.task}\n\nVerdict: ${verdict}\n\n- [x] mock criterion one — evidence: mock file\n\nChecks: mock ok\n`;
-        if (verdict === 'FAIL')
-            body += '\n## Issues\n\n- [blocker] akoso-mock/mock.md:1 — mock failure for the fix loop\n';
-        mkdirSync(req.artifactDir, { recursive: true });
-        writeFileSync(join(req.artifactDir, 'verify.md'), body);
-        finalText = `verdict ${verdict}`;
     } else if (req.role === 'researcher') {
         // The pipeline names the note it wants; ad-hoc runs get a default.
         const target = req.env.AKOSO_RESEARCH_OUTPUT || join(req.cwd, 'docs', 'research', 'mock-research.md');

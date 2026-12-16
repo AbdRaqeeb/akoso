@@ -125,6 +125,52 @@ export function parseVerify(path: string): { verdict: 'PASS' | 'FAIL'; issues: s
     return { verdict, issues: blockers.length ? blockers.join('\n') : 'See verify.md.' };
 }
 
+export interface PolicyStage {
+    name: string;
+    label: string;
+}
+
+export interface PolicySelection {
+    /** Labels on the issue that have an entry in `policy` (sorted). */
+    matchedLabels: string[];
+    /** Ordered, de-duplicated named stages to run. */
+    stages: PolicyStage[];
+    /** True when a policy label matched but every matched list was empty. */
+    skip: boolean;
+}
+
+/**
+ * Pick review stages for an issue from the project's per-label execution
+ * policy. Labels are inspected in sorted order; stages keep their configured
+ * order and run once each across labels. No matched label means the default
+ * verifier flow.
+ */
+export function selectPolicyStages(policy: Record<string, string[]>, labels: string[]): PolicySelection {
+    const matchedLabels = [...new Set(labels.map((label) => label.trim()).filter(Boolean))]
+        .filter((label) => Object.hasOwn(policy, label))
+        .sort();
+    if (!matchedLabels.length) return { matchedLabels: [], stages: [], skip: false };
+    const stages: PolicyStage[] = [];
+    const seen = new Set<string>();
+    for (const label of matchedLabels) {
+        const list = policy[label];
+        if (!Array.isArray(list)) continue;
+        for (const raw of list) {
+            if (typeof raw !== 'string') continue;
+            const name = raw.trim();
+            if (!name || seen.has(name)) continue;
+            seen.add(name);
+            stages.push({ name, label });
+        }
+    }
+    return { matchedLabels, stages, skip: stages.length === 0 };
+}
+
+/** Artifact inside the run folder for one policy review stage (`verifier` keeps verify.md). */
+export function policyStageFile(name: string): string {
+    return name === 'verifier' ? 'verify.md' : `verify-${slug(name)}.md`;
+}
+
 /**
  * Merge the current base into the worktree without committing, run the
  * pre-merge commands on the result, then undo the merge. Catches a branch

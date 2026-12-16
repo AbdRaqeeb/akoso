@@ -41,6 +41,17 @@ export type AkosoEvent =
           spendUsd: number;
           capUsd: number;
           percent: number;
+      }
+    | { type: 'agent.paused'; project: string; name: string; actor?: string | null }
+    | { type: 'agent.resumed'; project: string; name: string; actor?: string | null }
+    | { type: 'agent.reassigned'; project: string; from: string; to: string; count: number; issueKeys: string[] }
+    | {
+          type: 'agent.terminated';
+          project: string;
+          name: string;
+          stoppedRuns: number;
+          runIds: number[];
+          actor?: string | null;
       };
 
 export type EventType = AkosoEvent['type'];

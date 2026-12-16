@@ -56,7 +56,14 @@ export function createServices(repo: Repository, deps: ServiceDependencies): Ser
     const access = newAccessService(repo);
     return {
         access,
-        agents: newAgentService({ agents: repo.agents }),
+        agents: newAgentService({
+            agents: repo.agents,
+            issues: repo.issue,
+            runs: repo.run,
+            activity: repo.activity,
+            bus: deps.bus,
+            db: deps.db,
+        }),
         approvals: newApprovalService({ approvals: repo.approvals, bus: deps.bus }),
         budget: newBudgetService({
             budgets: repo.budgets,

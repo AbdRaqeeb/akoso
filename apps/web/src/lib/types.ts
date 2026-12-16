@@ -320,6 +320,21 @@ export interface Agent {
     updatedAt: string;
 }
 
+export interface AgentReassignResult {
+    from: string;
+    to: string;
+    count: number;
+    keys: string[];
+    issues: Issue[];
+}
+
+export interface AgentTerminateResult {
+    agent: Agent;
+    stoppedRuns: number;
+    runIds: number[];
+    pids: number[];
+}
+
 export interface AgentSetting {
     runner: string;
     model: string;
@@ -331,6 +346,7 @@ export interface Settings {
     agents: Record<string, AgentSetting>;
     limits: { autopilot: boolean; auto_merge: boolean };
     fallbacks: { runner: string; model: string }[];
+    policy: Record<string, string[]>;
     runners: string[];
 }
 

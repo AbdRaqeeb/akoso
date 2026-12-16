@@ -4,6 +4,7 @@ export * from './detect';
 export * from './init';
 export * from './json-style';
 export * from './merge';
+export * from './policy';
 export * from './project';
 export * from './registry';
 export * from './rename';

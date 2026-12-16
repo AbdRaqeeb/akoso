@@ -11,6 +11,10 @@
  *   GET    /api/projects/:project/agents              named agents synced from .akoso/agents
  *   GET    /api/projects/:project/agents/:name        one agent with its instructions
  *   PATCH  /api/projects/:project/agents/:name        { paused }
+ *   POST   /api/projects/:project/agents/:name/pause
+ *   POST   /api/projects/:project/agents/:name/resume
+ *   POST   /api/projects/:project/agents/:name/reassign  { to }
+ *   POST   /api/projects/:project/agents/:name/terminate
  *   GET    /api/routines                              across visible projects
  *   GET    /api/projects/:project/routines            scheduled/webhook routines
  *   POST   /api/projects/:project/routines            create (secret generated)

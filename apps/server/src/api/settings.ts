@@ -19,6 +19,7 @@ export function settingsHttpService(server: Server) {
             agents: cfg.agents,
             limits: { autopilot: cfg.limits.autopilot, auto_merge: cfg.limits.auto_merge },
             fallbacks: cfg.fallbacks,
+            policy: cfg.policy,
             runners: [...server.registry.runners.keys()],
         };
     }
@@ -54,6 +55,7 @@ export function settingsHttpService(server: Server) {
             if (input.autopilot !== undefined) setConfigKey(row.path, 'limits.autopilot', input.autopilot);
             if (input.auto_merge !== undefined) setConfigKey(row.path, 'limits.auto_merge', input.auto_merge);
             if (input.fallbacks !== undefined) setConfigKey(row.path, 'fallbacks', input.fallbacks);
+            if (input.policy !== undefined) setConfigKey(row.path, 'policy', input.policy);
             if (input.agents !== undefined) {
                 const updates: Record<string, { runner?: string; model?: string }> = {};
                 for (const [role, value] of Object.entries(input.agents)) {

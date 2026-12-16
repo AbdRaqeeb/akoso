@@ -66,6 +66,8 @@ export interface ProjectConfig {
     tick: { suffix: string };
     push: { enabled: boolean; remote: string; branch: string; no_verify: boolean };
     preview: { command: string; url: string; port: number; cwd: string; env_script: boolean };
+    /** Per-label review stages: label -> ordered named agents; `[]` skips verification. */
+    policy: Record<string, string[]>;
     plugins: { use: string; options?: Record<string, unknown> }[];
 }
 

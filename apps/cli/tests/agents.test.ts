@@ -2,6 +2,9 @@ import { afterAll, beforeAll, expect, test } from 'bun:test';
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { newRunRepository } from '@akoso/core';
+import { openDb } from '@akoso/db';
+import { killTree, pidAlive } from '@akoso/shared';
 
 let root: string;
 let env: Record<string, string>;
@@ -154,4 +157,108 @@ test('agents falls back to legacy config agents and lets files win', () => {
     const list = cli('agents', '-p', 'legacy');
     expect(list.out).not.toContain('legacy-model');
     expect(list.out.match(/^builder\s/gm)).toHaveLength(1);
+});
+
+test('agents pause, resume, reassign and terminate controls', async () => {
+    const repo = join(root, 'controls');
+    mkdirSync(join(repo, 'docs'), { recursive: true });
+    git(root, 'init', '-q', '-b', 'main', repo);
+    git(repo, 'config', 'user.email', 't@e.com');
+    git(repo, 'config', 'user.name', 't');
+    writeFileSync(join(repo, 'docs', 'PLAN.md'), '- [ ] **C1.1 First** — go\n');
+    git(repo, 'add', '.');
+    git(repo, 'commit', '-q', '-m', 'init');
+    expect(cli('init', repo).code).toBe(0);
+
+    expect(cliIn(repo, 'issue', 'new', 'Open task', '--assignee', 'verifier').out).toContain('Created T-1');
+    expect(cliIn(repo, 'issue', 'new', 'Done task', '--assignee', 'verifier', '--status', 'done').out).toContain(
+        'Created T-2'
+    );
+
+    const paused = cliIn(repo, 'agents', 'pause', 'verifier', '--json');
+    expect(paused.code).toBe(0);
+    expect(JSON.parse(paused.out)).toMatchObject({ name: 'verifier', paused: true });
+    expect(cliIn(repo, 'agents', 'show', 'verifier').out).toContain('paused       yes');
+    expect(cliIn(repo, 'agents').out).toContain('paused');
+    const resumed = cliIn(repo, 'agents', 'resume', 'verifier');
+    expect(resumed.code).toBe(0);
+    expect(resumed.out).toContain('Resumed verifier in controls');
+    expect(cliIn(repo, 'agents', 'show', 'verifier').out).toContain('paused       no');
+    expect(cliIn(repo, 'agents', 'pause', 'ghost').code).toBe(1);
+    expect(cliIn(repo, 'agents', 'pause', 'ghost').err).toContain('no agent ghost in controls');
+
+    const reassign = cliIn(repo, 'agents', 'reassign', 'verifier', 'builder', '--json');
+    expect(reassign.code).toBe(0);
+    expect(JSON.parse(reassign.out)).toMatchObject({
+        from: 'verifier',
+        to: 'builder',
+        count: 1,
+        keys: ['T-1'],
+    });
+    const open = JSON.parse(cliIn(repo, 'issue', 'show', 'T-1', '--json').out) as { assignee: string };
+    expect(open.assignee).toBe('builder');
+    const done = JSON.parse(cliIn(repo, 'issue', 'show', 'T-2', '--json').out) as { assignee: string };
+    expect(done.assignee).toBe('verifier');
+    expect(cliIn(repo, 'agents', 'reassign', 'verifier', 'ghost').code).toBe(1);
+    expect(cliIn(repo, 'agents', 'reassign', 'verifier', 'ghost').err).toContain('no agent ghost in controls');
+    expect(cliIn(repo, 'agents', 'reassign', 'verifier', 'verifier').code).toBe(1);
+
+    expect(cliIn(repo, 'issue', 'new', 'Live task', '--assignee', 'builder').out).toContain('Created T-3');
+    const child = Bun.spawn([process.execPath, '-e', 'setInterval(() => {}, 1000)'], {
+        stdout: 'ignore',
+        stderr: 'ignore',
+    });
+    try {
+        const deadline = Date.now() + 2000;
+        while (!pidAlive(child.pid) && Date.now() < deadline) await Bun.sleep(10);
+        expect(pidAlive(child.pid)).toBe(true);
+        const db = openDb(join(root, 'cli.db'));
+        let runId = 0;
+        try {
+            const run = newRunRepository({ DB: db }).create({
+                project: 'controls',
+                task: 'T-3',
+                state: 'building',
+                step: 'builder round 1',
+                data: { pid: child.pid },
+            });
+            runId = run.id;
+        } finally {
+            db.close();
+        }
+        const terminated = cliIn(repo, 'agents', 'terminate', 'builder', '--json');
+        expect(terminated.code).toBe(0);
+        const result = JSON.parse(terminated.out) as {
+            agent: { name: string; paused: boolean };
+            stoppedRuns: number;
+            runIds: number[];
+            pids: number[];
+        };
+        expect(result).toMatchObject({
+            agent: { name: 'builder', paused: true },
+            stoppedRuns: 1,
+            runIds: [runId],
+            pids: [child.pid],
+        });
+        expect(cliIn(repo, 'agents', 'show', 'builder').out).toContain('paused       yes');
+        const until = Date.now() + 3000;
+        while (pidAlive(child.pid) && Date.now() < until) await Bun.sleep(20);
+        expect(pidAlive(child.pid)).toBe(false);
+        const db2 = openDb(join(root, 'cli.db'));
+        try {
+            const run = newRunRepository({ DB: db2 }).get(runId);
+            expect(run).toMatchObject({ state: 'stopped', step: 'agent terminated' });
+            expect(run?.finishedAt).not.toBeNull();
+        } finally {
+            db2.close();
+        }
+        const again = cliIn(repo, 'agents', 'terminate', 'builder');
+        expect(again.code).toBe(0);
+        expect(again.out).toContain('stopped 0 runs; agent paused');
+        const missing = cliIn(repo, 'agents', 'terminate', 'ghost');
+        expect(missing.code).toBe(1);
+        expect(missing.err).toContain('no agent ghost in controls');
+    } finally {
+        if (pidAlive(child.pid)) killTree(child.pid, true);
+    }
 });

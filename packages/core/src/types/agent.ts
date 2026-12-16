@@ -1,6 +1,11 @@
 /** Named agents: synced project agents, their pause state and heartbeat wake markers. */
 
 import type { WakeTrigger } from '@akoso/config';
+import type { Database } from '@akoso/db';
+import type { ActivityRepository } from './activity';
+import type { EventBus } from './events';
+import type { Issue, IssueRepository } from './issue';
+import type { RunRepository } from './run';
 
 export type { WakeTrigger };
 export type AgentSource = 'file' | 'config';
@@ -64,7 +69,32 @@ export interface AgentProject {
     path: string;
 }
 
-export type AgentStore = { DB: import('@akoso/db').Database };
+export type AgentStore = { DB: Database };
+
+export interface AgentReassignResult {
+    from: string;
+    to: string;
+    count: number;
+    keys: string[];
+    issues: Issue[];
+}
+
+export interface AgentTerminateResult {
+    agent: Agent;
+    stoppedRuns: number;
+    runIds: number[];
+    pids: number[];
+}
+
+export interface AgentServiceInput {
+    agents: AgentRepository;
+    issues?: IssueRepository;
+    runs?: RunRepository;
+    activity?: ActivityRepository;
+    bus?: EventBus;
+    /** Used to build missing repositories for controls when not passed explicitly. */
+    db?: Database;
+}
 
 export interface AgentRepository {
     list(project: string): Agent[];
@@ -87,5 +117,11 @@ export interface AgentService {
     get(project: AgentProject, name: string): Agent | null;
     /** The agent that fills a role when an issue has no explicit assignee. */
     forRole(project: AgentProject, role: string): Agent | undefined;
-    setPaused(project: AgentProject, name: string, paused: boolean): Agent;
+    setPaused(project: AgentProject, name: string, paused: boolean, actor?: string | null): Agent;
+    pauseAgent(project: AgentProject, name: string, actor?: string | null): Agent;
+    resumeAgent(project: AgentProject, name: string, actor?: string | null): Agent;
+    /** Move open issues assigned to one agent to another. */
+    reassignAgent(project: AgentProject, from: string, to: string, actor?: string | null): AgentReassignResult;
+    /** Stop the agent's live runs, release their issues and mark the agent paused. */
+    terminateAgent(project: AgentProject, name: string, actor?: string | null): AgentTerminateResult;
 }

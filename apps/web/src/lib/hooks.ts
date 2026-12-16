@@ -88,6 +88,46 @@ export function useSetAgentPaused(project: string) {
         onSuccess: (agent) => {
             toast(agent.paused ? `Paused ${agent.name}` : `Resumed ${agent.name}`);
             void client.invalidateQueries({ queryKey: keys.agents(project) });
+            void client.invalidateQueries({ queryKey: keys.issues });
+            void client.invalidateQueries({ queryKey: keys.runs });
+            void client.invalidateQueries({ queryKey: ['activity'] });
+        },
+        onError: (error) => toast(error.message, true),
+    });
+}
+
+export function useReassignAgent(project: string) {
+    const client = useQueryClient();
+    return useMutation({
+        mutationFn: ({ name, to }: { name: string; to: string }) => api.reassignAgent(project, name, to),
+        onSuccess: (result) => {
+            toast(
+                `Reassigned ${result.count} open issue${result.count === 1 ? '' : 's'} from ${result.from} to ${result.to}`
+            );
+            void client.invalidateQueries({ queryKey: keys.agents(project) });
+            void client.invalidateQueries({ queryKey: keys.issues });
+            void client.invalidateQueries({ queryKey: keys.projects });
+            void client.invalidateQueries({ queryKey: keys.runs });
+            void client.invalidateQueries({ queryKey: ['activity'] });
+        },
+        onError: (error) => toast(error.message, true),
+    });
+}
+
+export function useTerminateAgent(project: string) {
+    const client = useQueryClient();
+    return useMutation({
+        mutationFn: (name: string) => api.terminateAgent(project, name),
+        onSuccess: (result) => {
+            toast(
+                `Terminated ${result.agent.name}: stopped ${result.stoppedRuns} run${result.stoppedRuns === 1 ? '' : 's'}; paused`
+            );
+            void client.invalidateQueries({ queryKey: keys.agents(project) });
+            void client.invalidateQueries({ queryKey: keys.issues });
+            void client.invalidateQueries({ queryKey: keys.projects });
+            void client.invalidateQueries({ queryKey: keys.runs });
+            void client.invalidateQueries({ queryKey: ['problems'] });
+            void client.invalidateQueries({ queryKey: ['activity'] });
         },
         onError: (error) => toast(error.message, true),
     });
