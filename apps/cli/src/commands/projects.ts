@@ -1,7 +1,19 @@
 import { parseArgs } from 'node:util';
 import { initProject, listProjects, registerProject, renameProject, unregisterProject } from '@akoso/config';
+import { isInstanceAdmin } from '@akoso/core';
+import type { Database } from '@akoso/db';
+import { cliAccess } from '../auth';
 import { usageError, withDatabase } from '../context';
 import { output } from '../output';
+
+/** Put a newly registered project in the admin's default workspace and make the admin its owner. */
+function claimProject(db: Database, project: string): void {
+    const access = cliAccess(db);
+    const admin = access.users().find(isInstanceAdmin);
+    if (!admin) return; // no admin yet: setup claims unowned projects once the admin exists
+    access.ensureDefaultWorkspace(admin);
+    access.assignProjectOwner(project, admin.id, admin.id);
+}
 
 export function init(argv: string[]): number {
     const { values, positionals } = parseArgs({
@@ -9,7 +21,11 @@ export function init(argv: string[]): number {
         options: { name: { type: 'string' } },
         allowPositionals: true,
     });
-    const result = withDatabase((db) => initProject(db, positionals[0] ?? '.', values.name));
+    const result = withDatabase((db) => {
+        const registered = initProject(db, positionals[0] ?? '.', values.name);
+        claimProject(db, registered.project.name);
+        return registered;
+    });
     const { config } = result;
     if (result.importedFromAroom) output.log('Imported .agent/config.json from aroom (left in place).');
     output.log(`${result.created ? 'Initialised' : 'Registered'} ${result.project.name} at ${result.project.path}`);
@@ -35,7 +51,11 @@ function register(argv: string[], mode: 'managed' | 'track'): number {
     });
     const path = positionals[0];
     if (!path) throw usageError(`usage: akoso ${mode === 'track' ? 'track' : 'add'} <path> [--name NAME]`);
-    const row = withDatabase((db) => registerProject(db, path, values.name, mode));
+    const row = withDatabase((db) => {
+        const registered = registerProject(db, path, values.name, mode);
+        claimProject(db, registered.name);
+        return registered;
+    });
     output.log(`${mode === 'track' ? 'Tracking (read-only)' : 'Registered'} ${row.name} at ${row.path}`);
     return 0;
 }

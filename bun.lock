@@ -62,6 +62,7 @@
       "version": "0.1.0",
       "dependencies": {
         "@akoso/adapter-sdk": "workspace:*",
+        "@akoso/auth": "workspace:*",
         "@akoso/config": "workspace:*",
         "@akoso/core": "workspace:*",
         "@akoso/db": "workspace:*",

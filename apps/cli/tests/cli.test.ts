@@ -13,6 +13,7 @@ beforeAll(() => {
         ...(process.env as Record<string, string>),
         XDG_CONFIG_HOME: join(root, 'config'),
         XDG_DATA_HOME: join(root, 'data'),
+        XDG_STATE_HOME: join(root, 'state'),
         LOCALAPPDATA: join(root, 'local'),
         AKOSO_DB: join(root, 'cli.db'),
     };

@@ -2,11 +2,44 @@ import { existsSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { loadSettings } from '@akoso/config';
-import { clearToken, isLoopback, loadToken, newToken, startServer, tokenFile } from '@akoso/server';
+import {
+    clearToken,
+    ensureSetupCode,
+    isLoopback,
+    loadToken,
+    newToken,
+    setupCodePath,
+    startServer,
+    tokenFile,
+} from '@akoso/server';
 import { setProcessTitle } from '@akoso/shared';
 import pkg from '../../../../package.json';
-import { builtins, usageError } from '../context';
+import { cliAccess } from '../auth';
+import { builtins, usageError, withDatabase } from '../context';
 import { output } from '../output';
+
+export interface UiSetupNotice {
+    needsSetup: boolean;
+    setupUrl: string;
+    setupCode: string | null;
+}
+
+/** First-run info for `akoso ui`: create and expose the setup code only while no users exist. */
+export function prepareUiSetup(input: { hasUsers: boolean; baseUrl: string; setupCodeFile?: string }): UiSetupNotice {
+    const base = (input.baseUrl || 'http://127.0.0.1:4500').replace(/\/+$/, '');
+    if (input.hasUsers) return { needsSetup: false, setupUrl: `${base}/setup`, setupCode: null };
+    const code = ensureSetupCode(input.setupCodeFile ?? setupCodePath());
+    return { needsSetup: true, setupUrl: `${base}/setup`, setupCode: code };
+}
+
+export function setupNoticeLines(notice: UiSetupNotice): string[] {
+    if (!notice.needsSetup) return [];
+    const lines = [`No admin exists yet. Finish setup at ${notice.setupUrl}`];
+    if (notice.setupCode) {
+        lines.push(`From another device, enter this one-time setup code: ${notice.setupCode}`);
+    }
+    return lines;
+}
 
 /**
  * Where the built dashboard is: AKOSO_WEB, then `web/` next to the
@@ -31,7 +64,9 @@ export async function ui(argv: string[]): Promise<number> {
     const host = values.host ?? settings.ui.host;
     const port = Number(values.port ?? settings.ui.port);
     if (!Number.isInteger(port) || port < 0 || port > 65535) throw usageError(`not a port: ${values.port}`);
-    if (!isLoopback(host) && !loadToken()) {
+    const hasUsers = withDatabase((db) => cliAccess(db).users().length > 0);
+    const setup = prepareUiSetup({ hasUsers, baseUrl: settings.server.base_url });
+    if (setup.needsSetup && !isLoopback(host) && !loadToken()) {
         newToken();
         output.log(`Other devices can reach this address, so it needs a sign-in token.`);
         output.log(`Created one in ${tokenFile()}. Show it with \`akoso token\`.`);
@@ -60,6 +95,7 @@ export async function ui(argv: string[]): Promise<number> {
     }
     const shown = host === '0.0.0.0' || host === '::' ? 'localhost' : host;
     output.log(`Akoso ${pkg.version} dashboard: http://${shown.includes(':') ? `[${shown}]` : shown}:${server.port}`);
+    for (const line of setupNoticeLines(setup)) output.log(line);
     if (values.open) {
         const opener = process.platform === 'darwin' ? 'open' : process.platform === 'win32' ? 'explorer' : 'xdg-open';
         Bun.spawn([opener, `http://${shown}:${server.port}`], { stdio: ['ignore', 'ignore', 'ignore'] });

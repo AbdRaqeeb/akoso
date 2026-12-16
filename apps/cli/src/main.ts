@@ -7,17 +7,20 @@ import { output } from './output';
 
 import { isAppError, setProcessTitle } from '@akoso/shared';
 import pkg from '../../../package.json';
+import { access } from './commands/access';
 import { adapters } from './commands/adapters';
 import { agent } from './commands/agent';
 import { config } from './commands/config';
 import { doctor } from './commands/doctor';
 import { install, uninstall } from './commands/install';
 import { issue } from './commands/issue';
+import { key } from './commands/keys';
 import { add, init, projects, remove, rename, track } from './commands/projects';
 import { clean, merge, run, runs } from './commands/run';
 import { pause, start, supervise, verify } from './commands/supervise';
 import { sync } from './commands/sync';
 import { token, ui } from './commands/ui';
+import { user } from './commands/users';
 import { usageExitCode } from './context';
 
 type Command = { run: (argv: string[]) => number | Promise<number>; help: string };
@@ -34,6 +37,15 @@ const COMMANDS: Record<string, Command> = {
     issue: { run: issue, help: 'issue <command>             Create, list, edit, close, comment on issues' },
     ui: { run: ui, help: 'ui [--host H] [--port P]    Serve the dashboard and board (default 127.0.0.1:4500)' },
     token: { run: token, help: 'token [--new | --clear]     Show, rotate or remove the dashboard sign-in token' },
+    user: {
+        run: user,
+        help: 'user <add|list|remove|reset-password>  Invite, list, remove or reset dashboard users',
+    },
+    access: {
+        run: access,
+        help: 'access <project> | grant | revoke    List or change project members and roles',
+    },
+    key: { run: key, help: 'key <new|list|revoke>       Create, list or revoke API keys' },
     run: { run, help: 'run [task] [--mock] [--merge] Build, check, verify a task (the next ready one if omitted)' },
     verify: { run: verify, help: 'verify <task> [-p project]  Verify a built run and mark it passed or fixing' },
     start: { run: start, help: 'start <project>             Turn autopilot on for a project' },
@@ -88,10 +100,11 @@ export async function main(argv: string[]): Promise<number> {
             output.error(error.message);
             return usageExitCode(error);
         }
-        if (
-            isAppError(error, 'config/invalid') ||
-            (error instanceof Error && error.name === 'TypeError' && 'code' in error)
-        ) {
+        if (isAppError(error)) {
+            output.error(error.message);
+            return 1;
+        }
+        if (error instanceof Error && error.name === 'TypeError' && 'code' in error) {
             output.error(error.message);
             return 1;
         }
