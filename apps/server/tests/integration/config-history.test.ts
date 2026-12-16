@@ -9,6 +9,7 @@ let server: Awaited<ReturnType<typeof newTestServer>>;
 let repo: string;
 let savedConfigHome: string | undefined;
 let adminId: string;
+// biome-ignore lint/suspicious/noExplicitAny: test helper returns JSON bodies of varying shapes
 let owner: { call: (method: string, path: string, json?: unknown) => Promise<{ status: number; body: any }> };
 let member: typeof owner;
 let viewer: typeof owner;

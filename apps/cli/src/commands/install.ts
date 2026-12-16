@@ -11,7 +11,7 @@ import { chmodSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
-import { runSync } from '@akoso/shared';
+import { runSync, samePath } from '@akoso/shared';
 
 const isWindows = process.platform === 'win32';
 
@@ -41,6 +41,12 @@ function writeLauncher(): string {
     mkdirSync(dir, { recursive: true });
     const path = launcherPath();
     const args = invocation();
+    // `install.sh` downloads the compiled binary straight into the bin dir; never
+    // replace it with a wrapper that would exec itself.
+    if (!isWindows && args.length === 1 && args[0] && samePath(args[0], path)) {
+        chmodSync(path, 0o755);
+        return path;
+    }
     if (isWindows) {
         writeFileSync(path, `@echo off\r\n"${args.join('" "')}" %*\r\n`, 'ascii');
     } else {

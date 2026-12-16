@@ -62,7 +62,8 @@ test('friendly errors, no stack traces', () => {
     expect(notRepo.err).toContain('not a git repository');
     expect(notRepo.err).not.toContain('    at ');
     expect(cli('nonsense').code).toBe(2);
-    expect(cli('--version').out).toMatch(/^akoso \d+\.\d+\.\d+/);
+    expect(cli('--version').out.trim()).toBe('akoso 1.0.0');
+    expect(cli('version').out.trim()).toBe('akoso 1.0.0');
 });
 
 test('issue commands', () => {

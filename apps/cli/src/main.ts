@@ -143,12 +143,12 @@ Usage: akoso <command> [options]
 ${Object.values(COMMANDS)
     .map((c) => `  ${c.help}`)
     .join('\n')}
-  --version                   Print the version
+  --version, version          Print the version
 `;
 
 export async function main(argv: string[]): Promise<number> {
     const [command, ...rest] = argv;
-    if (command === '--version' || command === '-v') {
+    if (command === '--version' || command === '-v' || command === 'version') {
         output.log(`akoso ${pkg.version}`);
         return 0;
     }

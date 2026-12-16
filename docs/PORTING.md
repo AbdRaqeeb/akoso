@@ -1,5 +1,11 @@
 # Porting aroom to Akoso
 
+**Status: Akoso 1.0.0.** The port is feature-complete: every aroom module and
+behaviour below has an Akoso equivalent, plus the control plane built in
+Phases 1–6. aroom keeps running the real projects until cutover is verified;
+the switch-over steps and remaining manual checks are in
+[CUTOVER.md](CUTOVER.md). aroom is retired only after that cutover is confirmed.
+
 aroom (Python, ~8,600 lines) keeps running the real projects, with bug fixes
 only, until Akoso matches it on a test repo. Then the projects switch over
 and aroom is archived.
@@ -14,23 +20,23 @@ and aroom is archived.
 | `gitops.py`, `conflicts.py` | `packages/git` (new) | Worktrees, squash merge, reset on conflict, push (never forced), inventory |
 | `runners.py` | `packages/core/runner-host.ts` + `adapters/runners/{claude,opencode,codex,gemini,cursor,process,http,mock}` | Host spawns CLI runners; adapters only build the command and parse lines (HTTP streams SSE) |
 | `models.py` | `listModels()` on each runner | |
-| `pipeline.py` | `packages/core/pipeline` | Brief → research → build → checks → verify → fix → integration gate → merge → push |
-| `async_loop.py` | `packages/core/scheduler` | Builder and verifier pools, serialized merge queue, reboot recovery |
-| `supervisor.py` | `packages/core/supervisor` | Stall detection, model rotation, requeue/block; later heartbeats and budgets |
+| `pipeline.py` | `packages/core/src/services/pipeline.ts` + `src/pipeline/` | Brief → research → build → checks → verify → fix → integration gate → merge → push |
+| `async_loop.py` | `packages/core/src/services/scheduler.ts` | Builder and verifier pools, serialized merge queue, reboot recovery, heartbeats, routines, budgets and policy gates |
+| `supervisor.py` | `packages/core/src/services/supervisor.ts` | Stall detection, model rotation, requeue/block, heartbeat scans, budget gating, routine triggers and daily pruning |
 | `diagnose.py` | `packages/core/src/services/diagnosis.ts` | Plain-language problem + evidence + fix |
-| `activity.py` | `activity` table | |
-| `chat.py` | `packages/core/src/services/chat.ts` | Per-project agent chat; later chat with any agent |
+| `activity.py` | `packages/core/src/repositories/activity.ts` | `activity` table and feed |
+| `chat.py` | `packages/core/src/services/chat.ts` | Per-project agent chat in the main checkout, with session resume and per-turn logs |
 | `sessions.py` | `adapters/runners/claude` (session discovery) | Read-only view of Claude sessions Akoso did not start |
-| `preview.py` | `packages/preview` (new) | |
-| `auth.py`, `ui.py` | `apps/server` (Hono) | Same `/api/*` endpoints so the dashboard ports unchanged |
-| `web/` | `apps/web` | Copied, then extended with the board |
-| `cli.py` | `apps/cli` | Same commands, `akoso` instead of `aroom` |
-| `templates/*.md` | `packages/core/prompts/` | Builder, verifier, researcher prompts |
-| `install.sh`, `install.ps1` | `scripts/` | Download the release executable for the platform; service setup (systemd, launchd, Task Scheduler) |
+| `preview.py` | `packages/core/src/services/preview.ts` + `repositories/preview.ts` | Preview start/stop/restart, log tail and highlights |
+| `auth.py`, `ui.py` | `apps/server` (Hono) + `packages/auth` | Same `/api/*` endpoints plus better-auth users, roles, workspaces and API keys |
+| `web/` | `apps/web` | React/Vite dashboard: board, inbox, projects, costs, org, templates and settings |
+| `cli.py` | `apps/cli` | Same commands plus goals, routines, budgets, approvals, portfolios, templates, secrets, skills and keys; `akoso` instead of `aroom` |
+| `templates/*.md` | `packages/core/src/pipeline/prompts.ts` | Builder, verifier, researcher, fix, answer and lead prompts |
+| `install.sh`, `install.ps1` | `scripts/` + `.github/workflows/release.yml` | Download the release executable for the platform (dashboard embedded), service setup (systemd, launchd, Task Scheduler) |
 
 ## Behaviour that must survive
 
-Each was a real bug fix in aroom; each needs a test in the port.
+Each was a real bug fix in aroom; each is covered by a test in the port.
 
 - A run is stalled when its process died or its artifact folder had no writes for 20 minutes.
 - Reboot recovery: active builds go back to fixing, verifications to built, merges to passed.
@@ -49,7 +55,8 @@ Each was a real bug fix in aroom; each needs a test in the port.
 - Missing CLIs never crash state building; output is decoded as UTF-8 with replacement.
 - Windows: output read without `select()`, atomic file replace retried while
   another process has the file open, services restart within a minute after a crash.
-- Dashboard: access token required when not bound to 127.0.0.1; preview
+- Dashboard: before user setup, the access token is required when not bound
+  to 127.0.0.1 (after setup, users sign in with accounts/API keys); preview
   links pointing at localhost are rewritten to the dashboard's host.
 - While both tools run the same project, they must not share worktrees or
   branches: Akoso uses its own worktree folder and the `akoso/<task>` branch prefix (aroom uses `agent/<task>`).
@@ -177,3 +184,4 @@ shapes for the same function.
 - MCP per agent (T38): schema v18 adds `agents.mcp` (JSON text, default `{}`, existing rows get `{}`). `.akoso/agents/<name>.md` frontmatter accepts `mcp: { <name>: { command, args?, env? } }` as a block mapping (with inline or block `args` lists and nested `env`) or as an inline JSON object; server names use letters/digits/`. _ -`, require a non-empty command, string args and string env values, and may not be named `akoso` (reserved for Akoso's own tools). Sync stores the mapping on the agent row (legacy config agents default to `{}`), `akoso agents show`, `GET /api/projects/:project/agents` and the Agents tab show server names, and project templates export/import `mcp` while keeping only `${secret:NAME}` references, never resolved values. At spawn time core resolves `${secret:NAME}` references in command, args and env values against the project's decrypted secrets (left untouched when no reference is present; a missing secret fails with `secret/not-found` naming the server, agent and secret, and `akoso` is rejected as reserved) for pipeline builder/verifier/policy stages/researcher, heartbeats, plan, chat and any `runAgentSession` caller; resolved maps are passed on `RunRequest.mcp` and never logged or stored in run rows/events. Claude writes `<artifactDir>/akoso-mcp.json` (`mcpServers`, mode 0600) and passes `--mcp-config`; OpenCode writes `<artifactDir>/akoso-opencode.json` (`$schema`, local `mcp` entries with `command` array, `environment` and `enabled: true`, mode 0600) and sets `OPENCODE_CONFIG`; both always add the internal `akoso mcp` server and ignore an agent entry named `akoso`. Other runners ignore agent MCP servers without error.
 - Templates (T35): `akoso template export [-p PROJECT]` prints a versioned JSON template (agents, repo plus agent-referenced shared skills, routines, project policy and project/agent budgets) and `akoso template import <file|-> [-p PROJECT]` writes it into another project; secrets are never included (no secret values/ciphertext, no routine webhook secrets, no server settings), and imported routines get fresh random webhook secrets. Agents/skills/routines/policy are overwritten by name (agent and config writes record config history; skills write only text files under `.akoso/skills/<name>/` with safe relative paths); project budgets are remapped to the target project and agent budgets keep their agent names (agent budgets require an instance admin through the API). Unknown template versions, bad JSON and traversal paths (`..`, absolute, backslash, Windows-reserved names) fail with `template/invalid`. `GET/POST /api/projects/:project/template[/import]` require project settings (hidden projects 404) and the global library at `<config>/templates/*.json` supports `GET /api/templates`, `GET/POST /api/templates[/:name]` (admin saves, canonical shape strips unknown/secret-like fields) and `POST /api/templates/:name/import`; the `/templates` page lists the library, imports by selected project with permission gating, uploads/pastes JSON and exports/downloads/copies the current project template (admin can save a library template).
 - OpenTelemetry (T39): `settings.json` has `telemetry: { otlp_endpoint: '' }`; an empty endpoint keeps telemetry off, a non-empty http(s) URL is validated and enables OTLP/HTTP JSON export implemented directly (no SDK) to `POST <endpoint>/v1/traces` and `/v1/metrics` with a 5 s timeout and background/operation-end flushing. Spans: `akoso.run` (runTask, op `run`), `akoso.verify` (verifyTask, op `verify`), `akoso.merge` (mergeTask; a child of the run when auto-merge happens inside runTask), with children `akoso.session` (builder/verifier/researcher/policy stages, attrs role/agent/runner/model/round/outcome/exit code/error kind), `akoso.check` (each configured check command, attrs index/count/command/state/exit/duration), and `akoso.integration` (pre-merge gate). Spans use OTLP resource attributes `service.name=akoso` plus `service.version` when known, 32-hex trace ids, 16-hex span ids, parent span ids, nanosecond timestamps and OTLP status codes 0/1/2. Metrics are `akoso.tokens.input`, `akoso.tokens.output`, `akoso.tokens.cache` (asInt, `{token}`) and `akoso.cost.usd` (asDouble, USD), attributed with project/task/run id/role/agent/runner/model. Telemetry attributes carry metadata only (never prompts, outputs or secret values); pipeline status messages are secret-masked and the exporter optionally masks string attributes; export errors/timeouts are logged via pino and never fail a run. The server, CLI, supervisor, scheduler lanes and approval-driven merges construct the shared exporter from settings; `newTelemetry`, `telemetryFromSettings`, `Telemetry` and OTel span types are exported from `@akoso/core`.
+- Release 1.0 (T40): package versions are 1.0.0 and `akoso --version` (and `akoso version`) prints `akoso 1.0.0`. `bun run build` compiles `dist/akoso` with the dashboard embedded (`--asset dist/web`) while still copying `dist/web`; `.github/workflows/release.yml` runs on tags `v*` and builds `akoso-linux-x64`, `akoso-linux-arm64`, `akoso-darwin-x64`, `akoso-darwin-arm64` and `akoso-windows-x64.exe` (plus `SHA256SUMS.txt`) after checking the tag matches `package.json`. `install.sh`, `install.ps1`, and `akoso install` place the single executable on the user's PATH and set up the services; `akoso install` leaves a binary that is already at the launcher path in place instead of overwriting it with a self-referencing wrapper.

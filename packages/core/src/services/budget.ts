@@ -11,7 +11,7 @@ import { newApprovalRepository } from '../repositories/approval';
 import { newBudgetRepository } from '../repositories/budget';
 import { newCostRepository } from '../repositories/cost';
 import { newPortfolioRepository } from '../repositories/portfolio';
-import type { Approval, ApprovalRepository } from '../types/approval';
+import type { Approval } from '../types/approval';
 import {
     BUDGET_SCOPES,
     BUDGET_WARNING_PERCENT,
@@ -270,7 +270,7 @@ export function newBudgetService(deps: BudgetServiceDeps): BudgetService {
     function isOverBudget(scope: BudgetScope, target: string, now: Date | number = Date.now()): boolean {
         const checkedScope = assertScope(scope);
         const budget = getByScopeTarget(checkedScope, canonicalTarget(checkedScope, target.trim()));
-        if (!budget || !budget.enabled) return false;
+        if (!budget?.enabled) return false;
         const current = computeStatus(budget, budgetPeriod(now));
         return current.state === 'exceeded';
     }

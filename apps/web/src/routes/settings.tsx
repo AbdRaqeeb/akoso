@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { History, KeyRound, RotateCcw, UserPlus } from 'lucide-react';
+import { KeyRound, RotateCcw, UserPlus } from 'lucide-react';
 import { type ReactNode, useEffect, useState } from 'react';
 import { CopyField } from '@/components/copy';
 import { Badge, Button, Dialog, Field, Input, Select, Skeleton } from '@/components/ui';

@@ -3,8 +3,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node
 import { join } from 'node:path';
 import { loadProject, registerProject } from '@akoso/config';
 import { newRegistry, newScheduler, type PipelineContext, runTask, type Scheduler } from '@akoso/core';
-import { openDb } from '@akoso/db';
-import { nowIso, runSync } from '@akoso/shared';
+import { runSync } from '@akoso/shared';
 import mockRunner from '../../../../adapters/runners/mock/src/index';
 import { newTestServer, TEST_ADMIN } from '../utils/server';
 
@@ -362,10 +361,10 @@ describe('approvals API', () => {
             const list = server.repo.run.list({ project: 'alpha', kind: 'heartbeat' });
             return list.length >= 1 && list.every((item) => ['done', 'failed', 'stopped'].includes(item.state));
         });
-        const heartbeat = server.repo.run.list({ project: 'alpha', kind: 'heartbeat' })[0]!;
+        const heartbeat = server.repo.run.list({ project: 'alpha', kind: 'heartbeat' })[0];
         expect(heartbeat).toMatchObject({ agent: 'lead', state: 'done' });
-        expect(heartbeat.data.reasons).toContain('approved');
-        const prompt = readFileSync(join(heartbeat.artifactDir as string, 'heartbeat.md'), 'utf8');
+        expect(heartbeat?.data.reasons).toContain('approved');
+        const prompt = readFileSync(join(heartbeat?.artifactDir as string, 'heartbeat.md'), 'utf8');
         expect(prompt).toContain('wait for design');
         expect(prompt).toContain('rejected');
 
@@ -398,8 +397,8 @@ describe('approvals API', () => {
             const list = server.repo.run.list({ project: 'alpha', kind: 'heartbeat' });
             return list.length >= 2 && list.every((item) => ['done', 'failed', 'stopped'].includes(item.state));
         });
-        const secondHeartbeat = server.repo.run.list({ project: 'alpha', kind: 'heartbeat' })[0]!;
-        const secondPrompt = readFileSync(join(secondHeartbeat.artifactDir as string, 'heartbeat.md'), 'utf8');
+        const secondHeartbeat = server.repo.run.list({ project: 'alpha', kind: 'heartbeat' })[0];
+        const secondPrompt = readFileSync(join(secondHeartbeat?.artifactDir as string, 'heartbeat.md'), 'utf8');
         expect(secondPrompt).toContain('add tests first');
         expect(secondPrompt).toContain('revision requested');
         expect(sh(repo, 'status', '--porcelain')).toBe('');

@@ -22,9 +22,11 @@ Rules for every task:
 
 ## State when this was written
 
-- T1–T39 and T7b are done and on `main`: Phases 0–5 complete; Phase 6 has plugin API v2,
-  per-agent MCP configs with secret references and opt-in OTLP telemetry.
-- Next is T40 (Release 1.0): docs, version 1.0.0, release builds/CI, final checks.
+- T1–T40 and T7b are done and on `main`: all roadmap phases complete, version 1.0.0,
+  release workflow and docs updated. Remaining manual cutover steps (tracked in
+  `docs/CUTOVER.md`): confirm CI green on all three OSes, tag `v1.0.0` to publish release
+  assets, clean-machine installs with `install.sh`/`install.ps1`, one real project run
+  with autopilot, then retire aroom in its own README.
 
 ---
 
@@ -896,7 +898,7 @@ sessions, checks and merges, and metrics for tokens and cost, with OTLP over HTT
 (implement the JSON protocol directly, without the SDK). Test it against a local fake
 collector.
 
-## T40. Release 1.0
+## T40. Release 1.0 — DONE
 
 - Update README, ARCHITECTURE, PORTING and CUTOVER to match the code.
 - `akoso --version` → 1.0.0. Release builds for every target, run through CI, with a

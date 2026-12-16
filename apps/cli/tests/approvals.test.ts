@@ -73,7 +73,7 @@ interface DecisionResult {
 }
 
 test('approvals CLI lists, revises, approves and rejects plan requests with clear errors', () => {
-    const repo = makeProject('demo');
+    makeProject('demo');
     makeProject('other');
     const goal = JSON.parse(cli({}, 'goal', 'new', 'Auth', '-p', 'demo', '--json').out) as { id: number };
     const planned = cli({ AKOSO_MOCK: '1' }, 'plan', String(goal.id), '-p', 'demo', '--json');
@@ -216,7 +216,8 @@ test('approvals CLI creates approved agents, applies budget overrides and reject
             costUsd: 6,
         });
         const budgets = newBudgetServiceFromDb({ DB: db });
-        const budget = budgets.getByScopeTarget('project', 'work')!;
+        const budget = budgets.getByScopeTarget('project', 'work');
+        if (!budget) throw new Error('expected project budget');
         return budgets.requestOverride(budget.id, 'cli').id;
     });
     expect(cli({}, 'reject', String(override1), '--note', 'too costly', '--json').code).toBe(0);
@@ -225,7 +226,8 @@ test('approvals CLI creates approved agents, applies budget overrides and reject
     ]);
     const override2 = withDb((db) => {
         const budgets = newBudgetServiceFromDb({ DB: db });
-        const budget = budgets.getByScopeTarget('project', 'work')!;
+        const budget = budgets.getByScopeTarget('project', 'work');
+        if (!budget) throw new Error('expected project budget');
         return budgets.requestOverride(budget.id, 'cli').id;
     });
     expect(override2).not.toBe(override1);
@@ -246,7 +248,7 @@ test('approvals CLI creates approved agents, applies budget overrides and reject
     expect(run1.code).toBe(0);
     expect(run1.out).toContain('passed');
     const mergeList = cli({}, 'approvals', '--json', '--kind', 'merge');
-    const mergeApproval1 = (JSON.parse(mergeList.out) as ApprovalRow[])[0]!;
+    const mergeApproval1 = (JSON.parse(mergeList.out) as ApprovalRow[])[0] as ApprovalRow;
     expect(mergeApproval1).toMatchObject({ kind: 'merge', status: 'pending', subject: 'issue:T-1' });
     const merged = cli({}, 'approve', String(mergeApproval1.id), '--json');
     expect(merged.code).toBe(0);
@@ -259,7 +261,7 @@ test('approvals CLI creates approved agents, applies budget overrides and reject
     expect(run2.code).toBe(0);
     const mergeApproval2 = (JSON.parse(cli({}, 'approvals', '--json', '--kind', 'merge').out) as ApprovalRow[]).find(
         (row) => row.subject === 'issue:T-2'
-    )!;
+    ) as ApprovalRow;
     const rejected = cli({}, 'reject', String(mergeApproval2.id), '--note', 'wait for review', '--json');
     expect(rejected.code).toBe(0);
     expect((JSON.parse(rejected.out) as DecisionResult).effects.run?.state).toBe('needs-human');

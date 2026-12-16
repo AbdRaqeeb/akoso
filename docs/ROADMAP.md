@@ -87,7 +87,7 @@ with `Accept:` lines.
 - [x] **P5.1 Portfolios** — projects grouped under one mission, budget and org chart.
 - [x] **P5.2 UI** — org chart, goals, costs, approvals, routines, Cmd-K search (SQLite FTS5).
 - [x] **P5.3 Templates** — export and import a team (agents, skills, routines) without secrets.
-- [ ] **P5.4 Multi-user** — moved to P0.15.
+- [x] **P5.4 Multi-user** — moved to P0.15 (done).
 
 ## Phase 6: Ecosystem
 
@@ -104,4 +104,4 @@ default, non-coding "company" agents.
 
 A hosted (cloud) version, and Postgres with it. Akoso starts local. P0.15 leaves
 room for it (workspaces, a base URL, email behind an interface, SQL only in
-repositories); see `docs/CLOUD.md` once T9b writes it.
+repositories); see `docs/CLOUD.md`.

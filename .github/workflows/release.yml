@@ -1,0 +1,79 @@
+name: Release
+
+on:
+    push:
+        tags: ["v*"]
+
+permissions:
+    contents: write
+
+jobs:
+    build:
+        strategy:
+            fail-fast: false
+            matrix:
+                include:
+                    - target: bun-linux-x64
+                      asset: akoso-linux-x64
+                    - target: bun-linux-arm64
+                      asset: akoso-linux-arm64
+                    - target: bun-darwin-x64
+                      asset: akoso-darwin-x64
+                    - target: bun-darwin-arm64
+                      asset: akoso-darwin-arm64
+                    - target: bun-windows-x64
+                      asset: akoso-windows-x64.exe
+        runs-on: ubuntu-latest
+        steps:
+            - uses: actions/checkout@v5
+            - uses: oven-sh/setup-bun@v2
+              with:
+                  bun-version: latest
+            - run: bun install --frozen-lockfile
+            - name: Check tag matches package version
+              run: |
+                  version=$(bun -e 'console.log(JSON.parse(require("node:fs").readFileSync("package.json", "utf8")).version)')
+                  if [ "$GITHUB_REF_NAME" != "v$version" ]; then
+                      echo "::error::tag $GITHUB_REF_NAME does not match package.json version $version (expected v$version)"
+                      exit 1
+                  fi
+            - run: bun run build:web
+            - run: bun scripts/copy-web.ts
+            - name: Build ${{ matrix.asset }}
+              run: |
+                  mkdir -p dist/release
+                  bun build apps/cli/src/main.ts --compile --target=${{ matrix.target }} \
+                    --outfile=dist/release/${{ matrix.asset }} --asset dist/web
+            - name: Smoke test native build
+              if: matrix.target == 'bun-linux-x64'
+              env:
+                  AKOSO_DB: ${{ runner.temp }}/release.db
+                  XDG_CONFIG_HOME: ${{ runner.temp }}/config
+                  XDG_DATA_HOME: ${{ runner.temp }}/data
+                  XDG_STATE_HOME: ${{ runner.temp }}/state
+              run: |
+                  ./dist/release/akoso-linux-x64 --version
+                  ./dist/release/akoso-linux-x64 doctor
+            - uses: actions/upload-artifact@v4
+              with:
+                  name: ${{ matrix.asset }}
+                  path: dist/release/${{ matrix.asset }}
+                  if-no-files-found: error
+
+    release:
+        needs: build
+        runs-on: ubuntu-latest
+        steps:
+            - uses: actions/download-artifact@v4
+              with:
+                  path: dist/release
+                  merge-multiple: true
+            - name: Write checksums
+              run: (cd dist/release && sha256sum akoso-* > SHA256SUMS.txt)
+            - uses: softprops/action-gh-release@v2
+              with:
+                  files: |
+                      dist/release/akoso-*
+                      dist/release/SHA256SUMS.txt
+                  generate_release_notes: true
+                  fail_on_unmatched_files: true

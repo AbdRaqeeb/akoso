@@ -5,10 +5,8 @@ import { canProject, isInstanceAdmin, type ProjectAction, roleFor } from './perm
 import { summarizeTemplateImport } from './templates';
 import { toast } from './toast';
 import type {
-    Approval,
     ApprovalStatus,
     BudgetScope,
-    BudgetStatus,
     CostGroupBy,
     CostTotals,
     Issue,
@@ -17,22 +15,14 @@ import type {
     NewIssueInput,
     NewPortfolioInput,
     NewRoutineInput,
-    OrgChart,
-    PortfolioBoard,
-    PortfolioDetail,
     PortfolioPatchInput,
-    PortfolioSummary,
     PreviewAction,
     ProblemAction,
     ProjectMember,
     ProjectRole,
-    ProjectTemplate,
     RoutinePatchInput,
     RunAction,
     SearchKind,
-    SearchResults,
-    SecretMetadata,
-    TemplateLibrarySummary,
     User,
 } from './types';
 

@@ -50,6 +50,7 @@ export function findWebDir(): string | undefined {
     const candidates = [
         process.env.AKOSO_WEB,
         join(dirname(process.execPath), 'web'),
+        join(import.meta.dir, 'web'),
         resolve(import.meta.dir, '../../../web/dist'),
     ];
     return candidates.find((dir) => dir && existsSync(join(dir, 'index.html')));

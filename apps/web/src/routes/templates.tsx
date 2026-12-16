@@ -56,7 +56,7 @@ export function TemplatesPage() {
     const saveTemplate = useSaveTemplate();
     const exportTemplate = useMutation({
         mutationFn: (project: string) => api.projectTemplate(project),
-        onSuccess: (template) => toast(`Exported template for ${active}`),
+        onSuccess: () => toast(`Exported template for ${active}`),
         onError: (error) => toast(error.message, true),
     });
 

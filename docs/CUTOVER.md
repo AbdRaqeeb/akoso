@@ -1,5 +1,43 @@
 # Cutover from Agent Room (aroom)
 
+## Cutover status (Release 1.0.0)
+
+The code, docs and release tooling for Akoso 1.0 are in place. **Cutover is
+not yet declared complete**: the following are verified in CI/tests versus
+still needing a person.
+
+Verified in this repo / CI configuration:
+
+- `bun run check` (Biome lint, TypeScript, `bun test`) is green locally in this
+  working tree and is wired for Linux, macOS and Windows in
+  `.github/workflows/ci.yml`.
+- `bun run build:web` and `bun run build` produce `dist/akoso` (with the
+  dashboard embedded) plus `dist/web`; the compiled binary reports
+  `akoso 1.0.0` and `akoso doctor` passes with a temporary `AKOSO_DB`.
+- `.github/workflows/release.yml` is configured for tags `v*` with the five
+  release assets expected by `scripts/install.sh` and `scripts/install.ps1`
+  (`akoso-linux-x64`, `akoso-linux-arm64`, `akoso-darwin-x64`,
+  `akoso-darwin-arm64`, `akoso-windows-x64.exe`, plus `SHA256SUMS.txt`).
+- `akoso import aroom` is idempotent and never writes aroom files (covered by
+  tests).
+
+Remaining manual verification before aroom is retired (do not mark cutover
+done or edit aroom's README until all are checked):
+
+1. Push the Release 1.0 commit and wait for `CI` green on Linux, macOS and
+   Windows.
+2. Tag `v1.0.0` and confirm the `Release` workflow publishes the five assets
+   and checksums, then download at least the Linux/macOS/Windows x64 assets.
+3. Install on a clean machine using `scripts/install.sh` (Linux/macOS) and
+   `scripts/install.ps1` (Windows); confirm `akoso --version` prints
+   `akoso 1.0.0`, `akoso doctor` is healthy, `akoso ui` serves the embedded
+   dashboard, and the services return after a reboot (`--service` / `-Service`).
+4. Run one real project end to end with autopilot (`akoso start <project>`,
+   `akoso supervise` or the service) through a real agent CLI and merge.
+5. Follow the switch-over steps 1–5 below for the remaining real projects.
+6. Only after steps 1–5 pass, retire aroom (section 6): mark it retired in
+   aroom's own README, the only edit ever made to aroom.
+
 aroom and Akoso can run on the same machine on the same day. The dashboard ports
 differ (aroom `4400`, Akoso `4500`), Akoso keeps its worktrees and run artifacts in
 its own data folder, and Akoso uses the `akoso/<task>` branch prefix while aroom uses
@@ -8,13 +46,20 @@ time.
 
 ## 1. Install Akoso next to aroom
 
-Install Akoso and its services without touching aroom:
+Install Akoso and its services without touching aroom. On a fresh machine use
+the release scripts (they download the matching `akoso-<os>` release asset and
+run `akoso install`):
 
 ```bash
-akoso install --service
+curl -fsSL https://raw.githubusercontent.com/AbdRaqeeb/akoso/main/scripts/install.sh | bash -s -- --service
 akoso doctor
 akoso ui
 ```
+
+On Windows: `install.ps1` with `-Service` (or reproduce the commands):
+`irm https://raw.githubusercontent.com/AbdRaqeeb/akoso/main/scripts/install.ps1 | iex`.
+If Akoso is already built or installed, `akoso install --service` does the same
+service setup.
 
 The Akoso dashboard is at `http://127.0.0.1:4500`; aroom stays at
 `http://127.0.0.1:4400`. Finish Akoso's first-run `/setup` (or use `akoso user` /
@@ -171,3 +216,19 @@ Rollback for one project or all of them:
    the repository and aroom will see them normally; nothing else needs undoing. Akoso
    worktrees (`akoso/<task>` branches) can be left alone or removed with `akoso clean
    <task>`.
+
+## 6. Retire aroom (only after cutover is confirmed)
+
+Leave aroom untouched until the Release 1.0 status checklist above is
+complete and the canary project has run end to end on Akoso. Then make the
+single intended aroom edit: mark aroom as retired in its own `README.md`
+(pointing at Akoso), keeping its files as history. Do not delete or rewrite
+aroom's registry, task files or run history. This repository never edits
+aroom.
+
+## Release 1.0 verification notes
+
+`akoso --version` and `akoso version` print `akoso 1.0.0`. Release tags must
+match the `version` in `package.json` (`v1.0.0` for this release). The
+compiled executable embeds the built dashboard (`--asset dist/web`), so
+`install.sh` / `install.ps1` only need to download one file per platform.

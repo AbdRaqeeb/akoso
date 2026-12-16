@@ -117,7 +117,7 @@ function errorResult(error: unknown) {
 /** Build the MCP server exposing issue_new, comment, block and ask. */
 export function createMcpServer(opts: McpServerOptions): Server {
     const server = new Server(
-        { name: 'akoso', version: '0.1.0' },
+        { name: 'akoso', version: '1.0.0' },
         {
             capabilities: { tools: {} },
             instructions:

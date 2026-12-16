@@ -378,7 +378,9 @@ describe('merge approvals', () => {
         expect(newRunRepository({ DB: db }).get(run.id)?.state).toBe('passed');
         expect(issues.require('app', 'T-1').status).toBe('in_review');
 
-        const result = await coordinator().decide(pending[0]!.id, {
+        const approvalId = pending[0]?.id;
+        expect(approvalId).toBeDefined();
+        const result = await coordinator().decide(approvalId as number, {
             decision: 'approve',
             note: 'ship it',
             decidedBy: 'ada',
@@ -401,7 +403,8 @@ describe('merge approvals', () => {
             kind: 'merge',
             status: 'pending',
             subject: 'issue:T-1',
-        })[0]!;
+        })[0];
+        if (!rejectedApproval) throw new Error('expected pending merge approval for T-1');
         const decide = coordinator();
         const rejected = await decide.decide(rejectedApproval.id, {
             decision: 'reject',
@@ -432,7 +435,7 @@ describe('merge approvals', () => {
         heartbeats = newRunRepository({ DB: db }).list({ project: 'app', kind: 'heartbeat' });
         expect(heartbeats[0]).toMatchObject({ kind: 'heartbeat', agent: 'lead', state: 'done' });
         expect(heartbeats[0]?.data.reasons).toContain('approved');
-        const prompt = readFileSync(join(heartbeats[0]!.artifactDir as string, 'heartbeat.md'), 'utf8');
+        const prompt = readFileSync(join(heartbeats[0]?.artifactDir as string, 'heartbeat.md'), 'utf8');
         expect(prompt).toContain('not ready to merge');
         expect(prompt).toContain('rejected');
 
@@ -444,7 +447,8 @@ describe('merge approvals', () => {
             kind: 'merge',
             status: 'pending',
             subject: 'issue:T-2',
-        })[0]!;
+        })[0];
+        if (!revisedApproval) throw new Error('expected pending merge approval for T-2');
         await expect(decide.decide(revisedApproval.id, { decision: 'revise', decidedBy: 'ada' })).rejects.toThrow(
             /note/
         );
@@ -473,7 +477,7 @@ describe('merge approvals', () => {
         });
         const secondPrompt = readFileSync(
             join(
-                newRunRepository({ DB: db }).list({ project: 'app', kind: 'heartbeat' })[0]!.artifactDir as string,
+                newRunRepository({ DB: db }).list({ project: 'app', kind: 'heartbeat' })[0]?.artifactDir as string,
                 'heartbeat.md'
             ),
             'utf8'

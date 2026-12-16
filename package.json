@@ -1,6 +1,6 @@
 {
     "name": "akoso-monorepo",
-    "version": "0.1.0",
+    "version": "1.0.0",
     "private": true,
     "type": "module",
     "description": "Al\u00e1k\u00f2\u00f3so: a coordinator for teams of coding agents across many git repos",
@@ -17,7 +17,7 @@
         "lint:fix": "biome check --write .",
         "typecheck": "tsc -p tsconfig.json && tsc -p apps/web/tsconfig.json",
         "check": "bun run lint && bun run typecheck && bun run test",
-        "build": "bun run build:web && bun build apps/cli/src/main.ts --compile --outfile dist/akoso && bun scripts/copy-web.ts",
+        "build": "bun run build:web && bun scripts/copy-web.ts && bun build apps/cli/src/main.ts --compile --outfile dist/akoso --asset dist/web",
         "build:web": "cd apps/web && bunx vite build",
         "dev:web": "cd apps/web && bunx vite"
     },

@@ -343,12 +343,13 @@ describe('lead plan service', () => {
             },
         });
         expect(existsSync(join(repo, '.akoso', 'agents', 'security-reviewer.md'))).toBe(false);
+        if (!agentApproval) throw new Error('expected pending agent approval');
         const decided = await newApprovalDecisionService({
             db,
             repo: repos,
             registry: newRegistry(),
             runsRoot: join(root, 'runs'),
-        }).decide(agentApproval!.id, { decision: 'approve', decidedBy: 'ada' });
+        }).decide(agentApproval.id, { decision: 'approve', decidedBy: 'ada' });
         expect(decided.approval.status).toBe('approved');
         expect(decided.effects.file).toBe('.akoso/agents/security-reviewer.md');
         expect(existsSync(join(repo, '.akoso', 'agents', 'security-reviewer.md'))).toBe(true);

@@ -14,7 +14,6 @@ import type {
     Agent,
     AgentProject,
     AgentReassignResult,
-    AgentRepository,
     AgentService,
     AgentServiceInput,
     AgentSyncInput,

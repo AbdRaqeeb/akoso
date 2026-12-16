@@ -18,14 +18,13 @@ import {
     toolSummary,
     type Usage,
 } from '@akoso/adapter-sdk';
-import { newSseParser, parseSseText } from './sse';
+import { newSseParser } from './sse';
 
 export { newSseParser, parseSseText, type SseEvent, type SseParser } from './sse';
 
 type Json = Record<string, unknown>;
 const obj = (v: unknown): Json => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Json) : {});
 const str = (v: unknown): string => (typeof v === 'string' ? v : '');
-const num = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
 
 const ERROR_KINDS = new Set<ErrorKind>([
     'quota',

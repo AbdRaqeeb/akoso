@@ -100,7 +100,7 @@ export function parseModels(stdout: string): ModelInfo[] {
     const items: ModelInfo[] = [{ id: '', label: 'default (CLI)' }];
     for (const raw of stdout.split('\n')) {
         const id = raw.trim();
-        if (!id || !id.includes('/') || id.includes(' ') || seen.has(id)) continue;
+        if (!id?.includes('/') || id.includes(' ') || seen.has(id)) continue;
         seen.add(id);
         items.push({ id, label: id });
     }

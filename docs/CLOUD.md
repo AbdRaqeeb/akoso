@@ -1,8 +1,9 @@
 # Room for a hosted Akoso
 
 This is a design note, not a promise. Akoso today is local: one machine, one
-SQLite file, and agents running next to the repositories. T9b adds real users
-and per-project roles so a hosted version can be added later without a rewrite.
+SQLite file, and agents running next to the repositories. Akoso 1.0 includes
+real users and per-project roles (T9b), so a hosted version can be added later
+without a rewrite.
 
 ## What a hosted version would add
 
