@@ -5,12 +5,14 @@
  * errors per project and restarting a scheduler that has gone silent.
  */
 
-import { listProjects, loadProject } from '@akoso/config';
+import { listProjects, loadProject, loadSettings } from '@akoso/config';
 import type { Database } from '@akoso/db';
+import { logger } from '@akoso/shared';
 import type { PipelineContext } from '../types/pipeline';
 import type { Registry } from '../types/registry';
 import type { Scheduler, SchedulerOptions } from '../types/scheduler';
 import type { Supervisor, SupervisorOptions } from '../types/supervisor';
+import { pruneRuns } from './maintenance';
 import { newScheduler } from './scheduler';
 
 interface Entry {
@@ -41,6 +43,7 @@ export function newSupervisor(
     const intervalMs = opts.intervalMs ?? 2000;
     const scanMs = opts.scanMs ?? 60_000;
     const restartMs = opts.restartMs ?? 10 * 60_000;
+    const pruneIntervalMs = opts.pruneIntervalMs ?? 24 * 60 * 60 * 1000;
     const once = opts.once ?? false;
     const clock = opts.now ?? (() => Date.now());
     const log = opts.log ?? (() => {});
@@ -48,6 +51,7 @@ export function newSupervisor(
     const pendingShutdowns = new Set<Promise<void>>();
     const retired = new WeakSet<Scheduler>();
     let lastScanAt: number | undefined;
+    let lastPruneAt: number | undefined;
     let stopped = false;
     let sleeping: { timer: ReturnType<typeof setTimeout>; resolve: () => void } | undefined;
 
@@ -112,10 +116,48 @@ export function newSupervisor(
         while (pendingShutdowns.size) await Promise.all([...pendingShutdowns]);
     }
 
+    /** Prune old run artifacts once per day (first tick, then every pruneIntervalMs). */
+    async function maybePrune(now: number): Promise<void> {
+        if (opts.pruneDisabled) return;
+        if (lastPruneAt !== undefined && now - lastPruneAt < pruneIntervalMs) return;
+        lastPruneAt = now;
+        try {
+            const settings = opts.retention ? undefined : loadSettings();
+            const keepDays = opts.retention?.runs_days ?? settings?.retention.runs_days ?? 30;
+            const keepPerTask = opts.retention?.keep_last_per_task ?? settings?.retention.keep_last_per_task ?? 3;
+            const runPrune = opts.prune ?? pruneRuns;
+            const report = await runPrune({
+                DB: db,
+                runsRoot: opts.runsRoot,
+                keepDays,
+                keepPerTask,
+                dryRun: false,
+                vacuum: true,
+                now: () => now,
+            });
+            logger.info(
+                {
+                    removedRuns: report.removedRuns,
+                    removedFolders: report.removedFolders,
+                    removedFiles: report.removedFiles,
+                    removedBytes: report.removedBytes,
+                    keptRuns: report.keptRuns,
+                    vacuumed: report.vacuumed,
+                },
+                '[Supervisor][Prune] old run artifacts pruned'
+            );
+        } catch (error) {
+            lastPruneAt = now;
+            logger.error({ err: error }, '[Supervisor][Prune] prune failed');
+        }
+    }
+
     /** Run until stop(), or one pass when constructed with `once`. */
     async function run(): Promise<void> {
         if (once) {
-            refresh(true, nowMs());
+            const firstNow = nowMs();
+            refresh(true, firstNow);
+            await maybePrune(firstNow);
             await Promise.all(
                 [...entries.entries()].map(async ([name, entry]) => {
                     try {
@@ -131,8 +173,10 @@ export function newSupervisor(
             return;
         }
         refresh(true, nowMs());
+        await maybePrune(nowMs());
         while (!stopped) {
             const now = nowMs();
+            await maybePrune(now);
             refresh(false, now);
             checkRestarts(now);
             for (const [name, entry] of entries) {
@@ -146,6 +190,7 @@ export function newSupervisor(
     /** One supervisor pass: refresh projects, restart silent schedulers, tick every project. */
     async function tick(): Promise<boolean> {
         const now = nowMs();
+        await maybePrune(now);
         let did = refresh(true, now);
         if (checkRestarts(now)) did = true;
         const results = await Promise.all(

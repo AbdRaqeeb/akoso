@@ -1,5 +1,6 @@
 import type { Database } from '@akoso/db';
 import type { EventBus } from './events';
+import type { PruneOptions, PruneReport } from './maintenance';
 import type { PipelineContext } from './pipeline';
 import type { Registry } from './registry';
 import type { Scheduler, SchedulerOptions } from './scheduler';
@@ -21,6 +22,14 @@ export interface SupervisorOptions {
     now?: () => number | Date;
     /** Run one pass and return when idle instead of looping. */
     once?: boolean;
+    /** How often old run artifacts are pruned. Default 24 hours. */
+    pruneIntervalMs?: number;
+    /** Override `retention` from settings.json (tests / callers). */
+    retention?: { runs_days?: number; keep_last_per_task?: number };
+    /** Test hook: replace the default prune implementation. */
+    prune?: (options: PruneOptions) => PruneReport | Promise<PruneReport>;
+    /** Disable automatic pruning (tests that only exercise scheduling). */
+    pruneDisabled?: boolean;
     /** Test hook: build the Scheduler for one project. */
     createScheduler?: (name: string, load: () => PipelineContext, opts: SchedulerOptions) => Scheduler;
 }

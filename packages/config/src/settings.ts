@@ -13,3 +13,10 @@ export function loadSettings(): Settings {
 export function saveSettings(settings: Settings): void {
     writeJsonAtomic(settingsPath(), settings);
 }
+
+/** Merge a partial patch into settings.json, keeping untouched keys, and return the loaded result. */
+export function updateSettings(patch: Record<string, unknown>): Settings {
+    const next = deepMerge(loadSettings(), patch);
+    saveSettings(next);
+    return loadSettings();
+}

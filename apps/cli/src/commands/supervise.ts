@@ -3,7 +3,7 @@ import { output } from '../output';
 
 import { parseArgs } from 'node:util';
 import { commitConfig, setConfigKey } from '@akoso/config';
-import { newSupervisor, verifyTask } from '@akoso/core';
+import { acquireServiceLock, newSupervisor, verifyTask } from '@akoso/core';
 import { isAppError, setProcessTitle } from '@akoso/shared';
 import { builtins, resolveProject, usageError, withDatabase } from '../context';
 
@@ -41,12 +41,14 @@ export async function supervise(argv: string[]): Promise<number> {
             once: values.once,
             log: (line) => output.log(`${new Date().toTimeString().slice(0, 8)} ${line}`),
         });
+        const lock = acquireServiceLock('supervisor');
         const stop = () => supervisor.stop();
         process.once('SIGINT', stop);
         process.once('SIGTERM', stop);
         try {
             await supervisor.run();
         } finally {
+            lock.release();
             process.off('SIGINT', stop);
             process.off('SIGTERM', stop);
         }

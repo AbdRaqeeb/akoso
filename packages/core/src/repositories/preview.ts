@@ -40,6 +40,11 @@ export function newPreviewRepository({ DB }: { DB: Database }): PreviewRepositor
         return row ? toPreview(row) : undefined;
     }
 
+    function list(): Preview[] {
+        const rows = db.query('SELECT * FROM previews ORDER BY project').all() as PreviewRow[];
+        return rows.map(toPreview);
+    }
+
     function save(input: PreviewSave): Preview {
         const updatedAt = input.updatedAt ?? nowIso();
         const row = db
@@ -79,5 +84,5 @@ export function newPreviewRepository({ DB }: { DB: Database }): PreviewRepositor
         return db.run('DELETE FROM previews WHERE project = ?', [project]).changes > 0;
     }
 
-    return { get, save, remove };
+    return { get, list, save, remove };
 }

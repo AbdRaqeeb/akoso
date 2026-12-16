@@ -2,6 +2,7 @@ import { existsSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { loadSettings } from '@akoso/config';
+import { acquireServiceLock } from '@akoso/core';
 import {
     clearToken,
     ensureSetupCode,
@@ -93,21 +94,29 @@ export async function ui(argv: string[]): Promise<number> {
         }
         throw error;
     }
-    const shown = host === '0.0.0.0' || host === '::' ? 'localhost' : host;
-    output.log(`Akoso ${pkg.version} dashboard: http://${shown.includes(':') ? `[${shown}]` : shown}:${server.port}`);
-    for (const line of setupNoticeLines(setup)) output.log(line);
-    if (values.open) {
-        const opener = process.platform === 'darwin' ? 'open' : process.platform === 'win32' ? 'explorer' : 'xdg-open';
-        Bun.spawn([opener, `http://${shown}:${server.port}`], { stdio: ['ignore', 'ignore', 'ignore'] });
+    const lock = acquireServiceLock('ui');
+    try {
+        const shown = host === '0.0.0.0' || host === '::' ? 'localhost' : host;
+        output.log(
+            `Akoso ${pkg.version} dashboard: http://${shown.includes(':') ? `[${shown}]` : shown}:${server.port}`
+        );
+        for (const line of setupNoticeLines(setup)) output.log(line);
+        if (values.open) {
+            const opener =
+                process.platform === 'darwin' ? 'open' : process.platform === 'win32' ? 'explorer' : 'xdg-open';
+            Bun.spawn([opener, `http://${shown}:${server.port}`], { stdio: ['ignore', 'ignore', 'ignore'] });
+        }
+        await new Promise<void>((done) => {
+            const stop = () => {
+                server.stop();
+                done();
+            };
+            process.once('SIGINT', stop);
+            process.once('SIGTERM', stop);
+        });
+    } finally {
+        lock.release();
     }
-    await new Promise<void>((done) => {
-        const stop = () => {
-            server.stop();
-            done();
-        };
-        process.once('SIGINT', stop);
-        process.once('SIGTERM', stop);
-    });
     return 0;
 }
 

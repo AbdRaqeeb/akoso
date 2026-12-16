@@ -63,6 +63,7 @@ export function defaultSettings(): Settings {
         server: { base_url: 'http://127.0.0.1:4500', trusted_origins: [] },
         auth: { local_bypass: true },
         defaults: { worktree_root: join(dataDir(), 'worktrees'), fix_rounds: 2, auto_merge: false },
+        retention: { runs_days: 30, keep_last_per_task: 3 },
         plugins: [],
     };
 }

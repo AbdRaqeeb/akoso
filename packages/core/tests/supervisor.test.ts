@@ -14,6 +14,8 @@ import {
     newRunRepository,
     newScheduler,
     newSupervisor,
+    type PruneOptions,
+    type PruneReport,
     type Registry,
     type Scheduler,
     syncSource,
@@ -164,5 +166,64 @@ describe('supervisor', () => {
                 .sort()
         ).toEqual(['app', 'bad']);
         await supervisor.shutdown();
+    });
+
+    test('prunes old run artifacts once per day and survives prune errors', async () => {
+        setConfigKey(repo, 'limits.autopilot', false);
+        let now = Date.UTC(2026, 0, 1, 0, 0, 0);
+        const calls: PruneOptions[] = [];
+        const report: PruneReport = {
+            dryRun: false,
+            keepDays: 5,
+            keepPerTask: 2,
+            cutoff: '2025-12-27T00:00:00.000Z',
+            removedRuns: 1,
+            keptRuns: 2,
+            removedFolders: 1,
+            removedFiles: 2,
+            removedBytes: 10,
+            vacuumed: true,
+            runs: [],
+        };
+        const supervisor = newSupervisor({
+            db,
+            registry,
+            now: () => now,
+            retention: { runs_days: 5, keep_last_per_task: 2 },
+            prune: (options) => {
+                calls.push(options);
+                return report;
+            },
+        });
+        await supervisor.tick();
+        expect(calls).toHaveLength(1);
+        expect(calls[0]).toMatchObject({
+            DB: db,
+            keepDays: 5,
+            keepPerTask: 2,
+            dryRun: false,
+            vacuum: true,
+        });
+        now += 60 * 60 * 1000;
+        await supervisor.tick();
+        expect(calls).toHaveLength(1);
+        now += 24 * 60 * 60 * 1000;
+        await supervisor.tick();
+        expect(calls).toHaveLength(2);
+        await supervisor.shutdown();
+
+        let failures = 0;
+        const failing = newSupervisor({
+            db,
+            registry,
+            now: () => now,
+            prune: () => {
+                failures++;
+                throw new Error('disk full');
+            },
+        });
+        await expect(failing.tick()).resolves.toBeDefined();
+        expect(failures).toBe(1);
+        await failing.shutdown();
     });
 });

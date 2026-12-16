@@ -22,11 +22,11 @@ Rules for every task:
 
 ## State when this was written
 
-- T1–T19 and T7b are done and on `main`: Phase 0 complete; named agents, agent tools/MCP,
-  waiting-question resume threads and cost views (service, CLI, API, costs page and
-  card cost) are in place.
-- Next are T20 (retention/prune/backup, end of Phase 1) then T21–T40 in order, starting
-  with T20.
+- T1–T20 and T7b are done and on `main`: Phase 0 and Phase 1 are complete (named
+  agents, agent tools/MCP, waiting-question resume threads, cost views and
+  retention/prune/backup with daily supervisor pruning).
+- Next is Phase 2 (Autonomy): T21–T24 (goals, lead agent, heartbeats, routines) in
+  order, starting with T21.
 
 ---
 
@@ -701,7 +701,7 @@ resumes and finishes with the same session id.
 - Web: a costs page with totals and a bar chart by month (plain SVG, no chart library),
   plus per-issue cost on the card sheet.
 
-## T20. Retention, prune, backup (P1.5)
+## T20. Retention, prune, backup (P1.5) — DONE
 
 - Config: `retention: { runs_days: 30, keep_last_per_task: 3 }`.
 - `akoso prune [--dry-run]` deletes old run folders and event files (never the latest

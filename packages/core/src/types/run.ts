@@ -70,6 +70,8 @@ export interface RunRepository {
     create(input: RunCreate): Run;
     get(id: number): Run | undefined;
     list(filter?: { project?: string; projects?: string[]; task?: string; limit?: number }): Run[];
+    /** Every run row, oldest first (maintenance/pruning). */
+    listAll(): Run[];
     /** The newest run for every task in a project. */
     latestPerTask(project: string): Run[];
     update(id: number, patch: RunUpdate): Run;

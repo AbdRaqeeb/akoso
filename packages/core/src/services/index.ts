@@ -18,6 +18,7 @@ export * from './conflict';
 export * from './cost';
 export * from './diagnosis';
 export * from './issue';
+export * from './maintenance';
 export * from './pipeline';
 export * from './preview';
 export * from './push-state';

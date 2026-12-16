@@ -20,6 +20,7 @@ import { importCommand } from './commands/import';
 import { install, uninstall } from './commands/install';
 import { issue } from './commands/issue';
 import { key } from './commands/keys';
+import { backup, prune, restore } from './commands/maintenance';
 import { mcp } from './commands/mcp';
 import { add, init, projects, remove, rename, track } from './commands/projects';
 import { clean, merge, run, runs } from './commands/run';
@@ -74,6 +75,9 @@ const COMMANDS: Record<string, Command> = {
     },
     clean: { run: clean, help: 'clean <task>                Remove the task worktree and branch; back to To do' },
     runs: { run: runs, help: 'runs [-p P] [--all]         Recent runs' },
+    prune: { run: prune, help: 'prune [--dry-run] [--json]  Delete old run folders and VACUUM the database' },
+    backup: { run: backup, help: 'backup [path]               Write a consistent DB + config backup archive' },
+    restore: { run: restore, help: 'restore <file>              Restore a backup archive (services must be stopped)' },
     agent: {
         run: agent,
         help: 'agent <runner> "prompt" | agent issue|comment|block|ask  Run an agent or its tools',

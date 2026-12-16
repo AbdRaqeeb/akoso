@@ -17,6 +17,7 @@ export { newChatRepository } from './chat';
 export { newCommentRepository } from './comment';
 export { newCostRepository } from './cost';
 export { lockIsStale, lockOwner, newIssueRepository } from './issue';
+export { newMaintenanceRepository } from './maintenance';
 export { newPreviewRepository } from './preview';
 export { newRunRepository } from './run';
 

@@ -55,11 +55,11 @@ with `Accept:` lines.
 
 ## Phase 1: Team
 
-- [ ] **P1.1 Named agents** — `.akoso/agents/<name>.md` (role, runner, model, instructions, skills, manager); builder, verifier, researcher become the default team.
-- [ ] **P1.2 Agent tools** — `akoso agent issue new|comment|block|ask` from inside a run, plus an MCP server with the same tools.
-- [ ] **P1.3 Comment threads that resume runs** — an agent question pauses the run; your reply resumes it in the same worktree.
-- [ ] **P1.4 Cost views** — costs per agent, issue, project and month.
-- [ ] **P1.5 Retention, prune, backup** — `akoso prune`, `akoso backup`.
+- [x] **P1.1 Named agents** — `.akoso/agents/<name>.md` (role, runner, model, instructions, skills, manager); builder, verifier, researcher become the default team.
+- [x] **P1.2 Agent tools** — `akoso agent issue new|comment|block|ask` from inside a run, plus an MCP server with the same tools.
+- [x] **P1.3 Comment threads that resume runs** — an agent question pauses the run; your reply resumes it in the same worktree.
+- [x] **P1.4 Cost views** — costs per agent, issue, project and month.
+- [x] **P1.5 Retention, prune, backup** — `akoso prune`, `akoso backup`.
 
 ## Phase 2: Autonomy
 

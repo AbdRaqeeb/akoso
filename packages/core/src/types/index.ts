@@ -10,6 +10,7 @@ export * from './diagnosis';
 export * from './errors';
 export * from './events';
 export * from './issue';
+export * from './maintenance';
 export * from './pipeline';
 export * from './preview';
 export * from './question';

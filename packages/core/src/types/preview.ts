@@ -34,6 +34,7 @@ export interface PreviewSave {
 
 export interface PreviewRepository {
     get(project: string): Preview | undefined;
+    list(): Preview[];
     save(input: PreviewSave): Preview;
     remove(project: string): boolean;
 }

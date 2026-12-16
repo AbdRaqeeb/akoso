@@ -94,6 +94,11 @@ export function newRunRepository({ DB }: RunStore): RunRepository {
         return (db.query(sql).all(...args, filter.limit ?? 100) as RunRow[]).map(toRun);
     }
 
+    function listAll(): Run[] {
+        const rows = db.query('SELECT * FROM runs ORDER BY id').all() as RunRow[];
+        return rows.map(toRun);
+    }
+
     function latestPerTask(project: string): Run[] {
         const rows = db
             .query(
@@ -169,5 +174,5 @@ export function newRunRepository({ DB }: RunStore): RunRepository {
         return get(id) as Run;
     }
 
-    return { create, get, list, latestPerTask, update, updateIfState, replaceHistory };
+    return { create, get, list, listAll, latestPerTask, update, updateIfState, replaceHistory };
 }

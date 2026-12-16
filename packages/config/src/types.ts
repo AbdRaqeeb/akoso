@@ -75,6 +75,12 @@ export interface ResolvedProject extends ProjectConfig {
     repo: string;
 }
 
+/** How long run artifacts are kept and how many attempts per task always survive pruning. */
+export interface RetentionSettings {
+    runs_days: number;
+    keep_last_per_task: number;
+}
+
 /** Install-wide settings in `<config dir>/settings.json`. */
 export interface Settings {
     version: number;
@@ -93,5 +99,7 @@ export interface Settings {
         github?: { client_id?: string; client_secret?: string };
     };
     defaults: { worktree_root: string; fix_rounds: number; auto_merge: boolean };
+    /** Automatic and manual pruning of old run artifacts. */
+    retention: RetentionSettings;
     plugins: { use: string; options?: Record<string, unknown> }[];
 }
