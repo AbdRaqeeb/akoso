@@ -937,7 +937,7 @@ Overview says "1 running" while the sidebar says "Nothing running". In the demo,
 extra one is a run that passed and is waiting to merge. Count only runs whose status
 is running. Show passed runs waiting to merge as "ready to merge", or leave them out.
 
-## T44. Sidebar fits a short window
+## T44. Sidebar fits a short window — DONE (ddd4497)
 
 At 1440×900 the project list in the sidebar is hidden behind the footer (theme, Help,
 user). Make the navigation scroll on its own and keep the footer pinned, so every
