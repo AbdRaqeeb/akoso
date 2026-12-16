@@ -43,6 +43,7 @@ sidebar_position: 3
 - **server.trusted_origins**: other origins allowed to call the API with cookies.
 - **auth.local_bypass**: trust requests from this machine as the admin.
 - **telemetry.otlp_endpoint**: send OpenTelemetry traces and metrics (metadata only, no code or prompts) to an OTLP/HTTP endpoint. Empty means off.
+- **plugins**: plugins loaded by `akoso ui` for the whole install. Each entry is either a package/path string or an object with `use` and optional `options`, for example `"plugins": ["@akoso/plugin-example"]` or `"plugins": [{ "use": "@akoso/plugin-example", "options": {} }]`. Empty by default: the bundled example plugin is opt-in, a fresh install does not enable it, and `akoso init` writes `"plugins": []` for a project. Restart `akoso ui` after changing the list.
 
 ## .akoso/config.json (one project)
 
@@ -75,6 +76,6 @@ Read and change single keys with `akoso config <project> [key] [value]`, the das
 | `push.enabled`, `remote`, `branch` | off | Push after merge. |
 | `preview.command`, `port`, `url`, `cwd` | detected | The Preview panel. |
 | `policy` | `{}` | Label → verifier stages. See [Execution policy](../guide/tasks-and-runs.md#execution-policy). |
-| `plugins` | `[]` | Plugins for this project. |
+| `plugins` | `[]` | Plugin names/paths or `{ use, options }` entries for this project (off by default). |
 
 `limits.max_tasks` and `limits.async` are accepted for compatibility with aroom configs and are not used.

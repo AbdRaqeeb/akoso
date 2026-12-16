@@ -72,8 +72,9 @@ always `{ message, data }` (`src/lib/response.ts`), and errors map by code in
 `*/disabled` → 409, `*/invalid` → 400, `*/unauthorized` → 401, otherwise 500.
 
 Commands reach the same services directly over SQLite (`apps/cli/src/context.ts`
-registers built-in adapters and `plugins/example`, opens the database and builds
-the services per command). The CLI's user-facing output goes through
+registers built-in adapters, opens the database and builds the services per
+command; `akoso ui` loads configured plugins from settings, including the
+statically imported `plugins/example` only when it is listed). The CLI's user-facing output goes through
 `apps/cli/src/output.ts`; backend logs are structured pino JSON lines from
 `@akoso/shared` (never `console.*`).
 
@@ -213,8 +214,11 @@ export default definePlugin({
 ```
 
 `plugins/example` is the built-in reference plugin (statically imported so the
-compiled executable includes it) with routes and all three panel placements.
-Plugins are listed in config as a package name or a file path, with `options`.
+compiled executable includes it) with routes and all three panel placements. It
+is off by default and enabled only when listed in `<config>/settings.json`, for
+example `{"plugins": ["@akoso/plugin-example"]}`; `akoso init` leaves a project's
+`plugins` list empty. Plugin entries in settings and project config accept a
+package name/path string or an object `{ use, options }` (normalised on load).
 A plugin that fails to load, or whose handler throws, is reported and never
 stops the rest.
 

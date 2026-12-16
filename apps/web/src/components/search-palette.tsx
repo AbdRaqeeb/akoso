@@ -11,7 +11,14 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Badge, cx } from '@/components/ui';
 import { relativeTime } from '@/lib/format';
 import { useSearch } from '@/lib/hooks';
-import { flattenSearchHits, searchGroups, searchHitDestination, searchResultCount } from '@/lib/search';
+import {
+    flattenSearchHits,
+    searchGroups,
+    searchHitDestination,
+    searchHitSnippet,
+    searchHitTitle,
+    searchResultCount,
+} from '@/lib/search';
 import type { SearchHit, SearchKind } from '@/lib/types';
 
 const GROUP_ICON: Record<SearchKind, typeof Search> = {
@@ -215,13 +222,7 @@ export function SearchPalette({ open, onOpenChange }: { open: boolean; onOpenCha
                                                         >
                                                             <div className='flex min-w-0 flex-wrap items-center gap-1.5'>
                                                                 <span className='min-w-0 flex-1 truncate text-sm font-medium text-ink'>
-                                                                    {hit.kind === 'issues'
-                                                                        ? `${hit.issueKey ? `${hit.issueKey} · ` : ''}${hit.title}`
-                                                                        : hit.kind === 'comments'
-                                                                          ? `${hit.issueKey ? `${hit.issueKey} · ` : ''}${hit.title}`
-                                                                          : hit.kind === 'agents'
-                                                                            ? hit.agentName || hit.title
-                                                                            : hit.title}
+                                                                    {searchHitTitle(hit)}
                                                                 </span>
                                                                 <Badge tone='idle' className='h-5 px-1.5 text-[11px]'>
                                                                     {hit.project}
@@ -256,9 +257,11 @@ export function SearchPalette({ open, onOpenChange }: { open: boolean; onOpenCha
                                                                     </span>
                                                                 )}
                                                             </div>
-                                                            <p className='mt-0.5 line-clamp-2 text-[12.5px] text-ink-2 [overflow-wrap:anywhere]'>
-                                                                {hit.snippet}
-                                                            </p>
+                                                            {searchHitSnippet(hit) && (
+                                                                <p className='mt-0.5 line-clamp-2 text-[12.5px] text-ink-2 [overflow-wrap:anywhere]'>
+                                                                    {searchHitSnippet(hit)}
+                                                                </p>
+                                                            )}
                                                         </button>
                                                     );
                                                 })}

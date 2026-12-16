@@ -1,6 +1,13 @@
 /** Shared setup for commands: the adapter registry and the database. */
 
-import { getProject, loadProject, projectForPath, type ResolvedProject } from '@akoso/config';
+import {
+    getProject,
+    loadProject,
+    type PluginConfig,
+    type PluginEntry,
+    projectForPath,
+    type ResolvedProject,
+} from '@akoso/config';
 import { newRegistry, type Registry } from '@akoso/core';
 import { type Database, openDb } from '@akoso/db';
 import examplePlugin from '@akoso/plugin-example';
@@ -31,9 +38,87 @@ export function builtins(): Registry {
     registry.registerSource(markdownSource);
     registry.registerSource(filesSource);
     registry.registerSource(githubSource);
-    // Statically imported so the compiled single executable includes the example panel/routes.
-    void registry.use(examplePlugin, {}, '@akoso/plugin-example');
     return registry;
+}
+
+export interface ConfiguredPluginFailure {
+    spec: { use: string; options?: Record<string, unknown> };
+    error: string;
+}
+
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+    return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+/**
+ * Load the plugins listed in config. String entries and `{ use, options }` objects
+ * are both accepted. The example plugin is registered from the static import so
+ * the compiled executable includes it, but only when configured.
+ */
+export async function loadConfiguredPlugins(
+    registry: Registry,
+    specs: readonly (PluginEntry | unknown)[] | undefined,
+    baseDir: string = process.cwd()
+): Promise<ConfiguredPluginFailure[]> {
+    const failures: ConfiguredPluginFailure[] = [];
+    for (const raw of specs ?? []) {
+        let use: string;
+        let options: Record<string, unknown> | undefined;
+        if (typeof raw === 'string') {
+            use = raw.trim();
+            if (!use) {
+                failures.push({
+                    spec: { use: '' },
+                    error: 'plugin entry must be a non-empty package name or path',
+                });
+                continue;
+            }
+        } else if (isPlainRecord(raw)) {
+            let unknownField = false;
+            for (const key of Object.keys(raw)) {
+                if (key !== 'use' && key !== 'options') {
+                    failures.push({
+                        spec: { use: typeof raw.use === 'string' ? raw.use : '' },
+                        error: `unknown field "${key}" (allowed: use, options)`,
+                    });
+                    unknownField = true;
+                }
+            }
+            if (unknownField) continue;
+            if (typeof raw.use !== 'string' || !raw.use.trim()) {
+                failures.push({ spec: { use: '' }, error: 'plugin entry needs a non-empty "use" name or path' });
+                continue;
+            }
+            use = raw.use.trim();
+            if (raw.options !== undefined) {
+                if (!isPlainRecord(raw.options)) {
+                    failures.push({ spec: { use }, error: 'plugin options must be an object' });
+                    continue;
+                }
+                options = raw.options;
+            }
+        } else {
+            failures.push({
+                spec: { use: String(raw ?? '') },
+                error: 'plugin entry must be a package name or { use, options } object',
+            });
+            continue;
+        }
+        if (use === '@akoso/plugin-example') {
+            try {
+                await registry.use(examplePlugin, options ?? {}, '@akoso/plugin-example');
+            } catch (error) {
+                failures.push({
+                    spec: { use, ...(options ? { options } : {}) },
+                    error: error instanceof Error ? error.message : String(error),
+                });
+            }
+            continue;
+        }
+        const spec: PluginConfig = { use, ...(options ? { options } : {}) };
+        failures.push(...(await registry.load([spec], baseDir)));
+    }
+    return failures;
 }
 
 /** A user-facing failure: printed without a stack trace. */

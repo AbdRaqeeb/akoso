@@ -136,7 +136,9 @@ a one-time setup code, then invite people or create API keys in Settings.
 - **Extensibility**: adapter SDK (runners and task sources) and plugin API v2
   (`definePlugin`, event subscriptions, HTTP routes mounted under
   `/api/plugins/<id>/`, and dashboard panels rendered as sandboxed iframes;
-  `plugins/example` is the built-in reference plugin).
+  `plugins/example` is the built-in reference plugin, off by default and
+  enabled by listing `"@akoso/plugin-example"` under `plugins` in
+  `<config>/settings.json`).
 - **Telemetry**: opt-in OpenTelemetry export set by
   `telemetry.otlp_endpoint` in `<config>/settings.json` (OTLP/HTTP JSON spans
   and metrics, metadata only, disabled when empty).
@@ -191,7 +193,7 @@ packages/
 adapters/
   runners/             claude, opencode, codex, gemini, cursor, process, http, mock
   sources/             markdown (docs/PLAN.md), files, github
-plugins/example/       reference plugin (routes + overview/project/card panels)
+plugins/example/       reference plugin, opt-in via settings plugins (routes + panels)
 scripts/               install.sh, install.ps1, copy-web.ts
 docs/                  architecture, porting map, cutover, roadmap, cloud notes
 ```

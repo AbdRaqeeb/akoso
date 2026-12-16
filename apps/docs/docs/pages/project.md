@@ -10,7 +10,7 @@ title: A project
 
 - Task counts per column.
 - **Preview**: run the app from the main checkout and open it here. Set `preview.command` and `preview.port` in `.akoso/config.json` (`akoso init` fills them for common setups).
-- **Needs you** and **Running now**, for this project only.
+- **Needs you** (including waiting agent questions you can answer inline) and **Running now**, for this project only.
 - **Other agent sessions** running in this repo outside Akoso.
 - Plugin panels.
 

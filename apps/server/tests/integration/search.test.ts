@@ -77,6 +77,8 @@ describe('search API', () => {
         expect(all.body.data.issues).toHaveLength(2);
         expect(all.body.data.issues.map((hit: { project: string }) => hit.project).sort()).toEqual(['alpha', 'beta']);
         expect(all.body.data.runs).toHaveLength(1);
+        expect(all.body.data.runs[0]).toMatchObject({ title: 'Needle run in alpha', task: 'T-1', snippet: '' });
+        expect(all.body.data.runs[0].snippet).not.toContain('{"');
         expect(all.body.data.comments).toHaveLength(1);
         expect(all.body.data.agents).toHaveLength(1);
         expect(all.body.data.issues[0]).toMatchObject(

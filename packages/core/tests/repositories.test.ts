@@ -74,6 +74,38 @@ describe('repositories and services', () => {
         expect(services.issue.comments('p', issue.key)[0]?.body).toBe('Looks good');
     });
 
+    test('latestPerTask returns the newest task run for every task independently', () => {
+        const runs = createRepositories(db).run;
+        const now = nowIso();
+        db.run("INSERT INTO projects (name, path, created_at, updated_at) VALUES ('other', '/other', ?, ?)", [
+            now,
+            now,
+        ]);
+        const first = runs.create({ project: 'p', task: 'T-1', state: 'merged', data: { title: 'old T-1' } });
+        const second = runs.create({ project: 'p', task: 'T-2', state: 'merged', data: { title: 'old T-2' } });
+        const newestFirst = runs.create({
+            project: 'p',
+            task: 'T-1',
+            state: 'waiting',
+            data: { title: 'new T-1', question: 'Which option?' },
+        });
+        const heartbeat = runs.create({
+            project: 'p',
+            task: '',
+            kind: 'heartbeat',
+            state: 'merged',
+            agent: 'lead',
+        });
+        const otherProject = runs.create({ project: 'other', task: 'T-3', state: 'merged' });
+        const latest = runs.latestPerTask('p');
+        expect(latest.map((run) => run.task)).toEqual(['T-1', 'T-2']);
+        expect(latest.find((run) => run.task === 'T-1')?.id).toBe(newestFirst.id);
+        expect(latest.find((run) => run.task === 'T-2')?.id).toBe(second.id);
+        expect(latest.map((run) => run.id)).not.toContain(first.id);
+        expect(latest.map((run) => run.id)).not.toContain(heartbeat.id);
+        expect(latest.map((run) => run.id)).not.toContain(otherProject.id);
+    });
+
     test('issue errors carry codes', () => {
         const issues = newIssueServiceFromDb({ DB: db });
         const issue = issues.create({ project: 'p', title: 'Task' });

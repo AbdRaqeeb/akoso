@@ -81,11 +81,14 @@ export function newSearchRepository({ DB }: { DB: import('@akoso/db').Database }
         if (kinds.has('runs')) {
             const rows = db
                 .query(
-                    `SELECT f.rowid AS id, f.project, f.task, f.agent, f.title, f.state,
-                        snippet(runs_fts, -1, '[', ']', '…', 16) AS snippet,
+                    `SELECT f.rowid AS id, f.project, f.task, f.agent, f.state,
+                        CASE WHEN json_valid(r.data) THEN COALESCE(json_extract(r.data, '$.title'), '') ELSE '' END AS run_title,
+                        CASE WHEN json_valid(r.data) THEN COALESCE(json_extract(r.data, '$.summary'), '') ELSE '' END AS summary,
+                        COALESCE(i.title, '') AS issue_title,
                         r.updated_at AS timestamp
                      FROM runs_fts f
                      JOIN runs r ON r.id = f.rowid
+                     LEFT JOIN issues i ON i.id = r.issue_id
                      WHERE runs_fts MATCH ? AND f.project IN (${placeholders})
                      ORDER BY bm25(runs_fts), f.rowid DESC
                      LIMIT ?`
@@ -95,13 +98,18 @@ export function newSearchRepository({ DB }: { DB: import('@akoso/db').Database }
                 project: string;
                 task: string;
                 agent: string | null;
-                title: string | null;
+                run_title: string | null;
+                summary: string | null;
+                issue_title: string | null;
                 state: string;
-                snippet: string | null;
                 timestamp: string;
             }[];
             empty.runs = rows.map((row): SearchHit => {
-                const fallback = row.title || row.task || (row.agent ? `heartbeat · ${row.agent}` : `run #${row.id}`);
+                const runTitle = cleanSnippet(row.run_title);
+                const issueTitle = cleanSnippet(row.issue_title);
+                const task = cleanSnippet(row.task);
+                const fallback =
+                    runTitle || issueTitle || task || (row.agent ? `heartbeat · ${row.agent}` : `run #${row.id}`);
                 return {
                     kind: 'runs',
                     id: row.id,
@@ -109,7 +117,7 @@ export function newSearchRepository({ DB }: { DB: import('@akoso/db').Database }
                     project: row.project,
                     task: row.task,
                     title: fallback,
-                    snippet: cleanSnippet(row.snippet) || fallback,
+                    snippet: cleanSnippet(row.summary),
                     timestamp: row.timestamp,
                     status: row.state,
                     ...(row.agent ? { agentName: row.agent } : {}),

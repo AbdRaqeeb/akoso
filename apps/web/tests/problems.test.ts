@@ -1,12 +1,14 @@
 import { describe, expect, test } from 'bun:test';
 import { canProject } from '../src/lib/permissions';
 import {
+    canAnswerQuestion,
     canUseProblemAction,
     conflictResolverPath,
     problemActionPermission,
     problemKindLabel,
     problemTaskLabel,
     problemTone,
+    questionAnswerUsesComment,
     visibleProblemActions,
 } from '../src/lib/problems';
 import type { ProblemAction } from '../src/lib/types';
@@ -50,5 +52,13 @@ describe('web problem action mapping', () => {
         expect(problemTone('question')).toBe('wait');
         expect(problemTaskLabel({ task: '', kind: 'dirty-base' })).toBe('main checkout');
         expect(conflictResolverPath({ project: 'alpha', task: 'T-1' })).toBe('/projects/alpha/issues/T-1/conflicts');
+    });
+
+    test('question answer boxes use the comment endpoint and require comment permission', () => {
+        expect(questionAnswerUsesComment({ kind: 'question' })).toBe(true);
+        expect(questionAnswerUsesComment({ kind: 'checks-failed' })).toBe(false);
+        expect(canAnswerQuestion((action) => canProject('viewer', action))).toBe(false);
+        expect(canAnswerQuestion((action) => canProject('member', action))).toBe(true);
+        expect(canAnswerQuestion((action) => canProject('owner', action))).toBe(true);
     });
 });

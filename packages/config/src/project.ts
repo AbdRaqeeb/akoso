@@ -8,6 +8,7 @@ import { CONFIG_FILE, defaultProject, LEGACY_CONFIG_FILE } from './defaults';
 import { type ConfigWriteOptions, recordConfigChange } from './history';
 import { formatJson, jsonStyleFor } from './json-style';
 import { deepMerge, isPlain, setPath } from './merge';
+import { validatePlugins } from './plugins';
 import { validatePolicy } from './policy';
 import { configError } from './registry';
 import { loadSettings } from './settings';
@@ -59,6 +60,7 @@ export function loadProject(path: string): ResolvedProject {
     const { raw } = readRawConfig(repo);
     const cfg = deepMerge(defaultProject(), raw) as ProjectConfig;
     cfg.policy = validatePolicy(cfg.policy);
+    cfg.plugins = validatePlugins(cfg.plugins ?? [], 'plugins');
     applyAgentFiles(cfg, repo);
     const settings = loadSettings();
     cfg.project = cfg.project || basename(repo);
@@ -94,6 +96,9 @@ export function setConfigKey(
     setPath(raw, dotted, value);
     if (dotted === 'policy' || dotted.startsWith('policy.')) {
         raw.policy = validatePolicy(raw.policy);
+    }
+    if (dotted === 'plugins' || dotted.startsWith('plugins.')) {
+        raw.plugins = validatePlugins(raw.plugins);
     }
     writeRepoConfig(repo, raw, options);
     const parts = dotted.split('.');
@@ -183,6 +188,7 @@ export function restoreProjectConfig(repo: string, snapshot: string, options?: C
     }
     if (!isPlain(parsed)) throw configError('config snapshot must be a JSON object');
     if ('policy' in parsed) validatePolicy(parsed.policy);
+    if ('plugins' in parsed) validatePlugins(parsed.plugins);
     const path = configPath(repo);
     const previous = previousFile(path);
     writeFileAtomic(path, snapshot);

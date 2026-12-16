@@ -38,6 +38,23 @@ export function searchResultCount(results: SearchResults | undefined): number {
     return SEARCH_GROUP_ORDER.reduce((sum, kind) => sum + (results[kind]?.length ?? 0), 0);
 }
 
+/** The main title line for a hit; run hits show the task key alongside the readable title. */
+export function searchHitTitle(hit: SearchHit): string {
+    if (hit.kind === 'issues' || hit.kind === 'comments') {
+        return `${hit.issueKey ? `${hit.issueKey} · ` : ''}${hit.title}`;
+    }
+    if (hit.kind === 'agents') return hit.agentName || hit.title;
+    const task = hit.task?.trim() ?? '';
+    const title = hit.title?.trim() ?? '';
+    if (task && title && task !== title) return `${task} · ${title}`;
+    return title || task || `run #${hit.id}`;
+}
+
+/** Secondary text under a hit; empty means render no snippet line. */
+export function searchHitSnippet(hit: SearchHit): string {
+    return (hit.snippet ?? '').trim();
+}
+
 export type SearchDestination =
     { kind: 'board'; project: string; issue?: string } | { kind: 'project'; project: string; tab: 'runs' | 'agents' };
 

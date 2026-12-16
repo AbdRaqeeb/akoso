@@ -1,4 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { defaultSettings, loadSettings, saveSettings, updateSettings, validateTelemetryEndpoint } from '../src';
 import { sandbox } from './helpers';
 
@@ -40,6 +42,35 @@ describe('settings defaults', () => {
             retention: { runs_days: 14, keep_last_per_task: 5 },
         });
         expect(loadSettings().retention).toEqual({ runs_days: 14, keep_last_per_task: 5 });
+    });
+
+    test('plugins accept strings and {use, options} objects, normalize them and reject invalid entries', () => {
+        expect(defaultSettings().plugins).toEqual([]);
+        expect(loadSettings().plugins).toEqual([]);
+        const dir = join(box.root, 'config', 'akoso');
+        mkdirSync(dir, { recursive: true });
+        writeFileSync(
+            join(dir, 'settings.json'),
+            JSON.stringify({ plugins: ['@akoso/plugin-example', { use: '@scope/p', options: { a: 1 } }] })
+        );
+        expect(loadSettings().plugins).toEqual([
+            { use: '@akoso/plugin-example' },
+            { use: '@scope/p', options: { a: 1 } },
+        ]);
+        expect(updateSettings({ plugins: ['@akoso/plugin-example'] }).plugins).toEqual([
+            { use: '@akoso/plugin-example' },
+        ]);
+        for (const bad of [
+            'nope',
+            [''],
+            [42],
+            [{ options: {} }],
+            [{ use: 'x', options: [] }],
+            [{ use: 'x', extra: 1 }],
+        ]) {
+            expect(() => updateSettings({ plugins: bad })).toThrow();
+        }
+        expect(loadSettings().plugins).toEqual([{ use: '@akoso/plugin-example' }]);
     });
 
     test('telemetry defaults off, accepts an http(s) endpoint and validates updates', () => {

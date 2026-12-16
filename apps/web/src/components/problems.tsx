@@ -1,19 +1,25 @@
 /** The "needs you" cards, their action buttons and the full problem detail sheet. */
 
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { ExternalLink, X } from 'lucide-react';
 import { useState } from 'react';
+import { api } from '@/lib/api';
 import { relativeTime } from '@/lib/format';
 import { useProblem, useProblemAction, useProjectPermissions } from '@/lib/hooks';
+import { problemQuestionText } from '@/lib/needs-you';
 import type { ProjectAction } from '@/lib/permissions';
 import {
+    canAnswerQuestion,
     conflictResolverPath,
     PROBLEM_ACTION_LABEL,
     problemIssuePath,
     problemKindLabel,
     problemTaskLabel,
     problemTone,
+    questionAnswerUsesComment,
     visibleProblemActions,
 } from '@/lib/problems';
+import { toast } from '@/lib/toast';
 import type { Problem, ProblemAction, ProblemDetail } from '@/lib/types';
 import { Markdown } from './markdown';
 import { Badge, Button, cx, IconButton, Input, SheetClose, SideSheet, Skeleton, Textarea } from './ui';
@@ -47,14 +53,26 @@ function ActionButtons({
     onOpen?: () => void;
 }) {
     const mutate = useProblemAction();
+    const client = useQueryClient();
     const [answering, setAnswering] = useState(false);
     const [answer, setAnswer] = useState('');
     const [capOpen, setCapOpen] = useState(false);
     const [capAmount, setCapAmount] = useState('');
+    const comment = useMutation({
+        mutationFn: (text: string) => api.comment(problem.project, problem.task, text),
+        onSuccess: () => {
+            toast('Answer sent');
+            setAnswer('');
+            setAnswering(false);
+            void client.invalidateQueries();
+        },
+        onError: (error) => toast(error.message, true),
+    });
     const actions = visibleProblemActions(problem, can).filter((action) => showOpen || action !== 'open');
     if (!actions.length) return null;
-    const question = problem.kind === 'question';
-    const replyOpen = question ? actions.includes('answer') : answering;
+    const question = questionAnswerUsesComment(problem);
+    const canReply = question ? canAnswerQuestion(can) : actions.includes('answer');
+    const replyOpen = question ? actions.includes('answer') && canReply : answering;
     const cap = Number(capAmount);
     const capValid = Number.isFinite(cap) && cap > 0;
 
@@ -110,12 +128,16 @@ function ActionButtons({
                     );
                 })}
             </div>
-            {replyOpen && actions.includes('answer') && (
+            {replyOpen && actions.includes('answer') && canReply && (
                 <form
                     className='mt-2 flex flex-col gap-2 sm:flex-row sm:items-end'
                     onSubmit={(event) => {
                         event.preventDefault();
                         if (!answer.trim()) return;
+                        if (question) {
+                            comment.mutate(answer.trim());
+                            return;
+                        }
                         go('answer', answer.trim());
                         setAnswer('');
                         setAnswering(false);
@@ -137,8 +159,8 @@ function ActionButtons({
                         size='sm'
                         type='submit'
                         variant='primary'
-                        disabled={!answer.trim()}
-                        busy={mutate.isPending && mutate.variables?.action === 'answer'}
+                        disabled={!answer.trim() || (question && comment.isPending)}
+                        busy={question ? comment.isPending : mutate.isPending && mutate.variables?.action === 'answer'}
                     >
                         Send answer
                     </Button>
@@ -202,6 +224,11 @@ export function ProblemCard({ problem }: { problem: Problem }) {
                 {problem.headline}
             </button>
             <p className='mt-1 max-w-[72ch] text-sm text-ink-2 [overflow-wrap:anywhere]'>{problem.summary}</p>
+            {problem.kind === 'question' && problemQuestionText(problem) && (
+                <p className='mt-2 max-w-[72ch] rounded-lg border border-line bg-wait-soft px-3 py-2 text-sm text-ink [overflow-wrap:anywhere]'>
+                    <span className='font-medium text-warn-ink'>Question:</span> {problemQuestionText(problem)}
+                </p>
+            )}
             {problem.next && (
                 <p className='mt-1 max-w-[72ch] text-sm text-ink-2 [overflow-wrap:anywhere]'>
                     <span className='font-medium text-ink'>Next:</span> {problem.next}
@@ -212,7 +239,7 @@ export function ProblemCard({ problem }: { problem: Problem }) {
                     {problem.warning}
                 </p>
             )}
-            {problem.excerpt && (
+            {problem.kind !== 'question' && problem.excerpt && (
                 <pre className='mt-2 max-h-28 max-w-full overflow-auto rounded-lg border border-line bg-sunken px-3 py-2 font-mono text-[12px] leading-relaxed whitespace-pre-wrap text-ink-2 [overflow-wrap:anywhere]'>
                     {problem.excerpt}
                 </pre>
@@ -250,6 +277,11 @@ function DetailBody({ detail }: { detail: ProblemDetail }) {
                 {detail.headline}
             </h2>
             <p className='mt-2 text-sm text-ink-2 [overflow-wrap:anywhere]'>{detail.summary}</p>
+            {detail.kind === 'question' && problemQuestionText(detail) && (
+                <p className='mt-3 max-w-[72ch] rounded-lg border border-line bg-wait-soft px-3 py-2 text-sm text-ink [overflow-wrap:anywhere]'>
+                    <span className='font-medium text-warn-ink'>Question:</span> {problemQuestionText(detail)}
+                </p>
+            )}
             {detail.next && (
                 <div className='mt-3 rounded-xl border border-line bg-sunken px-3 py-2 text-sm text-ink-2'>
                     <span className='font-medium text-ink'>Next step:</span>{' '}

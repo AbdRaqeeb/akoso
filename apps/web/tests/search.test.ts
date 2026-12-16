@@ -5,6 +5,8 @@ import {
     searchGroups,
     searchHitDestination,
     searchHitPath,
+    searchHitSnippet,
+    searchHitTitle,
     searchResultCount,
 } from '../src/lib/search';
 import type { SearchHit, SearchResults } from '../src/lib/types';
@@ -67,5 +69,14 @@ describe('web search helpers', () => {
         expect(searchDestinationPath({ kind: 'project', project: 'alpha', tab: 'agents' })).toBe(
             '/projects/alpha?tab=agents'
         );
+    });
+
+    test('renders run task key + title and hides empty snippets', () => {
+        expect(searchHitTitle(hit('runs', { task: 'T-1', title: 'Deploy staging' }))).toBe('T-1 · Deploy staging');
+        expect(searchHitTitle(hit('runs', { task: 'T-1', title: 'T-1' }))).toBe('T-1');
+        expect(searchHitTitle(hit('runs', { task: '', title: '', agentName: 'lead' }))).toBe('run #1');
+        expect(searchHitTitle(hit('issues', { issueKey: 'T-2', title: 'Fix login' }))).toBe('T-2 · Fix login');
+        expect(searchHitSnippet(hit('runs', { snippet: '  summary text  ' }))).toBe('summary text');
+        expect(searchHitSnippet(hit('runs', { snippet: '' }))).toBe('');
     });
 });

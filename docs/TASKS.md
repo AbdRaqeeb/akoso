@@ -22,11 +22,14 @@ Rules for every task:
 
 ## State when this was written
 
-- T1–T40 and T7b are done and on `main`: all roadmap phases complete, version 1.0.0,
-  release workflow and docs updated. Remaining manual cutover steps (tracked in
-  `docs/CUTOVER.md`): confirm CI green on all three OSes, tag `v1.0.0` to publish release
-  assets, clean-machine installs with `install.sh`/`install.ps1`, one real project run
-  with autopilot, then retire aroom in its own README.
+- T1–T46 and T7b are done and on `main`: all roadmap phases complete, version 1.0.0,
+  release workflow and docs updated; Phase 7 fixes (T41–T46: Overview/Needs you counts,
+  agent questions, running vs ready-to-merge, sidebar layout, readable run search,
+  opt-in example plugin) are complete.
+- Remaining manual cutover steps (tracked in `docs/CUTOVER.md`): confirm CI green on all
+  three OSes, tag `v1.0.0` to publish release assets, clean-machine installs with
+  `install.sh`/`install.ps1`, one real project run with autopilot, then retire aroom in
+  its own README.
 
 ---
 
@@ -917,21 +920,21 @@ see them, run that script, then `akoso_demo ui --port 4600` from its `env.sh`. E
 fix gets a test. If a fix changes what a page looks like, rerun
 `apps/docs/scripts/screenshots.ts` and update that page's doc under `apps/docs/docs/pages/`.
 
-## T41. Overview agrees with Needs you
+## T41. Overview agrees with Needs you — DONE
 
 Overview shows "All clear / Nothing is waiting on you" while the sidebar's Needs you and
 Approvals counts are 2. Overview must use the same counts as the sidebar (problems,
 open questions and pending approvals). When something is waiting, show how many and
 link to `/inbox` and `/approvals`.
 
-## T42. Agent questions appear in Needs you
+## T42. Agent questions appear in Needs you — DONE
 
 A run that is waiting on an agent's question (issue T-1 in the demo, from
 `AKOSO_MOCK_ASK`) shows on the board card but not in Needs you, which lists only
 approvals. List open questions in Needs you with the question text and a box to answer
 it, using the same answer endpoint as the card sheet. Count them in the sidebar badge.
 
-## T43. "Running" counts only running runs
+## T43. "Running" counts only running runs — DONE
 
 Overview says "1 running" while the sidebar says "Nothing running". In the demo, the
 extra one is a run that passed and is waiting to merge. Count only runs whose status
@@ -943,13 +946,13 @@ At 1440×900 the project list in the sidebar is hidden behind the footer (theme,
 user). Make the navigation scroll on its own and keep the footer pinned, so every
 project can be reached at heights down to 700px.
 
-## T45. Search shows readable run results
+## T45. Search shows readable run results — DONE
 
 Search results for runs show a raw JSON snippet. Show the run's task title, its
 project, its status and when it ran. If you keep a text snippet, take it from the
 summary text, not the stored JSON.
 
-## T46. Example plugin is off by default
+## T46. Example plugin is off by default — DONE
 
 The example plugin's panels show on Overview and on project pages in every install,
 because `apps/cli/src/context.ts` registers it every time. Register it only when it is

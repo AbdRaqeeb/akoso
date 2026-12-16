@@ -125,10 +125,13 @@ export function newRunRepository({ DB }: RunStore): RunRepository {
     function latestPerTask(project: string): Run[] {
         const rows = db
             .query(
-                `SELECT * FROM runs
-                 WHERE project = ? AND kind = 'task'
-                   AND id = (SELECT MAX(id) FROM runs WHERE project = runs.project AND task = runs.task AND kind = 'task')
-                 ORDER BY task`
+                `SELECT r.* FROM runs r
+                 WHERE r.project = ? AND r.kind = 'task'
+                   AND r.id = (
+                       SELECT MAX(r2.id) FROM runs r2
+                       WHERE r2.project = r.project AND r2.task = r.task AND r2.kind = 'task'
+                   )
+                 ORDER BY r.task`
             )
             .all(project) as RunRow[];
         return rows.map(toRun);

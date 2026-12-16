@@ -16,7 +16,7 @@ import {
 import { setProcessTitle } from '@akoso/shared';
 import pkg from '../../../../package.json';
 import { cliAccess } from '../auth';
-import { builtins, usageError, withDatabase } from '../context';
+import { builtins, loadConfiguredPlugins, usageError, withDatabase } from '../context';
 import { output } from '../output';
 
 export interface UiSetupNotice {
@@ -79,7 +79,7 @@ export async function ui(argv: string[]): Promise<number> {
     let server: ReturnType<typeof startServer>;
     try {
         const registry = builtins();
-        const failures = await registry.load(settings.plugins ?? [], process.cwd());
+        const failures = await loadConfiguredPlugins(registry, settings.plugins ?? [], process.cwd());
         for (const failure of failures) {
             output.error(`Plugin ${failure.spec.use} failed to load: ${failure.error}`);
         }

@@ -101,7 +101,7 @@ describe('search service (FTS5)', () => {
             task: 'T-1',
             issueId: issue.id,
             state: 'building',
-            data: { title: 'Deploy staging', error: 'gateway timeout' },
+            data: { title: 'Deploy staging', summary: 'Ready to ship after checks', error: 'gateway timeout' },
         });
         upsertAgent('alpha', 'builder', 'builder', 'lead', 'Use pnpm only for scripts', ['testing']);
 
@@ -143,6 +143,8 @@ describe('search service (FTS5)', () => {
             title: 'Deploy staging',
             status: 'building',
         });
+        expect(runHit?.snippet).toBe('Ready to ship after checks');
+        expect(runHit?.snippet).not.toContain('{"');
         expect(services.search.search('gateway', { projects: ['alpha'] }).runs).toHaveLength(1);
 
         const agentHit = services.search.search('pnpm', { projects: ['alpha'] }).agents[0];
@@ -192,6 +194,48 @@ describe('search service (FTS5)', () => {
         expect(services.search.search('obsolete', { projects: ['alpha'] }).comments).toHaveLength(0);
         db.run('DELETE FROM runs WHERE id = ?', [run.id]);
         expect(services.search.search('production', { projects: ['alpha'] }).runs).toHaveLength(0);
+    });
+
+    test('run search returns readable titles, falls back to issue title then task, and leaves snippet empty without a summary', () => {
+        const issue = repo.issue.create({
+            project: 'alpha',
+            key: 'T-2',
+            title: 'Readable issue title',
+        });
+        repo.run.create({
+            project: 'alpha',
+            task: 'T-2',
+            issueId: issue.id,
+            state: 'building',
+            data: { summary: 'Readable summary from the run' },
+        });
+        const withIssue = services.search.search('readable summary', { projects: ['alpha'] }).runs[0];
+        expect(withIssue).toMatchObject({
+            title: 'Readable issue title',
+            task: 'T-2',
+            snippet: 'Readable summary from the run',
+            status: 'building',
+        });
+        expect(withIssue?.snippet).not.toContain('{"');
+
+        repo.run.create({
+            project: 'alpha',
+            task: 'T-3',
+            state: 'queued',
+            data: { title: 'Run data title', error: 'jsonlike text' },
+        });
+        const withDataTitle = services.search.search('jsonlike', { projects: ['alpha'] }).runs[0];
+        expect(withDataTitle).toMatchObject({ title: 'Run data title', task: 'T-3', snippet: '' });
+
+        repo.run.create({
+            project: 'alpha',
+            task: 'T-4',
+            state: 'queued',
+            data: {},
+        });
+        const fallbackTask = services.search.search('T-4', { projects: ['alpha'] }).runs[0];
+        expect(fallbackTask).toMatchObject({ title: 'T-4', task: 'T-4', snippet: '' });
+        expect(fallbackTask?.snippet).not.toContain('{"');
     });
 
     test('filters by visible projects, kinds and limit; special characters never throw', () => {

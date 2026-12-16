@@ -92,6 +92,16 @@ export function visibleProblemActions(
     return problem.actions.filter((action) => canUseProblemAction(can, action));
 }
 
+/** Question answer boxes post to the issue comments endpoint, like the card sheet. */
+export function questionAnswerUsesComment(problem: Pick<Problem, 'kind'>): boolean {
+    return problem.kind === 'question';
+}
+
+/** Answering a waiting question needs comment permission on the project. */
+export function canAnswerQuestion(can: (action: ProjectAction) => boolean): boolean {
+    return can('comment');
+}
+
 /** Prepared route for the T11 conflict resolver. */
 export function conflictResolverPath(problem: Pick<Problem, 'project' | 'task'>): string {
     return `/projects/${encodeURIComponent(problem.project)}/issues/${encodeURIComponent(problem.task)}/conflicts`;

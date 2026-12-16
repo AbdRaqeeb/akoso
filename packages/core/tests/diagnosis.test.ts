@@ -478,7 +478,17 @@ describe('problem kinds', () => {
             artifactDir: join(root, 'question-run'),
             data: { question: 'Which database should this use?', question_at: questionAt, session_id: 'sess-1' },
         });
-        const problem = diagnose().find((p) => p.kind === 'question');
+        // Another task finished later with a higher run id: the waiting question must still be diagnosed.
+        newRunRepository({ DB: db }).create({
+            project: 'app',
+            task: 'M1.3',
+            state: 'merged',
+            step: 'merged',
+            artifactDir: join(root, 'newer-run'),
+        });
+        const problems = diagnose();
+        expect(problems.map((p) => p.task)).toContain('M1.9');
+        const problem = problems.find((p) => p.kind === 'question');
         expect(problem).toMatchObject({
             id: 'app:M1.9',
             task: 'M1.9',

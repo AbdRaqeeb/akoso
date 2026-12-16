@@ -4,6 +4,7 @@ import { configDir, readJson, writeJsonAtomic } from '@akoso/shared';
 import { defaultSettings } from './defaults';
 import { type ConfigWriteOptions, recordConfigChange } from './history';
 import { deepMerge } from './merge';
+import { validatePlugins } from './plugins';
 import { configError } from './registry';
 import type { Settings } from './types';
 
@@ -33,6 +34,7 @@ function normalizeSettings(settings: Settings): Settings {
     return {
         ...settings,
         telemetry: { otlp_endpoint: validateTelemetryEndpoint(settings.telemetry?.otlp_endpoint ?? '') },
+        plugins: validatePlugins(settings.plugins ?? [], 'plugins'),
     };
 }
 

@@ -5,6 +5,7 @@ export * from './history';
 export * from './init';
 export * from './json-style';
 export * from './merge';
+export * from './plugins';
 export * from './policy';
 export * from './project';
 export * from './registry';

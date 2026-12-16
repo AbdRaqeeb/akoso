@@ -3,6 +3,14 @@
  * `.agent/config.json`, so an aroom config imports almost unchanged.
  */
 
+export interface PluginConfig {
+    use: string;
+    options?: Record<string, unknown>;
+}
+
+/** A plugin entry in settings or project config: a package/path string or `{ use, options }`. */
+export type PluginEntry = string | PluginConfig;
+
 export interface AgentSpec {
     runner: string;
     model: string;
@@ -70,7 +78,7 @@ export interface ProjectConfig {
     preview: { command: string; url: string; port: number; cwd: string; env_script: boolean };
     /** Per-label review stages: label -> ordered named agents; `[]` skips verification. */
     policy: Record<string, string[]>;
-    plugins: { use: string; options?: Record<string, unknown> }[];
+    plugins: PluginEntry[];
 }
 
 /** A loaded config with the fields resolved for this machine. */
@@ -111,5 +119,5 @@ export interface Settings {
     /** Automatic and manual pruning of old run artifacts. */
     retention: RetentionSettings;
     telemetry: TelemetrySettings;
-    plugins: { use: string; options?: Record<string, unknown> }[];
+    plugins: PluginEntry[];
 }

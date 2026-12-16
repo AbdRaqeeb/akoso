@@ -216,6 +216,23 @@ describe('init and project config', () => {
         expect({ ...after, agents: before.agents }).toEqual(before);
     });
 
+    test('project plugins accept string and object entries and validate bad ones', () => {
+        const repo = makeRepo(box.root, 'plugins');
+        const result = initProject(db, repo);
+        expect(result.config.plugins).toEqual([]);
+        expect(JSON.parse(readFileSync(configPath(repo), 'utf8')).plugins).toEqual([]);
+        const cfg = setConfigKey(repo, 'plugins', [
+            '@akoso/plugin-example',
+            { use: '@scope/p', options: { enabled: true } },
+        ]);
+        expect(cfg.plugins).toEqual([
+            { use: '@akoso/plugin-example' },
+            { use: '@scope/p', options: { enabled: true } },
+        ]);
+        expect(() => setConfigKey(repo, 'plugins', [{ use: 'x', options: [] }])).toThrow();
+        expect(() => setConfigKey(repo, 'plugins', 'nope')).toThrow();
+    });
+
     test('session_max_age_min defaults to 24 hours and a config file overrides it', () => {
         const repo = makeRepo(box.root, 'sessions');
         initProject(db, repo);
