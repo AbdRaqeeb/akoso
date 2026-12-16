@@ -534,6 +534,30 @@ export const MIGRATIONS: Migration[] = [
         CREATE INDEX routines_enabled ON routines(enabled);
         `,
     },
+    {
+        version: 12,
+        sql: `
+        -- Budgets (T25): a monthly USD cap for an agent (global by name),
+        -- a project (by name) or a portfolio (key; 'default' today). Warned
+        -- and exceeded periods (UTC YYYY-MM) make threshold notices once per
+        -- month. Approvals of kind 'budget' record overrides for a period.
+        CREATE TABLE budgets (
+            id              INTEGER PRIMARY KEY,
+            scope           TEXT NOT NULL CHECK (scope IN ('agent','project','portfolio')),
+            target          TEXT NOT NULL,
+            monthly_cap_usd REAL NOT NULL CHECK (monthly_cap_usd > 0),
+            enabled         INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0, 1)),
+            warned_period   TEXT,
+            exceeded_period TEXT,
+            created_by      TEXT,
+            updated_by      TEXT,
+            created_at      TEXT NOT NULL,
+            updated_at      TEXT NOT NULL,
+            UNIQUE (scope, target)
+        );
+        CREATE INDEX budgets_scope ON budgets(scope, enabled);
+        `,
+    },
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.at(-1)?.version ?? 0;

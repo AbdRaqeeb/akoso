@@ -22,6 +22,8 @@ export interface Cost {
 /** Filters for cost queries. `from`/`to` are inclusive UTC dates (YYYY-MM-DD). */
 export interface CostFilter {
     project?: string;
+    /** Only cost rows attributed to this agent name (covers agent budgets). */
+    agent?: string;
     projects?: string[];
     task?: string;
     from?: string;

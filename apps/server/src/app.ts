@@ -37,6 +37,11 @@
  *   GET    /api/sessions /api/sessions/:id            external agent sessions (read-only)
  *   GET    /api/activity /api/git /api/settings       dashboard pages
  *   GET    /api/costs?project=&by=&from=&to=          cost totals, breakdown, monthly series
+ *   GET    /api/budgets?project=                     monthly caps with spend, percent and state
+ *   POST   /api/budgets                              create or update a cap {scope,target,monthlyCapUsd}
+ *   PATCH  /api/budgets/:id                          {monthlyCapUsd, enabled}
+ *   DELETE /api/budgets/:id                          remove a budget
+ *   POST   /api/budgets/:id/override                 request a budget override approval
  *   GET    /api/changes                               server-sent events: "change" on any write
  */
 
@@ -189,6 +194,7 @@ export function createApplication(opts: ApplicationOptions): Server {
     httpServices.sessionsHttpService(server).registerSessionRoutes(router);
     httpServices.activityHttpService(server).registerActivityRoutes(router);
     httpServices.costsHttpService(server).registerCostRoutes(router);
+    httpServices.budgetsHttpService(server).registerBudgetRoutes(router);
     httpServices.gitHttpService(server).registerGitRoutes(router);
     httpServices.settingsHttpService(server).registerSettingsRoutes(router);
     httpServices.changesHttpService(server).registerChangesRoutes(router);

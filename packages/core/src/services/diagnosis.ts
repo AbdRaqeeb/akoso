@@ -11,8 +11,10 @@ import type { ResolvedProject } from '@akoso/config';
 import type { Database } from '@akoso/db';
 import { branchExists, currentBranch, git, isClean, predictConflicts, worktreeExists } from '@akoso/git';
 import { appError, dataDir, parseIso, pidAlive, tail } from '@akoso/shared';
+import { newAgentRepository } from '../repositories/agent';
 import { newIssueRepository } from '../repositories/issue';
 import { newRunRepository } from '../repositories/run';
+import { type BudgetStatus, DEFAULT_PORTFOLIO } from '../types/budget';
 import type {
     DiagnosedCheck,
     Problem,
@@ -24,6 +26,7 @@ import type {
 } from '../types/diagnosis';
 import type { Issue } from '../types/issue';
 import type { Run } from '../types/run';
+import { newBudgetServiceFromDb } from './budget';
 import { ACTIVE_STATES } from './pipeline';
 import { readPushState } from './push-state';
 import { readEvents } from './run';
@@ -53,6 +56,8 @@ export const ACTION_LABELS: Record<ProblemAction, string> = {
     'commit-base': 'Commit changes',
     push: 'Retry push',
     stop: 'Stop',
+    'raise-cap': 'Raise cap',
+    'override-once': 'Override once',
     open: 'Open run',
 };
 
@@ -545,6 +550,61 @@ function blockedEntries(issues: Issue[], runs: Run[]): Map<string, ProblemBlocke
     return blocked;
 }
 
+function budgetProblem(name: string, status: BudgetStatus): Problem {
+    const scope = status.scope;
+    const label =
+        scope === 'project'
+            ? `project ${status.target}`
+            : scope === 'agent'
+              ? `agent ${status.target}`
+              : `portfolio ${status.target}`;
+    const task =
+        scope === 'project'
+            ? '__budget__'
+            : scope === 'portfolio'
+              ? '__budget_portfolio__'
+              : `__budget_agent__:${status.target}`;
+    const exceeded = status.state === 'exceeded';
+    const spent = `$${status.spendUsd.toFixed(2)}`;
+    const cap = `$${status.capUsd.toFixed(2)}`;
+    const percent = `${status.percent}%`;
+    const headline = exceeded
+        ? `Budget exceeded: ${label} reached its monthly cap`
+        : `Budget warning: ${label} is at ${percent}`;
+    const summary = exceeded
+        ? `The ${label} has spent ${spent} of its ${cap} monthly budget in ${status.period} (${percent}). New work in this scope is paused until you raise the cap or approve an override.`
+        : `The ${label} has spent ${spent} of its ${cap} monthly budget in ${status.period} (${percent}). New work is not paused yet.`;
+    const next = exceeded
+        ? 'Raise the monthly cap, or request a one-time override (it goes through approvals).'
+        : 'Raise the monthly cap or wait for next month, or new work will pause at 100%.';
+    const actions: ProblemAction[] = exceeded ? ['raise-cap', 'override-once'] : ['raise-cap'];
+    return {
+        id: `${name}:${task}`,
+        project: name,
+        task,
+        kind: 'budget',
+        state: exceeded ? 'exceeded' : 'warning',
+        headline,
+        summary,
+        next,
+        actions,
+        primary: 'raise-cap',
+        excerpt: `scope: ${scope} · target: ${status.target} · period: ${status.period} · spend: ${spent} · cap: ${cap} · ${percent}`,
+        since: null,
+        hasRun: false,
+        budget: {
+            budgetId: status.id,
+            scope,
+            target: status.target,
+            period: status.period,
+            spendUsd: status.spendUsd,
+            capUsd: status.capUsd,
+            percent: status.percent,
+            state: exceeded ? 'exceeded' : 'warning',
+        },
+    };
+}
+
 export function diagnoseProject(input: DiagnoseProjectInput): Problem[] {
     const { db, project } = input;
     const name = project.project;
@@ -642,12 +702,29 @@ export function diagnoseProject(input: DiagnoseProjectInput): Problem[] {
         });
     }
 
+    const relevantAgents = new Set<string>();
+    for (const issue of issues) {
+        if (issue.assignee?.trim()) relevantAgents.add(issue.assignee.trim());
+    }
+    for (const agent of newAgentRepository({ DB: db }).list(name)) relevantAgents.add(agent.name);
+    const budgetStatuses = newBudgetServiceFromDb({ DB: db }).status(nowMs);
+    for (const budget of budgetStatuses) {
+        if (!budget.enabled) continue;
+        if (budget.state !== 'warning' && budget.state !== 'exceeded') continue;
+        const matches =
+            (budget.scope === 'project' && budget.target === name) ||
+            (budget.scope === 'portfolio' && budget.target === DEFAULT_PORTFOLIO) ||
+            (budget.scope === 'agent' && relevantAgents.has(budget.target));
+        if (matches) problems.push(budgetProblem(name, budget));
+    }
+
     const order: Partial<Record<ProblemKind, number>> = {
         question: 0,
         'merge-conflict': 0,
         'dirty-base': 1,
         'verification-failed': 2,
         'checks-failed': 3,
+        budget: 4,
     };
     problems.sort(
         (a, b) =>
@@ -699,6 +776,15 @@ function fullProblem(input: DiagnoseProjectInput, problem: Problem, run: Run | u
     }
     if (problem.blocked) {
         addSection(sections, 'Why the supervisor blocked it', problem.blocked.reason, 'code');
+    }
+    if (problem.kind === 'budget' && problem.budget) {
+        const b = problem.budget;
+        addSection(
+            sections,
+            'Budget details',
+            `scope: ${b.scope}\ntarget: ${b.target}\nperiod: ${b.period}\nspend: $${b.spendUsd.toFixed(2)}\ncap: $${b.capUsd.toFixed(2)}\npercent: ${b.percent}%\nstate: ${b.state}`,
+            'code'
+        );
     }
 
     if (run) {

@@ -2,6 +2,7 @@ import type { AccessRepository } from './access';
 import type { ActivityRepository } from './activity';
 import type { AgentRepository } from './agent';
 import type { ApprovalRepository } from './approval';
+import type { BudgetRepository } from './budget';
 import type { ChatRepository } from './chat';
 import type { CommentRepository } from './comment';
 import type { CostRepository } from './cost';
@@ -15,6 +16,7 @@ export interface Repository {
     access: AccessRepository;
     agents: AgentRepository;
     approvals: ApprovalRepository;
+    budgets: BudgetRepository;
     goals: GoalRepository;
     issue: IssueRepository;
     run: RunRepository;

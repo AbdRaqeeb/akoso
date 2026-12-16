@@ -11,6 +11,7 @@ import {
     diagnoseAll,
     diagnoseProject,
     getProblem,
+    isInstanceAdmin,
     mergeTask,
     newRunRepository,
     type PipelineContext,
@@ -144,6 +145,9 @@ export function problemsHttpService(server: Server) {
                     runsRoot: (project) => projectRunsRoot(server, project.project),
                 });
             }
+            if (!isInstanceAdmin(user)) {
+                data = data.filter((problem) => problem.kind !== 'budget' || problem.budget?.scope === 'project');
+            }
             return successResponse(context, HttpStatusCode.Ok, 'Problems listed', data);
         } catch (error) {
             return serverErrorResponse(context, '[ProblemsHttpService][List]', error);
@@ -154,7 +158,14 @@ export function problemsHttpService(server: Server) {
         try {
             const { project: name, id } = parseProblemId(context.req.param('id') ?? '');
             const project = projectFor(server, context, name, 'view');
-            const data = problemDetail(diagnoseInput(project), id);
+            const user = currentUser(context);
+            const input = diagnoseInput(project);
+            const found = getProblem(input, id);
+            if (!found) throw bad(`no problem ${id}`, HttpStatusCode.NotFound);
+            if (found.kind === 'budget' && found.budget?.scope !== 'project' && !isInstanceAdmin(user)) {
+                throw bad(`no problem ${id}`, HttpStatusCode.NotFound);
+            }
+            const data = problemDetail(input, id);
             return successResponse(context, HttpStatusCode.Ok, 'Problem found', data);
         } catch (error) {
             return serverErrorResponse(context, '[ProblemsHttpService][Get]', error);
@@ -236,6 +247,64 @@ export function problemsHttpService(server: Server) {
             if (!problem) throw bad(`no problem ${id}`, HttpStatusCode.NotFound);
             if (!problem.actions.includes(choice)) {
                 throw bad(`action ${choice} is not available for this problem`);
+            }
+            if (choice === 'raise-cap' || choice === 'override-once') {
+                const user = currentUser(context);
+                const info = problem.budget;
+                if (!info) throw bad(`problem ${id} has no budget details`);
+                if (info.scope === 'project') {
+                    server.access.assertCan(user, name, 'settings');
+                } else if (!isInstanceAdmin(user)) {
+                    throw bad('only an instance admin can manage agent or portfolio budgets', HttpStatusCode.Forbidden);
+                }
+                const actor = actorId(server, context);
+                if (choice === 'raise-cap') {
+                    const cap = parsed.data.monthlyCapUsd ?? parsed.data.amount;
+                    if (cap === undefined) throw bad('a new monthly cap (amount) is required');
+                    const updated = server.services.budget.update(info.budgetId, { monthlyCapUsd: cap }, actor);
+                    server.repo.activity.create({
+                        project: name,
+                        task: null,
+                        actor,
+                        kind: 'budget.cap_raised',
+                        message: `raised the ${info.scope} budget for ${info.target} to $${updated.monthlyCapUsd.toFixed(2)}/month`,
+                        data: {
+                            budgetId: updated.id,
+                            scope: updated.scope,
+                            target: updated.target,
+                            monthlyCapUsd: updated.monthlyCapUsd,
+                        },
+                    });
+                    server.feed.check(true);
+                    const status = server.services.budget.status().find((item) => item.id === updated.id) ?? null;
+                    return successResponse(context, HttpStatusCode.Ok, 'Budget cap raised', {
+                        ok: true,
+                        action: choice,
+                        budget: updated,
+                        status,
+                    });
+                }
+                const approval = server.services.budget.requestOverride(info.budgetId, actor);
+                server.repo.activity.create({
+                    project: name,
+                    task: null,
+                    actor,
+                    kind: 'budget.override_requested',
+                    message: `requested an override for the ${info.scope} budget ${info.target} (${info.period})`,
+                    data: {
+                        budgetId: info.budgetId,
+                        scope: info.scope,
+                        target: info.target,
+                        period: info.period,
+                        approvalId: approval.id,
+                    },
+                });
+                server.feed.check(true);
+                return successResponse(context, HttpStatusCode.Ok, 'Override requested', {
+                    ok: true,
+                    action: choice,
+                    approval,
+                });
             }
             server.access.assertCan(currentUser(context), name, choice === 'unblock' ? 'edit_issue' : 'run');
             const label = choice;

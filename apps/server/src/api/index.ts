@@ -1,6 +1,7 @@
 export * from './activity';
 export * from './agents';
 export * from './auth';
+export * from './budgets';
 export * from './changes';
 export * from './chat';
 export * from './conflicts';

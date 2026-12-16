@@ -4,6 +4,8 @@ import { api } from './api';
 import { canProject, isInstanceAdmin, type ProjectAction, roleFor } from './permissions';
 import { toast } from './toast';
 import type {
+    BudgetScope,
+    BudgetStatus,
     CostGroupBy,
     CostTotals,
     Issue,
@@ -31,6 +33,7 @@ export const keys = {
     invite: (token: string) => ['invite', token] as const,
     reset: (token: string) => ['reset', token] as const,
     projects: ['projects'] as const,
+    budgets: ['budgets'] as const,
     goals: ['goals'] as const,
     goal: (id: number) => ['goal', id] as const,
     routines: ['routines'] as const,
@@ -445,6 +448,70 @@ export const useCosts = (query: { project?: string; by?: CostGroupBy; from?: str
         queryFn: () => api.costs(query),
     });
 
+export const useBudgets = () =>
+    useQuery({
+        queryKey: keys.budgets,
+        queryFn: () => api.budgets(),
+    });
+
+/** Create or update a budget cap; refreshes the bars, problems and costs. */
+export function useSaveBudget() {
+    const client = useQueryClient();
+    return useMutation({
+        mutationFn: (input: {
+            id?: number;
+            scope: BudgetScope;
+            target: string;
+            monthlyCapUsd: number;
+            enabled?: boolean;
+        }) =>
+            input.id !== undefined
+                ? api.updateBudget(input.id, {
+                      monthlyCapUsd: input.monthlyCapUsd,
+                      ...(input.enabled === undefined ? {} : { enabled: input.enabled }),
+                  })
+                : api.setBudget({
+                      scope: input.scope,
+                      target: input.target,
+                      monthlyCapUsd: input.monthlyCapUsd,
+                      ...(input.enabled === undefined ? {} : { enabled: input.enabled }),
+                  }),
+        onSuccess: (_status, input) => {
+            toast(input.id !== undefined ? 'Budget cap updated' : 'Budget saved');
+            void client.invalidateQueries({ queryKey: keys.budgets });
+            void client.invalidateQueries({ queryKey: ['problems'] });
+            void client.invalidateQueries({ queryKey: ['costs'] });
+        },
+        onError: (error) => toast(error.message, true),
+    });
+}
+
+export function useDeleteBudget() {
+    const client = useQueryClient();
+    return useMutation({
+        mutationFn: (id: number) => api.removeBudget(id),
+        onSuccess: () => {
+            toast('Budget removed');
+            void client.invalidateQueries({ queryKey: keys.budgets });
+            void client.invalidateQueries({ queryKey: ['problems'] });
+        },
+        onError: (error) => toast(error.message, true),
+    });
+}
+
+export function useOverrideBudget() {
+    const client = useQueryClient();
+    return useMutation({
+        mutationFn: (id: number) => api.overrideBudget(id),
+        onSuccess: () => {
+            toast('Override requested — pending approval');
+            void client.invalidateQueries({ queryKey: keys.budgets });
+            void client.invalidateQueries({ queryKey: ['problems'] });
+        },
+        onError: (error) => toast(error.message, true),
+    });
+}
+
 /** One issue's total cost and tokens (from the project's issue breakdown). */
 export const useIssueCost = (project: string | undefined, key: string | undefined) =>
     useQuery({
@@ -584,13 +651,16 @@ export function useProblemAction() {
             action: ProblemAction;
             note?: string;
             message?: string;
+            amount?: number;
             label?: string;
         }) => {
-            const result = await api.problemAction(vars.id, vars.action, vars.note, vars.message);
+            const result = await api.problemAction(vars.id, vars.action, vars.note, vars.message, vars.amount);
             return { ...result, label: vars.label };
         },
         onSuccess: (res) => {
-            toast(res.label ? `${res.label} requested` : 'Action started');
+            if (res.action === 'override-once') toast('Override requested — pending approval');
+            else if (res.action === 'raise-cap') toast('Budget cap raised');
+            else toast(res.label ? `${res.label} requested` : 'Action started');
             void client.invalidateQueries();
         },
         onError: (error) => toast(error.message, true),

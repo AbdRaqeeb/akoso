@@ -12,6 +12,7 @@ import { access } from './commands/access';
 import { adapters } from './commands/adapters';
 import { agent } from './commands/agent';
 import { agents } from './commands/agents';
+import { budget } from './commands/budget';
 import { comment } from './commands/comment';
 import { config } from './commands/config';
 import { costs } from './commands/costs';
@@ -96,6 +97,10 @@ const COMMANDS: Record<string, Command> = {
     costs: {
         run: costs,
         help: 'costs [-p P] [--by agent|issue|project|model|month] [--from DATE] [--to DATE] [--json]  Cost totals',
+    },
+    budget: {
+        run: budget,
+        help: 'budget set|list|remove          Monthly USD caps for agents, projects and portfolios',
     },
     adapters: { run: adapters, help: 'adapters                    List runners and task sources' },
     doctor: { run: doctor, help: 'doctor                      Check database, git, bash, runners, projects' },

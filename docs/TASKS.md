@@ -22,10 +22,11 @@ Rules for every task:
 
 ## State when this was written
 
-- T1–T24 and T7b are done and on `main`: Phases 0–2 complete (goals, lead agent plans,
-  heartbeats and routines with cron + HMAC webhooks).
-- Next is Phase 3 (Control): T25–T28 (budgets, approvals, execution policy, config
-  history) in order, starting with T25.
+- T1–T25 and T7b are done and on `main`: Phases 0–2 complete; Phase 3 has budgets
+  (monthly caps, 80%/100% warnings/blocking, overrides through approvals, costs budget
+  bars).
+- Next are T26–T28 (approvals, execution policy, config history) in order, starting
+  with T26.
 
 ---
 
@@ -758,7 +759,7 @@ Tests use a mock runner that emits a JSON plan.
 
 ## Phase 3: Control
 
-## T25. Budgets (P3.1)
+## T25. Budgets (P3.1) — DONE
 
 - Table `budgets` (scope: agent, project or portfolio; monthly cap in USD).
 - At 80%: an activity entry, an inbox warning, and a `budget.warning` event.

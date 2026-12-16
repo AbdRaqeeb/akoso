@@ -6,6 +6,7 @@ import type { Services } from '../types/service';
 import { newAccessService } from './access';
 import { newAgentService } from './agent';
 import { newApprovalService } from './approval';
+import { newBudgetService } from './budget';
 import { newCostService } from './cost';
 import { newGoalService } from './goal';
 import { newIssueService } from './issue';
@@ -18,6 +19,7 @@ export * from './access';
 export * from './agent';
 export * from './agent-tools';
 export * from './approval';
+export * from './budget';
 export * from './chat';
 export * from './conflict';
 export * from './cost';
@@ -56,6 +58,13 @@ export function createServices(repo: Repository, deps: ServiceDependencies): Ser
         access,
         agents: newAgentService({ agents: repo.agents }),
         approvals: newApprovalService({ approvals: repo.approvals, bus: deps.bus }),
+        budget: newBudgetService({
+            budgets: repo.budgets,
+            cost: repo.cost,
+            approvals: repo.approvals,
+            activity: repo.activity,
+            bus: deps.bus,
+        }),
         cost: newCostService(repo),
         goals: newGoalService(repo),
         issue: newIssueService(repo, deps),

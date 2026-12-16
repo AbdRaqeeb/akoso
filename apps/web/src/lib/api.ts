@@ -2,7 +2,10 @@ import type {
     ActivityEvent,
     Agent,
     ApiKeySummary,
+    Approval,
     ApprovePlanResult,
+    BudgetScope,
+    BudgetStatus,
     ChatSendResult,
     ChatView,
     Comment,
@@ -194,11 +197,12 @@ export const api = {
     problems: (project?: string) =>
         request<Problem[]>('GET', `/api/problems${project ? `?project=${enc(project)}` : ''}`),
     problem: (id: string) => request<ProblemDetail>('GET', `/api/problems/${enc(id)}`),
-    problemAction: (id: string, action: ProblemAction, note?: string, message?: string) =>
+    problemAction: (id: string, action: ProblemAction, note?: string, message?: string, amount?: number) =>
         request<{ ok: true; action: ProblemAction }>('POST', `/api/problems/${enc(id)}/action`, {
             action,
             ...(note === undefined ? {} : { note }),
             ...(message === undefined ? {} : { message }),
+            ...(amount === undefined ? {} : { amount }),
         }),
     conflictStatus: (project: string, key: string) => request<ConflictStatus>('GET', conflictsPath(project, key)),
     conflictFile: (project: string, key: string, path: string) =>
@@ -245,6 +249,14 @@ export const api = {
         const q = params.toString();
         return request<CostReport>('GET', `/api/costs${q ? `?${q}` : ''}`);
     },
+    budgets: (project?: string) =>
+        request<BudgetStatus[]>('GET', `/api/budgets${project ? `?project=${enc(project)}` : ''}`),
+    setBudget: (input: { scope: BudgetScope; target: string; monthlyCapUsd: number; enabled?: boolean }) =>
+        request<BudgetStatus>('POST', '/api/budgets', input),
+    updateBudget: (id: number, patch: { monthlyCapUsd?: number; enabled?: boolean }) =>
+        request<BudgetStatus>('PATCH', `/api/budgets/${id}`, patch),
+    removeBudget: (id: number) => request<{ removed: true }>('DELETE', `/api/budgets/${id}`),
+    overrideBudget: (id: number) => request<Approval>('POST', `/api/budgets/${id}/override`, {}),
     activity: (project?: string, limit = 300) => {
         const params = new URLSearchParams({ limit: String(limit) });
         if (project) params.set('project', project);

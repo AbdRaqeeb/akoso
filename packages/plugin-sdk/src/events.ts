@@ -10,7 +10,29 @@ export type AkosoEvent =
     | { type: 'run.finished'; project: string; task: string; runId: number; state: string; costUsd: number }
     | { type: 'merge.completed'; project: string; task: string; commit: string }
     | { type: 'approval.requested'; id: number; project?: string; kind: string; subject: string }
-    | { type: 'approval.decided'; id: number; status: string };
+    | { type: 'approval.decided'; id: number; status: string }
+    | {
+          type: 'budget.warning';
+          budgetId: number;
+          scope: 'agent' | 'project' | 'portfolio';
+          target: string;
+          project?: string;
+          period: string;
+          spendUsd: number;
+          capUsd: number;
+          percent: number;
+      }
+    | {
+          type: 'budget.exceeded';
+          budgetId: number;
+          scope: 'agent' | 'project' | 'portfolio';
+          target: string;
+          project?: string;
+          period: string;
+          spendUsd: number;
+          capUsd: number;
+          percent: number;
+      };
 
 export type EventType = AkosoEvent['type'];
 export type EventOf<T extends EventType> = Extract<AkosoEvent, { type: T }>;

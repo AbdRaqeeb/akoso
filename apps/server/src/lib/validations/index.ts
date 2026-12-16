@@ -72,10 +72,14 @@ export const problemActionSchema = z.object({
         'commit-base',
         'push',
         'stop',
+        'raise-cap',
+        'override-once',
         'open',
     ]),
     note: z.string().optional(),
     message: z.string().optional(),
+    amount: z.number().finite().positive('amount must be positive').optional(),
+    monthlyCapUsd: z.number().finite().positive('monthlyCapUsd must be positive').optional(),
 });
 
 export const conflictActionSchema = z.object({
@@ -163,4 +167,22 @@ export const costQuerySchema = z
     .refine((value) => !value.from || !value.to || value.from <= value.to, {
         message: 'from must not be after to',
         path: ['from'],
+    });
+
+const budgetScope = z.enum(['agent', 'project', 'portfolio']);
+
+export const budgetCreateSchema = z.object({
+    scope: budgetScope,
+    target: z.string().trim().min(1, 'target is required'),
+    monthlyCapUsd: z.number().finite().positive('monthlyCapUsd must be positive'),
+    enabled: z.boolean().optional(),
+});
+
+export const budgetPatchSchema = z
+    .object({
+        monthlyCapUsd: z.number().finite().positive('monthlyCapUsd must be positive').optional(),
+        enabled: z.boolean().optional(),
+    })
+    .refine((value) => value.monthlyCapUsd !== undefined || value.enabled !== undefined, {
+        message: 'a monthlyCapUsd or enabled change is required',
     });

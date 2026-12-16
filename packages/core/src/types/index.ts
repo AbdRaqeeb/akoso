@@ -3,6 +3,7 @@ export * from './activity';
 export * from './agent';
 export * from './agent-tools';
 export * from './approval';
+export * from './budget';
 export * from './chat';
 export * from './comment';
 export * from './conflict';

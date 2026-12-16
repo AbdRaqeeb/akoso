@@ -16,7 +16,7 @@ import {
 } from '@/lib/problems';
 import type { Problem, ProblemAction, ProblemDetail } from '@/lib/types';
 import { Markdown } from './markdown';
-import { Badge, Button, cx, IconButton, SheetClose, SideSheet, Skeleton, Textarea } from './ui';
+import { Badge, Button, cx, IconButton, Input, SheetClose, SideSheet, Skeleton, Textarea } from './ui';
 
 type ButtonVariant = 'primary' | 'secondary' | 'danger';
 
@@ -49,14 +49,18 @@ function ActionButtons({
     const mutate = useProblemAction();
     const [answering, setAnswering] = useState(false);
     const [answer, setAnswer] = useState('');
+    const [capOpen, setCapOpen] = useState(false);
+    const [capAmount, setCapAmount] = useState('');
     const actions = visibleProblemActions(problem, can).filter((action) => showOpen || action !== 'open');
     if (!actions.length) return null;
     const question = problem.kind === 'question';
     const replyOpen = question ? actions.includes('answer') : answering;
+    const cap = Number(capAmount);
+    const capValid = Number.isFinite(cap) && cap > 0;
 
     const labelOf = (action: ProblemAction) => labels?.[action] ?? PROBLEM_ACTION_LABEL[action];
-    const go = (action: ProblemAction, note?: string) => {
-        mutate.mutate({ id: problem.id, action, note, label: labelOf(action) });
+    const go = (action: ProblemAction, note?: string, amount?: number) => {
+        mutate.mutate({ id: problem.id, action, note, amount, label: labelOf(action) });
     };
 
     return (
@@ -92,6 +96,10 @@ function ActionButtons({
                                 }
                                 if (action === 'answer') {
                                     setAnswering(question ? true : (value) => !value);
+                                    return;
+                                }
+                                if (action === 'raise-cap') {
+                                    setCapOpen((open) => !open);
                                     return;
                                 }
                                 go(action);
@@ -133,6 +141,39 @@ function ActionButtons({
                         busy={mutate.isPending && mutate.variables?.action === 'answer'}
                     >
                         Send answer
+                    </Button>
+                </form>
+            )}
+            {capOpen && actions.includes('raise-cap') && (
+                <form
+                    className='mt-2 flex flex-col gap-2 sm:flex-row sm:items-end'
+                    onSubmit={(event) => {
+                        event.preventDefault();
+                        if (!capValid) return;
+                        go('raise-cap', undefined, cap);
+                        setCapAmount('');
+                        setCapOpen(false);
+                    }}
+                >
+                    <Input
+                        type='number'
+                        min='0.01'
+                        step='0.01'
+                        inputMode='decimal'
+                        value={capAmount}
+                        onChange={(event) => setCapAmount(event.target.value)}
+                        placeholder='New monthly cap (USD)'
+                        aria-label='New monthly cap (USD)'
+                        className='h-9 min-w-0 flex-1 sm:max-w-56'
+                    />
+                    <Button
+                        size='sm'
+                        type='submit'
+                        variant='primary'
+                        disabled={!capValid}
+                        busy={mutate.isPending && mutate.variables?.action === 'raise-cap'}
+                    >
+                        Save cap
                     </Button>
                 </form>
             )}

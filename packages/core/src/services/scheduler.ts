@@ -14,6 +14,7 @@ import { cronMatches, dataDir, logger, newestMtime, nowIso, parseIso, pidAlive }
 import { newActivityRepository } from '../repositories/activity';
 import { lockIsStale } from '../repositories/issue';
 import { newRunRepository } from '../repositories/run';
+import { DEFAULT_PORTFOLIO } from '../types/budget';
 import { pipelineErrorKind } from '../types/errors';
 import type { HeartbeatDue } from '../types/heartbeat';
 import type { Issue } from '../types/issue';
@@ -21,6 +22,7 @@ import type { PipelineContext, RunState, RunTaskOptions } from '../types/pipelin
 import type { Routine } from '../types/routine';
 import type { Run } from '../types/run';
 import type { Scheduler, SchedulerLoader, SchedulerOptions } from '../types/scheduler';
+import { newBudgetServiceFromDb } from './budget';
 import { newHeartbeatService } from './heartbeat';
 import { newIssueServiceFromDb } from './issue';
 import { ACTIVE_STATES, ISSUE_STATUS_FOR, isTransient, mergeTask, runTask, verifyTask, worktreeFor } from './pipeline';
@@ -193,13 +195,21 @@ export function newScheduler(load: SchedulerLoader, opts: SchedulerOptions = {})
             }
         }
 
-        if (claimAnswers(ctx, skip)) did = true;
-        if (autoRequeue(ctx, now)) did = true;
-        if (await mergeOne(ctx, skip)) did = true;
-        if (fillVerifiers(ctx, now, skip)) did = true;
-        if (fireRoutines(ctx, now)) did = true;
-        if (fillBuilders(ctx, now, skip)) did = true;
-        if (fireHeartbeats(ctx, now)) did = true;
+        const budgets = newBudgetServiceFromDb({ DB: ctx.db, bus: ctx.bus });
+        const nowDate = new Date(now);
+        const evaluation = budgets.evaluate(nowDate);
+        if (evaluation.warnings.length || evaluation.exceeded.length) did = true;
+        const projectBlocked =
+            budgets.isOverBudget('project', ctx.project.project, nowDate) ||
+            budgets.isOverBudget('portfolio', DEFAULT_PORTFOLIO, nowDate);
+
+        if (claimAnswers(ctx, skip, projectBlocked, budgets, nowDate)) did = true;
+        if (autoRequeue(ctx, now, projectBlocked, budgets, nowDate)) did = true;
+        if (await mergeOne(ctx, skip, projectBlocked)) did = true;
+        if (fillVerifiers(ctx, now, skip, projectBlocked)) did = true;
+        if (fireRoutines(ctx, now, projectBlocked, budgets, nowDate)) did = true;
+        if (fillBuilders(ctx, now, skip, projectBlocked, budgets, nowDate)) did = true;
+        if (fireHeartbeats(ctx, now, projectBlocked, budgets, nowDate)) did = true;
         if (await maybePush(ctx, now)) did = true;
         return did;
     }
@@ -460,7 +470,14 @@ export function newScheduler(load: SchedulerLoader, opts: SchedulerOptions = {})
         };
     }
 
-    function autoRequeue(ctx: PipelineContext, nowMs: number): boolean {
+    function autoRequeue(
+        ctx: PipelineContext,
+        nowMs: number,
+        projectBlocked: boolean,
+        budgets: ReturnType<typeof newBudgetServiceFromDb>,
+        nowDate: Date
+    ): boolean {
+        if (projectBlocked) return false;
         let did = false;
         const limit = Number(ctx.project.limits.requeue_attempts ?? 0);
         const issues = newIssueServiceFromDb({ DB: ctx.db, bus: ctx.bus });
@@ -469,6 +486,9 @@ export function newScheduler(load: SchedulerLoader, opts: SchedulerOptions = {})
             .sort(compareOldest);
         for (const run of candidates) {
             if (lanes.has(run.task) || run.data.gave_up) continue;
+            const issue = issues.get(ctx.project.project, run.task);
+            const assignee = issue?.assignee?.trim();
+            if (assignee && budgets.isOverBudget('agent', assignee, nowDate)) continue;
             const retryAt = parseIso(typeof run.data.retry_after === 'string' ? run.data.retry_after : null);
             if (retryAt !== null && retryAt * 1000 > nowMs) continue;
             const attempts = Number(run.data.requeue_count ?? 0);
@@ -510,7 +530,6 @@ export function newScheduler(load: SchedulerLoader, opts: SchedulerOptions = {})
                 runs.update(run.id, {
                     data: { gave_up: true, gave_up_at: at, gave_up_reason: reason.slice(0, 1000) },
                 });
-                const issue = issues.get(ctx.project.project, run.task);
                 if (issue && issue.status !== 'done' && issue.status !== 'cancelled') {
                     issues.update(
                         ctx.project.project,
@@ -539,7 +558,8 @@ export function newScheduler(load: SchedulerLoader, opts: SchedulerOptions = {})
         return Boolean(issue && issue.status !== 'done' && issue.status !== 'cancelled');
     }
 
-    async function mergeOne(ctx: PipelineContext, skip: Set<string>): Promise<boolean> {
+    async function mergeOne(ctx: PipelineContext, skip: Set<string>, projectBlocked: boolean): Promise<boolean> {
+        if (projectBlocked) return false;
         if (!ctx.project.limits.auto_merge) return false;
         if ([...lanes.values()].some((lane) => lane.kind === 'merge')) return false;
         const candidates = latestRuns(ctx)
@@ -558,7 +578,8 @@ export function newScheduler(load: SchedulerLoader, opts: SchedulerOptions = {})
         return true;
     }
 
-    function fillVerifiers(ctx: PipelineContext, nowMs: number, skip: Set<string>): boolean {
+    function fillVerifiers(ctx: PipelineContext, nowMs: number, skip: Set<string>, projectBlocked: boolean): boolean {
+        if (projectBlocked) return false;
         const capacity = Math.max(0, Number(ctx.project.limits.verifiers ?? 0));
         let free = capacity - [...lanes.values()].filter((lane) => lane.kind === 'verifier').length;
         if (free <= 0) return false;
@@ -583,7 +604,14 @@ export function newScheduler(load: SchedulerLoader, opts: SchedulerOptions = {})
     }
 
     /** A human replied after a run asked a question: claim it and queue the same run to resume. */
-    function claimAnswers(ctx: PipelineContext, skip: Set<string>): boolean {
+    function claimAnswers(
+        ctx: PipelineContext,
+        skip: Set<string>,
+        projectBlocked: boolean,
+        budgets: ReturnType<typeof newBudgetServiceFromDb>,
+        nowDate: Date
+    ): boolean {
+        if (projectBlocked) return false;
         const issues = newIssueServiceFromDb({ DB: ctx.db, bus: ctx.bus });
         const all = latestRuns(ctx);
         const capacity = Math.max(0, Number(ctx.project.limits.builders ?? 0));
@@ -599,6 +627,8 @@ export function newScheduler(load: SchedulerLoader, opts: SchedulerOptions = {})
             if (free <= 0) break;
             const issue = issues.get(ctx.project.project, run.task);
             if (!issue || issue.status === 'done' || issue.status === 'cancelled') continue;
+            const assignee = issue.assignee?.trim();
+            if (assignee && budgets.isOverBudget('agent', assignee, nowDate)) continue;
             const worktree = run.worktree || worktreeFor(ctx.project, run.task);
             const branch = run.branch || branchFor(run.task);
             if (!worktreeExists(ctx.project.repo, worktree) || !branchExists(ctx.project.repo, branch)) continue;
@@ -612,15 +642,26 @@ export function newScheduler(load: SchedulerLoader, opts: SchedulerOptions = {})
         return did;
     }
 
-    function fillBuilders(ctx: PipelineContext, nowMs: number, skip: Set<string>): boolean {
+    function fillBuilders(
+        ctx: PipelineContext,
+        nowMs: number,
+        skip: Set<string>,
+        projectBlocked: boolean,
+        budgets: ReturnType<typeof newBudgetServiceFromDb>,
+        nowDate: Date
+    ): boolean {
+        if (projectBlocked) return false;
         const capacity = Math.max(0, Number(ctx.project.limits.builders ?? 0));
         let free = capacity - [...lanes.values()].filter((lane) => lane.kind === 'builder').length;
         if (free <= 0) return false;
         let did = false;
+        const issues = newIssueServiceFromDb({ DB: ctx.db, bus: ctx.bus });
         const fixing = latestRuns(ctx)
             .filter((run) => {
                 if (run.state !== 'fixing' || lanes.has(run.task) || skip.has(run.task)) return false;
                 if (!retryReady(run, nowMs) || issueLockedElsewhere(ctx, run.task)) return false;
+                const assignee = issues.get(ctx.project.project, run.task)?.assignee?.trim();
+                if (assignee && budgets.isOverBudget('agent', assignee, nowDate)) return false;
                 const worktree = run.worktree || worktreeFor(ctx.project, run.task);
                 const branch = run.branch || branchFor(run.task);
                 return worktreeExists(ctx.project.repo, worktree) || branchExists(ctx.project.repo, branch);
@@ -644,11 +685,12 @@ export function newScheduler(load: SchedulerLoader, opts: SchedulerOptions = {})
         }
         if (free <= 0) return did;
 
-        const issues = newIssueServiceFromDb({ DB: ctx.db, bus: ctx.bus });
         for (const issue of issues.ready(ctx.project.project)) {
             if (free <= 0) break;
             const key = issue.key;
             if (lanes.has(key) || skip.has(key)) continue;
+            const assignee = issue.assignee?.trim();
+            if (assignee && budgets.isOverBudget('agent', assignee, nowDate)) continue;
             if (issue.lockedBy && !lockIsStale(issue.lockedBy)) continue;
             const latest = latestRunFor(ctx, key);
             if (latest) {
@@ -690,7 +732,14 @@ export function newScheduler(load: SchedulerLoader, opts: SchedulerOptions = {})
     }
 
     /** Fire due cron routines once per matching minute; errors are logged and never stop the tick. */
-    function fireRoutines(ctx: PipelineContext, nowMs: number): boolean {
+    function fireRoutines(
+        ctx: PipelineContext,
+        nowMs: number,
+        projectBlocked: boolean,
+        budgets: ReturnType<typeof newBudgetServiceFromDb>,
+        nowDate: Date
+    ): boolean {
+        if (projectBlocked) return false;
         const service = newRoutineServiceFromDb({ DB: ctx.db, bus: ctx.bus });
         let routines: Routine[];
         try {
@@ -704,6 +753,8 @@ export function newScheduler(load: SchedulerLoader, opts: SchedulerOptions = {})
         let did = false;
         for (const routine of routines) {
             if (!routine.enabled) continue;
+            const assignee = routine.assignee?.trim();
+            if (assignee && budgets.isOverBudget('agent', assignee, nowDate)) continue;
             try {
                 if (!cronMatches(routine.cron, nowMs)) continue;
                 const result = service.trigger(routine.id, { source: 'cron', now: nowMs, actor: 'scheduler' });
@@ -733,7 +784,13 @@ export function newScheduler(load: SchedulerLoader, opts: SchedulerOptions = {})
     }
 
     /** Start due heartbeats (T23) in background lanes, capped so task builders keep their slots. */
-    function fireHeartbeats(ctx: PipelineContext, nowMs: number): boolean {
+    function fireHeartbeats(
+        ctx: PipelineContext,
+        nowMs: number,
+        projectBlocked: boolean,
+        budgets: ReturnType<typeof newBudgetServiceFromDb>,
+        nowDate: Date
+    ): boolean {
         const limit = Math.max(0, opts.heartbeatsPerTick ?? 1);
         if (limit === 0) return false;
         const service = newHeartbeatService({
@@ -741,7 +798,10 @@ export function newScheduler(load: SchedulerLoader, opts: SchedulerOptions = {})
             registry: ctx.registry,
             bus: ctx.bus,
             runsRoot: runsRootOf(ctx),
-            overBudget: opts.overBudget,
+            overBudget: (agent, project) =>
+                Boolean(opts.overBudget?.(agent, project)) ||
+                projectBlocked ||
+                budgets.isOverBudget('agent', agent.name, nowDate),
         });
         let due: HeartbeatDue[];
         try {

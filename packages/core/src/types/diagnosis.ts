@@ -18,6 +18,18 @@ export type ProblemKind =
     | 'missing-cli'
     | 'question';
 
+/** Budget details attached to a `budget` problem so actions can resolve the row. */
+export interface ProblemBudget {
+    budgetId: number;
+    scope: 'agent' | 'project' | 'portfolio';
+    target: string;
+    period: string;
+    spendUsd: number;
+    capUsd: number;
+    percent: number;
+    state: 'warning' | 'exceeded';
+}
+
 export type ProblemAction =
     | 'resolve'
     | 'agent-fix'
@@ -34,6 +46,8 @@ export type ProblemAction =
     | 'commit-base'
     | 'push'
     | 'stop'
+    | 'raise-cap'
+    | 'override-once'
     | 'open';
 
 export interface ProblemBlocked {
@@ -74,6 +88,7 @@ export interface Problem {
     question?: string;
     warning?: string;
     blocked?: ProblemBlocked;
+    budget?: ProblemBudget;
 }
 
 export interface ProblemDetail extends Problem {

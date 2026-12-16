@@ -20,6 +20,8 @@ export const PROBLEM_ACTION_LABEL: Record<ProblemAction, string> = {
     'commit-base': 'Commit changes',
     push: 'Retry push',
     stop: 'Stop',
+    'raise-cap': 'Raise cap',
+    'override-once': 'Override once',
     open: 'Open run',
 };
 
@@ -61,7 +63,10 @@ export function problemTone(kind: ProblemKind): Tone {
 }
 
 /** Where a problem's task lives; project-level blockers have no task key. */
-export function problemTaskLabel(problem: Pick<Problem, 'task' | 'kind'>): string {
+export function problemTaskLabel(problem: Pick<Problem, 'task' | 'kind' | 'budget'>): string {
+    if (problem.kind === 'budget') {
+        return problem.budget ? `${problem.budget.scope} · ${problem.budget.target}` : 'budget';
+    }
     if (problem.task) return problem.task;
     return problem.kind === 'dirty-base' ? 'main checkout' : 'project';
 }
@@ -70,6 +75,7 @@ export function problemTaskLabel(problem: Pick<Problem, 'task' | 'kind'>): strin
 export function problemActionPermission(action: ProblemAction): ProjectAction | null {
     if (action === 'open') return null;
     if (action === 'unblock') return 'edit_issue';
+    if (action === 'raise-cap' || action === 'override-once') return 'settings';
     return 'run';
 }
 
@@ -91,7 +97,9 @@ export function conflictResolverPath(problem: Pick<Problem, 'project' | 'task'>)
     return `/projects/${encodeURIComponent(problem.project)}/issues/${encodeURIComponent(problem.task)}/conflicts`;
 }
 
-export function problemIssuePath(problem: Pick<Problem, 'project' | 'task'>): string | null {
-    if (!problem.task) return null;
+export function problemIssuePath(
+    problem: Pick<Problem, 'project' | 'task'> & { kind?: Problem['kind'] }
+): string | null {
+    if (!problem.task || problem.kind === 'budget') return null;
     return `/?project=${encodeURIComponent(problem.project)}&issue=${encodeURIComponent(problem.task)}`;
 }

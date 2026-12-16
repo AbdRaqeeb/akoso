@@ -91,6 +91,10 @@ function whereClause(filter: CostFilter): { sql: string; args: (string | number)
         where.push(`project IN (${filter.projects.map(() => '?').join(',')})`);
         args.push(...filter.projects);
     }
+    if (filter.agent) {
+        where.push('agent = ?');
+        args.push(filter.agent);
+    }
     if (filter.task) {
         where.push('task = ?');
         args.push(filter.task);

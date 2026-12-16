@@ -427,6 +427,18 @@ export type ProblemKind =
     | 'missing-cli'
     | 'question';
 
+/** Budget details attached to a `budget` problem. */
+export interface ProblemBudget {
+    budgetId: number;
+    scope: BudgetScope;
+    target: string;
+    period: string;
+    spendUsd: number;
+    capUsd: number;
+    percent: number;
+    state: 'warning' | 'exceeded';
+}
+
 export type ProblemAction =
     | 'resolve'
     | 'agent-fix'
@@ -443,6 +455,8 @@ export type ProblemAction =
     | 'commit-base'
     | 'push'
     | 'stop'
+    | 'raise-cap'
+    | 'override-once'
     | 'open';
 
 export interface ProblemBlocked {
@@ -483,6 +497,7 @@ export interface Problem {
     question?: string;
     warning?: string;
     blocked?: ProblemBlocked;
+    budget?: ProblemBudget;
 }
 
 export interface ProblemDetail extends Problem {
@@ -658,4 +673,34 @@ export interface CostReport {
     totals: CostTotals;
     buckets: CostBucket[];
     monthly: CostMonth[];
+}
+
+export const BUDGET_SCOPES = ['agent', 'project', 'portfolio'] as const;
+export type BudgetScope = (typeof BUDGET_SCOPES)[number];
+export type BudgetState = 'ok' | 'warning' | 'exceeded' | 'overridden';
+
+export interface Budget {
+    id: number;
+    scope: BudgetScope;
+    target: string;
+    monthlyCapUsd: number;
+    enabled: boolean;
+    warnedPeriod: string | null;
+    exceededPeriod: string | null;
+    createdBy: string | null;
+    updatedBy: string | null;
+    createdAt: string;
+    updatedAt: string;
+}
+
+export interface BudgetStatus extends Budget {
+    period: string;
+    spendUsd: number;
+    capUsd: number;
+    percent: number;
+    remainingUsd: number;
+    tokensTotal: number;
+    state: BudgetState;
+    overridden: boolean;
+    approvalId: number | null;
 }

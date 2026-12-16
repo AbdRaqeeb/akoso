@@ -1,11 +1,29 @@
-/** Costs page: totals, monthly SVG bar chart and a grouped breakdown table. */
+/** Costs page: budget bars, totals, monthly SVG bar chart and a grouped breakdown table. */
 
-import { Coins } from 'lucide-react';
+import { Coins, Pencil, Plus, Target, Trash2 } from 'lucide-react';
 import { useState } from 'react';
-import { Empty, Field, Input, Select, Skeleton } from '@/components/ui';
+import { Badge, Button, cx, Dialog, Empty, Field, Input, Select, Skeleton } from '@/components/ui';
+import {
+    BUDGET_SCOPE_LABEL,
+    BUDGET_STATE_LABEL,
+    budgetBarClass,
+    budgetBarPercent,
+    budgetLabel,
+    budgetPercentText,
+    budgetStateTone,
+} from '@/lib/budgets';
 import { COST_BY_OPTIONS, formatTokens, formatUsd, monthBars } from '@/lib/costs';
-import { useCosts, useProjects } from '@/lib/hooks';
-import type { CostGroupBy } from '@/lib/types';
+import {
+    useBudgets,
+    useCosts,
+    useDeleteBudget,
+    useMe,
+    useProjectPermissionsMap,
+    useProjects,
+    useSaveBudget,
+} from '@/lib/hooks';
+import { isInstanceAdmin } from '@/lib/permissions';
+import { BUDGET_SCOPES, type BudgetScope, type BudgetStatus, type CostGroupBy } from '@/lib/types';
 
 function StatCard({ label, value, hint }: { label: string; value: string; hint?: string }) {
     return (
@@ -82,8 +100,281 @@ function CostChartSection({
     );
 }
 
+function BudgetDialog({
+    budget,
+    admin,
+    projects,
+    saving,
+    onClose,
+    onSave,
+}: {
+    budget: BudgetStatus | null;
+    admin: boolean;
+    projects: string[];
+    saving: boolean;
+    onClose: () => void;
+    onSave: (input: { id?: number; scope: BudgetScope; target: string; monthlyCapUsd: number }) => void;
+}) {
+    const [scope, setScope] = useState<BudgetScope>(budget?.scope ?? 'project');
+    const [target, setTarget] = useState(budget?.target ?? projects[0] ?? '');
+    const [cap, setCap] = useState(budget ? String(budget.monthlyCapUsd) : '');
+    const capValue = Number(cap);
+    const validCap = Number.isFinite(capValue) && capValue > 0;
+    const valid = validCap && target.trim().length > 0;
+    const scopes: readonly BudgetScope[] = admin ? BUDGET_SCOPES : ['project'];
+    const targetOptions = target && !projects.includes(target) ? [target, ...projects] : projects;
+    const changeScope = (next: BudgetScope) => {
+        setScope(next);
+        if (next === 'portfolio') setTarget('default');
+        else if (next === 'project') setTarget(projects[0] ?? '');
+        else setTarget('');
+    };
+    return (
+        <Dialog
+            open
+            onOpenChange={(open) => {
+                if (!open) onClose();
+            }}
+            title={budget ? 'Edit budget' : 'Add budget'}
+            description='A monthly USD cap. At 80% you get a warning; at 100% new work in that scope pauses.'
+            footer={
+                <>
+                    <Button variant='ghost' onClick={onClose}>
+                        Cancel
+                    </Button>
+                    <Button
+                        variant='primary'
+                        busy={saving}
+                        disabled={!valid}
+                        onClick={() => {
+                            if (!valid) return;
+                            onSave({
+                                ...(budget ? { id: budget.id } : {}),
+                                scope,
+                                target: target.trim(),
+                                monthlyCapUsd: capValue,
+                            });
+                        }}
+                    >
+                        Save budget
+                    </Button>
+                </>
+            }
+        >
+            <div className='space-y-4'>
+                {!budget && (
+                    <Field label='Scope'>
+                        <Select
+                            value={scope}
+                            onChange={(value) => changeScope(value as BudgetScope)}
+                            aria-label='Scope'
+                        >
+                            {scopes.map((item) => (
+                                <option key={item} value={item}>
+                                    {BUDGET_SCOPE_LABEL[item]}
+                                </option>
+                            ))}
+                        </Select>
+                    </Field>
+                )}
+                <Field
+                    label='Target'
+                    hint={
+                        scope === 'project'
+                            ? 'Project name'
+                            : scope === 'agent'
+                              ? 'Named agent (spend across all projects)'
+                              : 'Portfolio key (use default today)'
+                    }
+                >
+                    {scope === 'project' ? (
+                        <Select value={target} onChange={setTarget} aria-label='Target project'>
+                            {targetOptions.length === 0 && <option value=''>No projects</option>}
+                            {targetOptions.map((name) => (
+                                <option key={name} value={name}>
+                                    {name}
+                                </option>
+                            ))}
+                        </Select>
+                    ) : (
+                        <Input
+                            value={target}
+                            onChange={(event) => setTarget(event.target.value)}
+                            disabled={Boolean(budget)}
+                            placeholder={scope === 'agent' ? 'Agent name' : 'default'}
+                            aria-label='Target'
+                        />
+                    )}
+                </Field>
+                <Field label='Monthly cap (USD)'>
+                    <Input
+                        type='number'
+                        min='0.01'
+                        step='0.01'
+                        inputMode='decimal'
+                        value={cap}
+                        onChange={(event) => setCap(event.target.value)}
+                        placeholder='10.00'
+                        aria-label='Monthly cap (USD)'
+                    />
+                </Field>
+            </div>
+        </Dialog>
+    );
+}
+
+function BudgetSection({
+    projects,
+    admin,
+    canManage,
+    canCreate,
+}: {
+    projects: string[];
+    admin: boolean;
+    canManage: (budget: BudgetStatus) => boolean;
+    canCreate: boolean;
+}) {
+    const budgetsQuery = useBudgets();
+    const remove = useDeleteBudget();
+    const save = useSaveBudget();
+    const [formOpen, setFormOpen] = useState(false);
+    const [editing, setEditing] = useState<BudgetStatus | null>(null);
+    const statuses = budgetsQuery.data ?? [];
+    const openNew = () => {
+        setEditing(null);
+        setFormOpen(true);
+    };
+    const openEdit = (budget: BudgetStatus) => {
+        setEditing(budget);
+        setFormOpen(true);
+    };
+    return (
+        <section aria-label='Budgets' className='mb-6 rounded-2xl border border-line bg-surface'>
+            <div className='flex flex-wrap items-center gap-2 border-b border-line px-4 py-3.5 sm:px-5'>
+                <Target className='size-4 text-ink-3' />
+                <h2 className='text-[15px] font-semibold text-ink'>Budgets</h2>
+                <span className='text-xs text-ink-3'>Monthly USD caps</span>
+                {canCreate && (
+                    <Button
+                        size='sm'
+                        variant='secondary'
+                        className='ml-auto'
+                        icon={<Plus className='size-3.5' />}
+                        onClick={openNew}
+                    >
+                        Add budget
+                    </Button>
+                )}
+            </div>
+            {budgetsQuery.isLoading && (
+                <div className='p-4 sm:p-5'>
+                    <Skeleton className='h-20' />
+                </div>
+            )}
+            {budgetsQuery.error && (
+                <p className='px-4 py-4 text-sm text-bad sm:px-5'>
+                    Could not load budgets: {budgetsQuery.error.message}
+                </p>
+            )}
+            {!budgetsQuery.isLoading && !budgetsQuery.error && statuses.length === 0 && (
+                <p className='px-4 py-4 text-sm text-ink-3 sm:px-5'>
+                    No budgets set. Add a monthly cap for a project, an agent or the portfolio to see a bar here and get
+                    a warning at 80%.
+                </p>
+            )}
+            {statuses.length > 0 && (
+                <ul className='divide-y divide-line'>
+                    {statuses.map((budget) => {
+                        const label = budgetLabel(budget);
+                        const manageable = canManage(budget);
+                        const width = budgetBarPercent(budget.percent);
+                        return (
+                            <li key={budget.id} className='min-w-0 px-4 py-3.5 sm:px-5'>
+                                <div className='flex min-w-0 flex-wrap items-center gap-2'>
+                                    <span className='min-w-0 truncate text-sm font-medium text-ink'>{label}</span>
+                                    <Badge tone={budget.enabled ? budgetStateTone(budget.state) : 'idle'}>
+                                        {budget.enabled ? BUDGET_STATE_LABEL[budget.state] : 'Disabled'}
+                                    </Badge>
+                                    <span className='tnum ml-auto text-sm text-ink'>
+                                        {formatUsd(budget.spendUsd)} / {formatUsd(budget.capUsd)}
+                                    </span>
+                                </div>
+                                <div
+                                    className='mt-2 h-2 overflow-hidden rounded-full bg-sunken'
+                                    role='progressbar'
+                                    aria-label={`${label} budget usage`}
+                                    aria-valuemin={0}
+                                    aria-valuemax={100}
+                                    aria-valuenow={Math.min(100, Math.round(budget.percent))}
+                                >
+                                    <div
+                                        className={cx(
+                                            'h-full rounded-full transition-[width]',
+                                            budget.enabled ? budgetBarClass(budget.state) : 'bg-line-strong'
+                                        )}
+                                        style={{ width: `${width}%` }}
+                                    />
+                                </div>
+                                <div className='mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-ink-3'>
+                                    <span className='tnum'>{budgetPercentText(budget.percent)}</span>
+                                    <span>· {budget.period}</span>
+                                    <span>· {formatTokens(budget.tokensTotal)} tokens</span>
+                                    {budget.state === 'overridden' && budget.approvalId && (
+                                        <span>· override approved #{budget.approvalId}</span>
+                                    )}
+                                    {manageable && (
+                                        <span className='ml-auto flex flex-wrap items-center gap-1.5'>
+                                            <Button
+                                                size='sm'
+                                                variant='secondary'
+                                                icon={<Pencil className='size-3.5' />}
+                                                onClick={() => openEdit(budget)}
+                                            >
+                                                Edit
+                                            </Button>
+                                            <Button
+                                                size='sm'
+                                                variant='danger'
+                                                icon={<Trash2 className='size-3.5' />}
+                                                busy={remove.isPending && remove.variables === budget.id}
+                                                onClick={() => remove.mutate(budget.id)}
+                                            >
+                                                Remove
+                                            </Button>
+                                        </span>
+                                    )}
+                                </div>
+                            </li>
+                        );
+                    })}
+                </ul>
+            )}
+            {formOpen && (
+                <BudgetDialog
+                    key={editing ? editing.id : 'new'}
+                    budget={editing}
+                    admin={admin}
+                    projects={projects}
+                    saving={save.isPending}
+                    onClose={() => setFormOpen(false)}
+                    onSave={(input) =>
+                        save.mutate(input, {
+                            onSuccess: () => setFormOpen(false),
+                        })
+                    }
+                />
+            )}
+        </section>
+    );
+}
+
 export function CostsPage() {
     const projects = useProjects();
+    const me = useMe();
+    const projectNames = (projects.data ?? []).map((p) => p.name);
+    const permissions = useProjectPermissionsMap(projectNames);
+    const admin = isInstanceAdmin(me.data);
+    const manageableProjects = projectNames.filter((name) => permissions.can(name, 'settings'));
     const [project, setProject] = useState('');
     const [by, setBy] = useState<CostGroupBy>('agent');
     const [from, setFrom] = useState('');
@@ -105,6 +396,15 @@ export function CostsPage() {
                     What agents have spent across your visible projects, by session.
                 </p>
             </header>
+
+            <BudgetSection
+                projects={admin ? projectNames : manageableProjects}
+                admin={admin}
+                canManage={(budget) =>
+                    budget.scope === 'project' ? permissions.can(budget.target, 'settings') : admin
+                }
+                canCreate={admin || manageableProjects.length > 0}
+            />
 
             <div className='mb-6 grid grid-cols-2 gap-3 sm:grid-cols-4'>
                 <Field label='Project'>
