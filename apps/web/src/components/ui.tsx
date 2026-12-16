@@ -258,9 +258,11 @@ export const Input = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLInputE
     return <input ref={ref} {...props} className={cx(field, 'h-10 px-3', props.className)} />;
 });
 
-export function Textarea(props: TextareaHTMLAttributes<HTMLTextAreaElement>) {
-    return <textarea {...props} className={cx(field, 'resize-y px-3 py-2.5', props.className)} />;
-}
+export const Textarea = forwardRef<HTMLTextAreaElement, TextareaHTMLAttributes<HTMLTextAreaElement>>(
+    function Textarea(props, ref) {
+        return <textarea ref={ref} {...props} className={cx(field, 'resize-y px-3 py-2.5', props.className)} />;
+    }
+);
 
 export function Select({
     value,

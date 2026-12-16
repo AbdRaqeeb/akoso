@@ -19,7 +19,7 @@ and aroom is archived.
 | `supervisor.py` | `packages/core/supervisor` | Stall detection, model rotation, requeue/block; later heartbeats and budgets |
 | `diagnose.py` | `packages/core/src/services/diagnosis.ts` | Plain-language problem + evidence + fix |
 | `activity.py` | `activity` table | |
-| `chat.py` | `packages/core/chat` | Per-project agent chat; later chat with any agent |
+| `chat.py` | `packages/core/src/services/chat.ts` | Per-project agent chat; later chat with any agent |
 | `sessions.py` | `adapters/runners/claude` (session discovery) | Read-only view of Claude sessions Akoso did not start |
 | `preview.py` | `packages/preview` (new) | |
 | `auth.py`, `ui.py` | `apps/server` (Hono) | Same `/api/*` endpoints so the dashboard ports unchanged |
@@ -82,6 +82,7 @@ Each was a real bug fix in aroom; each needs a test in the port.
   issue's thread, so it shows on the card.
 - Prompts end with `AKOSO_DONE` instead of `AGENT_ROOM_DONE`.
 - The scheduler runs in process: each builder, verifier and merge lane is a promise with its own `AbortController` instead of a child process, and active runs carry the scheduler's pid (recovery treats a run with this process's pid and no lane as orphaned).
+- Chat works in process (like the scheduler) and runs in the project's main checkout, separate from task runs; transcripts, events, cost, the runner session id and turn status live in `chat_messages` / `chat_state`, and per-turn logs/events in `<data>/chat/<project>/<message id>`. The first message prepends read-only instructions; later messages resume the runner session. `DELETE /api/projects/:p/chat` starts a new session and clears the transcript.
 - Users and access (T9b): the old shared token only works until the admin exists; after `/setup` people sign in with email and password (session cookie `akoso_session`) or an API key. Loopback keeps the local bypass by default, while non-loopback first-run setup needs the one-time code printed by `akoso ui`. Projects belong to a workspace and have per-project roles (`owner`, `member`, `viewer`; instance `admin` sees all); a project a user cannot see returns 404. Invites (7 days) and password resets (1 hour) are one-time links, and email is logged by default. The dashboard has `/login`, `/setup`, `/invite/:token`, `/reset/:token`, a Members tab, and admin-only Users/Invites/API keys in Settings. Hosted plans are only a design note for now: see [CLOUD.md](CLOUD.md).
 
 ## Order

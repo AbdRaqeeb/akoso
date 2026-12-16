@@ -19,6 +19,9 @@
  *   POST   /api/projects/:project/issues/:key/run     start an action in the background
  *   GET    /api/projects/:project/preview             preview status and log tail
  *   POST   /api/projects/:project/preview             { action: start|stop|restart }
+ *   GET    /api/projects/:project/chat                chat transcript and turn status
+ *   POST   /api/projects/:project/chat                { message } starts a background turn
+ *   DELETE /api/projects/:project/chat                start a new session (clears transcript)
  *   GET    /api/runs?project=&task=                   visible runs and events
  *   GET    /api/activity /api/git /api/settings       dashboard pages
  *   GET    /api/changes                               server-sent events: "change" on any write
@@ -28,7 +31,7 @@ import { join, normalize, sep } from 'node:path';
 import { type AuthConfig, type EmailService, newAuth, newAuthAdmin, newLogEmailService } from '@akoso/auth';
 import { loadSettings } from '@akoso/config';
 import type { EventBus, Registry } from '@akoso/core';
-import { createRepositories, createServices, newEventBus, newRegistry } from '@akoso/core';
+import { createRepositories, createServices, newChatService, newEventBus, newRegistry } from '@akoso/core';
 import type { Database } from '@akoso/db';
 import { isAppError, logger } from '@akoso/shared';
 import { Hono } from 'hono';
@@ -51,6 +54,8 @@ export interface ApplicationOptions {
     runsRoot?: string;
     /** Parent folder for preview logs: `<previewsRoot>/<project>/preview.log`. Default `<data>/previews`. */
     previewsRoot?: string;
+    /** Parent folder for project chat turn logs/events. Default `<data>/chat`. */
+    chatRoot?: string;
     /** Built dashboard (index.html + assets). Omit to serve the API only. */
     webDir?: string;
     version: string;
@@ -75,6 +80,12 @@ export function createApplication(opts: ApplicationOptions): Server {
 
     const repo = createRepositories(db);
     const services = createServices(repo, { bus });
+    const chat = newChatService({
+        chat: repo.chat,
+        registry,
+        chatRoot: opts.chatRoot,
+        onChange: () => feed.check(true),
+    });
     const config = opts.config ?? loadSettings();
     const auth = newAuth({
         db,
@@ -103,6 +114,7 @@ export function createApplication(opts: ApplicationOptions): Server {
         db,
         repo,
         services,
+        chat,
         access: services.access,
         auth,
         authAdmin,
@@ -150,6 +162,7 @@ export function createApplication(opts: ApplicationOptions): Server {
     httpServices.conflictsHttpService(server).registerConflictRoutes(router);
     httpServices.problemsHttpService(server).registerProblemRoutes(router);
     httpServices.previewHttpService(server).registerPreviewRoutes(router);
+    httpServices.chatHttpService(server).registerChatRoutes(router);
     httpServices.runsHttpService(server).registerRunRoutes(router);
     httpServices.activityHttpService(server).registerActivityRoutes(router);
     httpServices.gitHttpService(server).registerGitRoutes(router);

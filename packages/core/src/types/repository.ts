@@ -1,5 +1,6 @@
 import type { AccessRepository } from './access';
 import type { ActivityRepository } from './activity';
+import type { ChatRepository } from './chat';
 import type { CommentRepository } from './comment';
 import type { CostRepository } from './cost';
 import type { IssueRepository } from './issue';
@@ -14,4 +15,5 @@ export interface Repository {
     comment: CommentRepository;
     activity: ActivityRepository;
     preview: PreviewRepository;
+    chat: ChatRepository;
 }

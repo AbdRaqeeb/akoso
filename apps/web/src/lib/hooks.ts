@@ -37,6 +37,7 @@ export const keys = {
     conflicts: (project: string, key: string) => ['conflicts', project, key] as const,
     conflictFile: (project: string, key: string, path: string) => ['conflict-file', project, key, path] as const,
     preview: (project: string) => ['preview', project] as const,
+    chat: (project: string) => ['chat', project] as const,
 };
 
 export const useSetupStatus = () =>
@@ -238,6 +239,41 @@ export const useProblems = (project?: string) =>
         queryFn: () => api.problems(project),
         refetchInterval: 10_000,
     });
+
+export const useChat = (project: string | undefined) =>
+    useQuery({
+        queryKey: keys.chat(project ?? ''),
+        queryFn: () => api.chat(project as string),
+        enabled: Boolean(project),
+        retry: false,
+        refetchInterval: (query) => (query.state.data?.status === 'running' ? 1200 : false),
+    });
+
+export function useSendChat(project: string) {
+    const client = useQueryClient();
+    return useMutation({
+        mutationFn: (message: string) => api.sendChat(project, message),
+        onSuccess: (data) => {
+            client.setQueryData(keys.chat(project), data.chat);
+            void client.invalidateQueries({ queryKey: keys.chat(project) });
+            void client.invalidateQueries({ queryKey: ['activity'] });
+        },
+        onError: (error) => toast(error.message, true),
+    });
+}
+
+export function useResetChat(project: string) {
+    const client = useQueryClient();
+    return useMutation({
+        mutationFn: () => api.resetChat(project),
+        onSuccess: (data) => {
+            client.setQueryData(keys.chat(project), data);
+            void client.invalidateQueries({ queryKey: keys.chat(project) });
+            toast('Started a new chat');
+        },
+        onError: (error) => toast(error.message, true),
+    });
+}
 
 export const useProblem = (id: string | undefined, enabled = true) =>
     useQuery({

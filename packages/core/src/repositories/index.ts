@@ -2,6 +2,7 @@ import type { Database } from '@akoso/db';
 import type { Repository } from '../types/repository';
 import { newAccessRepository } from './access';
 import { newActivityRepository } from './activity';
+import { newChatRepository } from './chat';
 import { newCommentRepository } from './comment';
 import { newCostRepository } from './cost';
 import { newIssueRepository } from './issue';
@@ -10,6 +11,7 @@ import { newRunRepository } from './run';
 
 export { newAccessRepository } from './access';
 export { newActivityRepository } from './activity';
+export { newChatRepository } from './chat';
 export { newCommentRepository } from './comment';
 export { newCostRepository } from './cost';
 export { lockIsStale, lockOwner, newIssueRepository } from './issue';
@@ -26,5 +28,6 @@ export function createRepositories(DB: Database): Repository {
         comment: newCommentRepository({ DB }),
         activity: newActivityRepository({ DB }),
         preview: newPreviewRepository({ DB }),
+        chat: newChatRepository({ DB }),
     };
 }

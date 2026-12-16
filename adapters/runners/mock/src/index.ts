@@ -9,6 +9,7 @@
  * - AKOSO_MOCK_DELAY (seconds) slows every step, to watch the board move
  */
 
+import { randomUUID } from 'node:crypto';
 import { appendFileSync, mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import {
@@ -30,7 +31,12 @@ async function git(cwd: string, ...args: string[]): Promise<number> {
     return Bun.spawn(['git', '-C', cwd, ...args], { stdout: 'ignore', stderr: 'ignore' }).exited;
 }
 
-async function work(req: RunRequest, emit: (e: RunnerEvent) => void, stopped: () => boolean): Promise<RunResult> {
+async function work(
+    req: RunRequest,
+    emit: (e: RunnerEvent) => void,
+    stopped: () => boolean,
+    sessionId: string
+): Promise<RunResult> {
     const delay = Number(process.env.AKOSO_MOCK_DELAY ?? 0) * 1000;
     if (delay) await Bun.sleep(delay);
     if (stopped())
@@ -38,11 +44,13 @@ async function work(req: RunRequest, emit: (e: RunnerEvent) => void, stopped: ()
             ok: false,
             exitCode: -1,
             finalText: '',
+            sessionId,
             usage: emptyUsage(),
             error: { kind: 'stopped', message: 'stopped' },
         };
     const round = Number(req.env.AKOSO_ROUND ?? 1);
     let finalText = `mock ${req.role} finished`;
+    let usage = emptyUsage();
 
     if (req.role === 'builder') {
         const rel = join('akoso-mock', `${slug(req.task)}.md`);
@@ -70,25 +78,37 @@ async function work(req: RunRequest, emit: (e: RunnerEvent) => void, stopped: ()
         mkdirSync(dirname(target), { recursive: true });
         writeFileSync(target, `# Mock research\n\nPrompt: ${req.prompt.slice(0, 200)}\n`);
         emit({ type: 'tool_call', name: 'Write', summary: `Write ${relative(req.cwd, target)}` });
+    } else if (req.role === 'chat') {
+        emit({ type: 'tool_call', name: 'Read', summary: 'Read README.md' });
+        usage = { inputTokens: 10, outputTokens: 5, cacheTokens: 0, costUsd: 0.01, model: req.model || 'mock' };
+        emit({ type: 'usage', usage });
+        finalText = req.resumeSession
+            ? `mock chat reply (resumed ${req.resumeSession})`
+            : `mock chat reply (session ${sessionId})`;
     }
     emit({ type: 'text', text: finalText });
-    return { ok: true, exitCode: 0, finalText, usage: emptyUsage() };
+    return { ok: true, exitCode: 0, finalText, sessionId, usage };
 }
 
 export default defineRunner({
     id: 'mock',
     displayName: 'Mock (no model)',
-    capabilities: { resume: false, usage: true, streaming: true },
+    capabilities: { resume: true, usage: true, streaming: true },
     checkEnv: async () => ({ ok: true, location: 'built in', problems: [] }),
     listModels: async () => [{ id: 'mock', label: 'Mock' }],
     start(req) {
         const events = newEventChannel<RunnerEvent>();
         let stopped = false;
-        const result = work(
-            req,
-            (e) => events.push(e),
-            () => stopped
-        )
+        const sessionId = req.resumeSession || `mock-${randomUUID()}`;
+        const result = (async () => {
+            events.push({ type: 'session', sessionId });
+            return await work(
+                req,
+                (e) => events.push(e),
+                () => stopped,
+                sessionId
+            );
+        })()
             .catch((error: unknown): RunResult => {
                 const message = error instanceof Error ? error.message : String(error);
                 events.push({ type: 'error', kind: 'other', message });
@@ -96,6 +116,7 @@ export default defineRunner({
                     ok: false,
                     exitCode: 1,
                     finalText: '',
+                    sessionId,
                     usage: emptyUsage(),
                     error: { kind: 'other', message },
                 };

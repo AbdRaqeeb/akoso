@@ -1,6 +1,8 @@
 import type {
     ActivityEvent,
     ApiKeySummary,
+    ChatSendResult,
+    ChatView,
     Comment,
     ConflictFileDetail,
     ConflictResolution,
@@ -174,6 +176,10 @@ export const api = {
         request<PreviewState>('GET', `/api/projects/${enc(project)}/preview?lines=${lines}`),
     previewAction: (project: string, action: PreviewAction) =>
         request<PreviewState>('POST', `/api/projects/${enc(project)}/preview`, { action }),
+    chat: (project: string) => request<ChatView>('GET', `/api/projects/${enc(project)}/chat`),
+    sendChat: (project: string, message: string) =>
+        request<ChatSendResult>('POST', `/api/projects/${enc(project)}/chat`, { message }),
+    resetChat: (project: string) => request<ChatView>('DELETE', `/api/projects/${enc(project)}/chat`),
     runs: (project?: string, task?: string) => {
         const params = new URLSearchParams();
         if (project) params.set('project', project);

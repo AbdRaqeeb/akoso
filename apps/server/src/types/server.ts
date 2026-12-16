@@ -1,5 +1,5 @@
 import type { AuthAdmin, AuthBundle } from '@akoso/auth';
-import type { AccessService, createRepositories, createServices, EventBus, Registry } from '@akoso/core';
+import type { AccessService, ChatService, createRepositories, createServices, EventBus, Registry } from '@akoso/core';
 import type { Database } from '@akoso/db';
 import type { Hono } from 'hono';
 import type { ChangeFeed } from '../changes';
@@ -13,6 +13,7 @@ export interface Server {
     db: Database;
     repo: ReturnType<typeof createRepositories>;
     services: ReturnType<typeof createServices>;
+    chat: ChatService;
     access: AccessService;
     auth: AuthBundle;
     authAdmin: AuthAdmin;

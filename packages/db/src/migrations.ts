@@ -326,6 +326,44 @@ export const MIGRATIONS: Migration[] = [
         );
         `,
     },
+    {
+        version: 6,
+        sql: `
+        -- Per-project chat: user/assistant messages, events and cost. Separate from task runs.
+        CREATE TABLE chat_messages (
+            id             INTEGER PRIMARY KEY,
+            project        TEXT NOT NULL REFERENCES projects(name) ON DELETE CASCADE ON UPDATE CASCADE,
+            role           TEXT NOT NULL CHECK (role IN ('user','assistant','system')),
+            text           TEXT NOT NULL DEFAULT '',
+            events         TEXT NOT NULL DEFAULT '[]',
+            cost_usd       REAL NOT NULL DEFAULT 0,
+            input_tokens   INTEGER NOT NULL DEFAULT 0,
+            output_tokens  INTEGER NOT NULL DEFAULT 0,
+            cache_tokens   INTEGER NOT NULL DEFAULT 0,
+            runner         TEXT,
+            model          TEXT,
+            session_id     TEXT,
+            status         TEXT NOT NULL DEFAULT 'done' CHECK (status IN ('done','running','failed','stopped')),
+            error          TEXT,
+            author         TEXT NOT NULL DEFAULT '',
+            author_user_id TEXT REFERENCES "user"(id) ON DELETE SET NULL,
+            created_at     TEXT NOT NULL,
+            updated_at     TEXT NOT NULL
+        );
+        CREATE INDEX chat_messages_project ON chat_messages(project, id);
+
+        -- One row per project: the runner session and the status of the active turn.
+        CREATE TABLE chat_state (
+            project     TEXT PRIMARY KEY REFERENCES projects(name) ON DELETE CASCADE ON UPDATE CASCADE,
+            session_id  TEXT,
+            status      TEXT NOT NULL DEFAULT 'idle' CHECK (status IN ('idle','running','failed')),
+            runner      TEXT NOT NULL DEFAULT '',
+            model       TEXT NOT NULL DEFAULT '',
+            error       TEXT,
+            updated_at  TEXT NOT NULL
+        );
+        `,
+    },
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.at(-1)?.version ?? 0;

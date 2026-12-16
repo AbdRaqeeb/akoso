@@ -396,3 +396,44 @@ export interface PreviewState {
     log: string;
     highlights: string[];
 }
+
+export type ChatRole = 'user' | 'assistant' | 'system';
+export type ChatMessageStatus = 'done' | 'running' | 'failed' | 'stopped';
+export type ChatStatus = 'idle' | 'running' | 'failed';
+
+export interface ChatMessage {
+    id: number;
+    project: string;
+    role: ChatRole;
+    text: string;
+    events: RunEvent[];
+    costUsd: number;
+    inputTokens: number;
+    outputTokens: number;
+    cacheTokens: number;
+    runner: string | null;
+    model: string | null;
+    sessionId: string | null;
+    status: ChatMessageStatus;
+    error: string | null;
+    author: string;
+    authorUserId: string | null;
+    createdAt: string;
+    updatedAt: string;
+}
+
+export interface ChatView {
+    project: string;
+    status: ChatStatus;
+    sessionId: string | null;
+    runner: string;
+    model: string;
+    error: string | null;
+    updatedAt: string | null;
+    messages: ChatMessage[];
+}
+
+export interface ChatSendResult {
+    message: ChatMessage;
+    chat: ChatView;
+}

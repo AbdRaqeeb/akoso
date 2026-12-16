@@ -22,13 +22,14 @@ Rules for every task:
 
 ## State when this was written
 
-- T1–T12 and T7b are done and on `main` (including better-auth users/workspaces/API keys,
+- T1–T13 and T7b are done and on `main` (including better-auth users/workspaces/API keys,
   per-project roles/access, CLI user/access/key commands, web login/setup/invite/reset,
   Members tab, Users/API keys settings, needs-you diagnosis API/inbox, worktree conflict
-  resolver API/page, and live preview service/table/card).
-- P0.13 was ticked too early and is unticked again: project chat and external sessions
-  are still missing (T13–T14).
-- Next are T13–T40 in order, starting with T13 (project chat).
+  resolver API/page, live preview service/table/card, and project chat with resumed
+  sessions/streaming through the change feed).
+- P0.13 was ticked too early and is unticked again: external agent sessions are still
+  missing (T14), then cutover from aroom (T15).
+- Next are T14–T40 in order, starting with T14 (external agent sessions).
 
 ---
 
@@ -594,7 +595,7 @@ Web: a preview card on the project overview with an Open link (host from the req
 
 Tests use `commands.preview = 'bun -e "Bun.serve({port: X, fetch: () => new Response(\'ok\')})"'`.
 
-## T13. Project chat (P0.13)
+## T13. Project chat (P0.13) — DONE
 
 Port `aroom/agentroom/chat.py`: a per-project chat agent, separate from task runs,
 which runs in the main checkout with `readonly` instructions unless you say otherwise.

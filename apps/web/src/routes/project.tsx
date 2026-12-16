@@ -1,5 +1,6 @@
 import { useNavigate, useParams, useSearch } from '@tanstack/react-router';
 import { CircleCheck, History, KanbanSquare } from 'lucide-react';
+import { ChatPage } from '@/components/chat';
 import { MembersTab } from '@/components/members';
 import { PreviewCard } from '@/components/preview';
 import { ProblemCard } from '@/components/problems';
@@ -12,7 +13,7 @@ import { GitPage } from './git';
 import { StatusBar } from './projects';
 import { SettingsPage } from './settings';
 
-export const PROJECT_TABS = ['overview', 'runs', 'git', 'members', 'settings'] as const;
+export const PROJECT_TABS = ['overview', 'chat', 'runs', 'git', 'members', 'settings'] as const;
 export type ProjectTab = (typeof PROJECT_TABS)[number];
 export interface ProjectSearch {
     tab?: ProjectTab;
@@ -20,6 +21,7 @@ export interface ProjectSearch {
 
 const TAB_LABEL: Record<ProjectTab, string> = {
     overview: 'Overview',
+    chat: 'Chat',
     runs: 'Runs',
     git: 'Git',
     members: 'Members',
@@ -213,6 +215,8 @@ export function ProjectPage() {
             </div>
             {tab === 'git' ? (
                 <GitPage project={name} />
+            ) : tab === 'chat' ? (
+                <ChatPage project={name} />
             ) : tab === 'settings' ? (
                 access.loading ? (
                     <div className='mx-auto w-full max-w-3xl px-4 py-6 md:px-6'>

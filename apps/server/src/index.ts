@@ -24,6 +24,7 @@ export interface ServeOptions {
     registry?: Registry;
     runsRoot?: string;
     previewsRoot?: string;
+    chatRoot?: string;
     dbPath?: string;
     token?: () => string;
     config?: AuthConfig;
@@ -47,6 +48,7 @@ export function startServer(opts: ServeOptions) {
         registry: opts.registry,
         runsRoot: opts.runsRoot,
         previewsRoot: opts.previewsRoot,
+        chatRoot: opts.chatRoot,
         webDir: opts.webDir,
         version: opts.version,
         token: opts.token,
