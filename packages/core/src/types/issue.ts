@@ -16,6 +16,8 @@ export interface Issue {
     priority: number;
     assignee: string | null;
     parentKey: string | null;
+    /** Goal linked from this issue (null when unlinked). */
+    goalId: number | null;
     source: string;
     sourceRef: string | null;
     position: number;
@@ -42,6 +44,7 @@ export interface NewIssue {
     priority?: number;
     assignee?: string | null;
     parentKey?: string | null;
+    goalId?: number | null;
     labels?: string[];
     blockedBy?: string[];
     source?: string;
@@ -60,6 +63,7 @@ export type IssuePatch = Partial<
         | 'priority'
         | 'assignee'
         | 'parentKey'
+        | 'goalId'
         | 'labels'
         | 'position'
         | 'sourceRef'
@@ -78,6 +82,7 @@ export interface IssueFilter {
     label?: string;
     text?: string;
     parentKey?: string;
+    goalId?: number | null;
     source?: string;
 }
 

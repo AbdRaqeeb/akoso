@@ -30,6 +30,7 @@ describe('repositories and services', () => {
             'chat',
             'comment',
             'cost',
+            'goals',
             'issue',
             'preview',
             'run',

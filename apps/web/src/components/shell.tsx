@@ -12,6 +12,7 @@ import {
     Monitor,
     Moon,
     Sun,
+    Target,
     UserRound,
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
@@ -34,6 +35,7 @@ interface NavEntry {
 const NAV: NavEntry[] = [
     { to: '/overview', label: 'Overview', icon: LayoutDashboard },
     { to: '/', label: 'Board', icon: KanbanSquare },
+    { to: '/goals', label: 'Goals', icon: Target },
     { to: '/inbox', label: 'Needs you', icon: Inbox, badge: true },
     { to: '/activity', label: 'Activity', icon: Activity },
     { to: '/costs', label: 'Costs', icon: Coins },
@@ -302,7 +304,7 @@ export function Shell() {
 
             {/* Phone tab bar */}
             <nav
-                className='fixed inset-x-0 bottom-0 z-30 grid grid-cols-6 border-t border-line bg-rail pb-[env(safe-area-inset-bottom)] md:hidden'
+                className='fixed inset-x-0 bottom-0 z-30 grid grid-cols-7 border-t border-line bg-rail pb-[env(safe-area-inset-bottom)] md:hidden'
                 aria-label='Main'
             >
                 {NAV.map((entry) => {

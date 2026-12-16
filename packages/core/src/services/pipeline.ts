@@ -66,6 +66,7 @@ import type {
 } from '../types/pipeline';
 import type { Run } from '../types/run';
 import { newAgentService } from './agent';
+import { newGoalServiceFromDb } from './goal';
 import { newIssueService, newIssueServiceFromDb } from './issue';
 import { recordPushState } from './push-state';
 import { appendEvent, newRunService, runAgentSession } from './run';
@@ -514,6 +515,7 @@ export async function runTask(ctx: PipelineContext, key: string, opts: RunTaskOp
             researchPath,
             resumeNote: opts.resume ? (opts.answer ? `A person answered: ${opts.answer}` : opts.note) : undefined,
             resumed: opts.resume,
+            goals: newGoalServiceFromDb({ DB: db }).goalChain(issue),
         });
         c.event('akoso', 'log', 'brief written');
 

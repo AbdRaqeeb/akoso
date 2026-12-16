@@ -12,9 +12,11 @@ import {
     runStateTone,
     STATUS_LABEL,
 } from '@/lib/format';
+import { flattenGoalTree, linkableGoals } from '@/lib/goals';
 import {
     keys,
     useAgents,
+    useGoals,
     useIssue,
     useIssueCost,
     useLatestRun,
@@ -80,6 +82,7 @@ function IssueDetail({
     const query = useIssue(project, issueKey);
     const costQuery = useIssueCost(project, issueKey);
     const agentsQuery = useAgents(project);
+    const goalsQuery = useGoals();
     const update = useUpdateIssue();
     const access = useProjectPermissions(project);
     const canEdit = access.can('edit_issue');
@@ -283,6 +286,44 @@ function IssueDetail({
                         ) : (
                             <span className='text-ink'>{issue.assignee || 'Any agent'}</span>
                         )}
+                    </dd>
+                    <dt className='text-ink-3'>Goal</dt>
+                    <dd>
+                        {(() => {
+                            const allGoals = goalsQuery.data ?? [];
+                            const options = linkableGoals(allGoals, project);
+                            const linked = flattenGoalTree(allGoals).find((goal) => goal.id === issue.goalId);
+                            if (canEdit) {
+                                const missing =
+                                    issue.goalId !== null && !options.some((goal) => goal.id === issue.goalId);
+                                return (
+                                    <Select
+                                        value={issue.goalId !== null ? String(issue.goalId) : ''}
+                                        onChange={(v) => patch({ goalId: v ? Number(v) : null })}
+                                        aria-label='Goal'
+                                        className='h-9'
+                                    >
+                                        <option value=''>No goal</option>
+                                        {options.map((goal) => (
+                                            <option key={goal.id} value={String(goal.id)}>
+                                                #{goal.id} {goal.title}
+                                                {goal.project === null ? ' (mission)' : ''}
+                                            </option>
+                                        ))}
+                                        {missing && (
+                                            <option value={String(issue.goalId)}>
+                                                #{issue.goalId} {linked?.title ?? 'goal'}
+                                            </option>
+                                        )}
+                                    </Select>
+                                );
+                            }
+                            return (
+                                <span className='text-ink'>
+                                    {issue.goalId === null ? 'No goal' : `#${issue.goalId} ${linked?.title ?? 'goal'}`}
+                                </span>
+                            );
+                        })()}
                     </dd>
                     <dt className='text-ink-3'>Cost</dt>
                     <dd className='tnum min-w-0 text-ink-2 [overflow-wrap:anywhere]'>

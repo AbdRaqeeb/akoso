@@ -15,6 +15,7 @@ import {
     mergeTask,
     newAgentTools,
     newEventBus,
+    newGoalServiceFromDb,
     newIssueServiceFromDb,
     newRegistry,
     newRunRepository,
@@ -125,6 +126,7 @@ describe('a task from todo to done', () => {
         expect(kinds).toContain('builder:tool');
         expect(kinds).toContain('verifier:done');
         expect(existsSync(join(run.artifactDir as string, 'brief.md'))).toBe(true);
+        expect(readFileSync(join(run.artifactDir as string, 'brief.md'), 'utf8')).toContain('## Why this matters');
         expect(run.data).toMatchObject({ verdict: 'PASS', round: 1, merge: { ticked: true, pushed: false } });
         // The thread says what happened.
         expect(newIssueServiceFromDb({ DB: db }).comments('app', 'M1.1').at(-1)?.body).toContain('Merged into `main`');
@@ -137,6 +139,20 @@ describe('a task from todo to done', () => {
         expect(newIssueServiceFromDb({ DB: db }).require('app', 'M1.1').status).toBe('in_review');
         const merged = await mergeTask(ctx, 'M1.1');
         expect(merged.state).toBe('merged');
+    });
+
+    test('the brief carries the goal chain mission → project goal → issue in Why this matters', async () => {
+        const goals = newGoalServiceFromDb({ DB: db });
+        const mission = goals.create({ title: 'Mission: reliable sync', body: 'Every project ships safely.' });
+        const goal = goals.create({ project: 'app', title: 'Project goal: auth', body: 'Users can sign in.' });
+        goals.linkIssue('app', 'M1.1', goal.id);
+
+        const run = await runTask(ctx, 'M1.1');
+        const brief = readFileSync(join(run.artifactDir as string, 'brief.md'), 'utf8');
+        expect(brief).toContain('## Why this matters');
+        expect(brief).toContain(`Goal chain: **${mission.title}** → **${goal.title}** → **M1.1 Login form**`);
+        expect(brief).toContain('Every project ships safely.');
+        expect(brief).toContain('Users can sign in.');
     });
 
     test('research runs first when the task asks for it, and the note is committed', async () => {

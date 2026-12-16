@@ -14,6 +14,7 @@ export interface Issue {
     priority: number;
     assignee: string | null;
     parentKey: string | null;
+    goalId: number | null;
     source: string;
     sourceRef: string | null;
     position: number;
@@ -58,6 +59,50 @@ export interface NewIssueInput {
     labels?: string[];
     acceptance?: string[];
     assignee?: string;
+    goalId?: number | null;
+}
+
+export const GOAL_STATUSES = ['active', 'paused', 'done', 'cancelled'] as const;
+export type GoalStatus = (typeof GOAL_STATUSES)[number];
+
+export interface Goal {
+    id: number;
+    project: string | null;
+    parentId: number | null;
+    title: string;
+    body: string;
+    status: GoalStatus;
+    ownerAgent: string | null;
+    createdBy: string | null;
+    updatedBy: string | null;
+    createdAt: string;
+    updatedAt: string;
+}
+
+export interface GoalProgress {
+    done: number;
+    total: number;
+    percent: number;
+}
+
+export interface GoalNode extends Goal {
+    progress: GoalProgress;
+    children: GoalNode[];
+}
+
+export interface GoalDetail extends Goal {
+    progress: GoalProgress;
+    chain: Goal[];
+    issues: Issue[];
+}
+
+export interface NewGoalInput {
+    title: string;
+    body?: string;
+    project?: string | null;
+    parentId?: number | null;
+    status?: GoalStatus;
+    ownerAgent?: string | null;
 }
 
 export type RunState =

@@ -1,5 +1,7 @@
 import { z } from 'zod';
 
+const goalStatus = z.enum(['active', 'paused', 'done', 'cancelled']);
+
 export const issueCreateSchema = z.object({
     title: z.string().min(1, 'title is required'),
     body: z.string().optional(),
@@ -10,6 +12,7 @@ export const issueCreateSchema = z.object({
     priority: z.number().int().min(0).max(4).optional(),
     assignee: z.string().optional(),
     parentKey: z.string().optional(),
+    goalId: z.number().int().positive().nullable().optional(),
 });
 
 export const issuePatchSchema = z.object({
@@ -21,8 +24,26 @@ export const issuePatchSchema = z.object({
     priority: z.number().int().min(0).max(4).optional(),
     assignee: z.string().nullable().optional(),
     parentKey: z.string().nullable().optional(),
+    goalId: z.number().int().positive().nullable().optional(),
     blockedReason: z.string().nullable().optional(),
     blockedAt: z.string().nullable().optional(),
+});
+
+export const goalCreateSchema = z.object({
+    title: z.string().trim().min(1, 'title is required'),
+    body: z.string().optional(),
+    project: z.string().trim().min(1).nullable().optional(),
+    parentId: z.number().int().positive().nullable().optional(),
+    status: goalStatus.optional(),
+    ownerAgent: z.string().trim().min(1).nullable().optional(),
+});
+
+export const goalPatchSchema = z.object({
+    title: z.string().trim().min(1, 'title is required').optional(),
+    body: z.string().optional(),
+    parentId: z.number().int().positive().nullable().optional(),
+    status: goalStatus.optional(),
+    ownerAgent: z.string().trim().min(1).nullable().optional(),
 });
 
 export const runActionSchema = z.object({

@@ -17,6 +17,7 @@ import { dirname, join, relative, sep } from 'node:path';
 import type { ResolvedProject } from '@akoso/config';
 import { abortMerge, changedFiles, git, trialMerge } from '@akoso/git';
 import { bashCommand, slug, stream, tail } from '@akoso/shared';
+import type { Goal } from '../types/goal';
 import type { Issue } from '../types/issue';
 
 export interface CheckResult {
@@ -222,6 +223,34 @@ export interface BriefInput {
     researchPath?: string;
     resumeNote?: string;
     resumed?: boolean;
+    /** Goal chain ordered root → linked goal (mission first when it exists). */
+    goals?: Goal[];
+}
+
+function goalSnippet(body: string): string {
+    const text = body.replace(/\s+/g, ' ').trim();
+    return text.length > 320 ? `${text.slice(0, 319).trimEnd()}…` : text;
+}
+
+function whyLines(issue: Issue, goals: Goal[]): string[] {
+    const label = (goal: Goal) => (goal.project === null ? 'Mission' : `Goal (${goal.project})`);
+    const chain = goals.map((goal) => `**${goal.title}**`);
+    chain.push(`**${issue.key} ${issue.title}**`);
+    const lines = ['## Why this matters', '', `Goal chain: ${chain.join(' → ')}`, ''];
+    if (!goals.length) {
+        lines.push(
+            'No mission or goal is linked yet. Set the mission with `akoso goal new "…"` and link this task with `akoso goal link ' +
+                `${issue.key} GOAL\`.`
+        );
+    } else {
+        for (const goal of goals) {
+            const snippet = goalSnippet(goal.body);
+            lines.push(`- ${label(goal)}: **${goal.title}**${snippet ? ` — ${snippet}` : ''}`);
+        }
+        lines.push(`- This task: **${issue.key} ${issue.title}**`);
+    }
+    lines.push('');
+    return lines;
 }
 
 /** The work order the builder reads first. */
@@ -255,6 +284,7 @@ export function writeBrief(b: BriefInput): string {
         '',
         ...(issue.acceptance.length ? issue.acceptance.map((a) => `- ${a}`) : ['- (none listed)']),
         '',
+        ...whyLines(issue, b.goals ?? []),
     ];
     if (!issue.acceptance.length) {
         lines.push(

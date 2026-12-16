@@ -459,6 +459,32 @@ export const MIGRATIONS: Migration[] = [
         CREATE INDEX activity_project_ts ON activity(project, ts);
         `,
     },
+    {
+        version: 9,
+        sql: `
+        -- Goals (T21): project-less rows are the mission; project goals hang
+        -- under it (or under a parent goal in the same project). Issues link to
+        -- a goal through issues.goal_id; deleting a goal leaves issues unlinked.
+        CREATE TABLE goals (
+            id          INTEGER PRIMARY KEY,
+            project     TEXT REFERENCES projects(name) ON DELETE CASCADE ON UPDATE CASCADE,
+            parent_id   INTEGER REFERENCES goals(id) ON DELETE SET NULL,
+            title       TEXT NOT NULL,
+            body        TEXT NOT NULL DEFAULT '',
+            status      TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active','paused','done','cancelled')),
+            owner_agent TEXT,
+            created_by  TEXT,
+            updated_by  TEXT,
+            created_at  TEXT NOT NULL,
+            updated_at  TEXT NOT NULL
+        );
+        CREATE INDEX goals_project ON goals(project);
+        CREATE INDEX goals_parent ON goals(parent_id);
+
+        ALTER TABLE issues ADD COLUMN goal_id INTEGER REFERENCES goals(id) ON DELETE SET NULL;
+        CREATE INDEX issues_goal ON issues(goal_id);
+        `,
+    },
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.at(-1)?.version ?? 0;

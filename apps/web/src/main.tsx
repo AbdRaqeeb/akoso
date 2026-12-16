@@ -15,6 +15,7 @@ import { BoardPage, type BoardSearch } from './routes/board';
 import { ConflictsPage } from './routes/conflicts';
 import { CostsPage } from './routes/costs';
 import { GitPage } from './routes/git';
+import { GoalsPage } from './routes/goals';
 import { InboxPage } from './routes/inbox';
 import { OverviewPage } from './routes/overview';
 import { SettingsPage } from './routes/settings';
@@ -108,6 +109,7 @@ const router = createRouter({
         page('/inbox', InboxPage),
         page('/activity', ActivityPage),
         page('/costs', CostsPage),
+        page('/goals', GoalsPage),
         page('/git', () => <GitPage />),
         page('/settings', () => <SettingsPage />),
         page('/projects', ProjectsPage),

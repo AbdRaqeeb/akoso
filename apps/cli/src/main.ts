@@ -16,6 +16,7 @@ import { comment } from './commands/comment';
 import { config } from './commands/config';
 import { costs } from './commands/costs';
 import { doctor } from './commands/doctor';
+import { goal } from './commands/goal';
 import { importCommand } from './commands/import';
 import { install, uninstall } from './commands/install';
 import { issue } from './commands/issue';
@@ -46,6 +47,7 @@ const COMMANDS: Record<string, Command> = {
         help: 'import aroom [--from P]     Import an Agent Room registry, tasks, blocked and last runs',
     },
     issue: { run: issue, help: 'issue <command>             Create, list, edit, close, comment on issues' },
+    goal: { run: goal, help: 'goal new|list|show|link      Mission and project goals with issue progress' },
     comment: {
         run: comment,
         help: 'comment KEY "text"           Post a human reply on a task thread (resumes a waiting run)',

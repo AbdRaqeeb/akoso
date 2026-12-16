@@ -8,6 +8,7 @@ import type {
     CostTotals,
     Issue,
     IssueStatus,
+    NewGoalInput,
     NewIssueInput,
     PreviewAction,
     ProblemAction,
@@ -28,6 +29,8 @@ export const keys = {
     invite: (token: string) => ['invite', token] as const,
     reset: (token: string) => ['reset', token] as const,
     projects: ['projects'] as const,
+    goals: ['goals'] as const,
+    goal: (id: number) => ['goal', id] as const,
     issues: ['issues'] as const,
     issue: (project: string, key: string) => ['issue', project, key] as const,
     runs: ['runs'] as const,
@@ -133,6 +136,54 @@ export function useProjectPermissionsMap(projects: string[]) {
 }
 
 export const useProjects = () => useQuery({ queryKey: keys.projects, queryFn: api.projects });
+
+export const useGoals = () => useQuery({ queryKey: keys.goals, queryFn: api.goals });
+
+export const useGoal = (id: number | undefined) =>
+    useQuery({
+        queryKey: keys.goal(id ?? 0),
+        queryFn: () => api.goal(id as number),
+        enabled: Boolean(id),
+    });
+
+export function useCreateGoal() {
+    const client = useQueryClient();
+    return useMutation({
+        mutationFn: (input: NewGoalInput) => api.createGoal(input),
+        onSuccess: (goal) => {
+            toast(`Created goal: ${goal.title}`);
+            void client.invalidateQueries({ queryKey: keys.goals });
+            void client.invalidateQueries({ queryKey: keys.projects });
+        },
+        onError: (error) => toast(error.message, true),
+    });
+}
+
+export function useUpdateGoal() {
+    const client = useQueryClient();
+    return useMutation({
+        mutationFn: ({ id, patch }: { id: number; patch: Partial<NewGoalInput> }) => api.updateGoal(id, patch),
+        onSuccess: (_goal, { id }) => {
+            void client.invalidateQueries({ queryKey: keys.goals });
+            void client.invalidateQueries({ queryKey: keys.goal(id) });
+            toast('Goal updated');
+        },
+        onError: (error) => toast(error.message, true),
+    });
+}
+
+export function useDeleteGoal() {
+    const client = useQueryClient();
+    return useMutation({
+        mutationFn: (id: number) => api.deleteGoal(id),
+        onSuccess: () => {
+            toast('Goal deleted');
+            void client.invalidateQueries({ queryKey: keys.goals });
+            void client.invalidateQueries({ queryKey: keys.issues });
+        },
+        onError: (error) => toast(error.message, true),
+    });
+}
 
 /** Every issue across projects; the board filters client-side so switching projects is instant. */
 export const useIssues = () => useQuery({ queryKey: keys.issues, queryFn: () => api.issues() });

@@ -32,6 +32,7 @@ interface Row {
     priority: number;
     assignee: string | null;
     parent_key: string | null;
+    goal_id: number | null;
     source: string;
     source_ref: string | null;
     position: number;
@@ -68,6 +69,7 @@ function toIssue(row: Row): Issue {
         priority: row.priority,
         assignee: row.assignee,
         parentKey: row.parent_key,
+        goalId: row.goal_id ?? null,
         source: row.source,
         sourceRef: row.source_ref,
         position: row.position,
@@ -150,6 +152,13 @@ export function newIssueRepository({ DB }: IssueStore): IssueRepository {
             where.push('p.key = ?');
             params.push(filter.parentKey);
         }
+        if (filter.goalId !== undefined) {
+            if (filter.goalId === null) where.push('i.goal_id IS NULL');
+            else {
+                where.push('i.goal_id = ?');
+                params.push(filter.goalId);
+            }
+        }
         if (filter.source) {
             where.push('i.source = ?');
             params.push(filter.source);
@@ -210,6 +219,21 @@ export function newIssueRepository({ DB }: IssueStore): IssueRepository {
         db.run('INSERT OR IGNORE INTO issue_deps (issue_id, blocked_by_id) VALUES (?, ?)', [id, blockerId]);
     }
 
+    /** A goal may be linked to an issue in the same project, or to the mission (project null). */
+    function checkGoalId(project: string, goalId: number | null): number | null {
+        if (goalId === null) return null;
+        if (!Number.isInteger(goalId) || goalId <= 0) throw appError('issue/invalid', 'goalId must be a goal id');
+        const row = db.query('SELECT id, project FROM goals WHERE id = ?').get(goalId) as {
+            id: number;
+            project: string | null;
+        } | null;
+        if (!row) throw appError('issue/invalid', `no goal ${goalId}`);
+        if (row.project !== null && row.project !== project) {
+            throw appError('issue/invalid', `goal ${goalId} belongs to ${row.project}, not ${project}`);
+        }
+        return row.id;
+    }
+
     function create(input: NewIssue, actor?: string): Issue {
         const title = input.title.trim();
         if (!title) throw appError('issue/invalid', 'an issue needs a title');
@@ -227,9 +251,10 @@ export function newIssueRepository({ DB }: IssueStore): IssueRepository {
                         .get(input.project) as { p: number }
                 ).p;
             const status = checkStatus(input.status ?? 'todo');
+            const goalId = checkGoalId(input.project, input.goalId ?? null);
             db.run(
-                `INSERT INTO issues (project, key, title, body, acceptance, status, priority, assignee, parent_id, source, source_ref, position, created_by, updated_by, created_at, updated_at, closed_at)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+                `INSERT INTO issues (project, key, title, body, acceptance, status, priority, assignee, parent_id, goal_id, source, source_ref, position, created_by, updated_by, created_at, updated_at, closed_at)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
                 [
                     input.project,
                     key,
@@ -240,6 +265,7 @@ export function newIssueRepository({ DB }: IssueStore): IssueRepository {
                     checkPriority(input.priority ?? 2),
                     input.assignee ?? null,
                     parentId,
+                    goalId,
                     input.source ?? 'native',
                     input.sourceRef ?? null,
                     position,
@@ -278,6 +304,7 @@ export function newIssueRepository({ DB }: IssueStore): IssueRepository {
             if (patch.assignee !== undefined) set('assignee', patch.assignee);
             if (patch.position !== undefined) set('position', patch.position);
             if (patch.sourceRef !== undefined) set('source_ref', patch.sourceRef);
+            if (patch.goalId !== undefined) set('goal_id', checkGoalId(project, patch.goalId));
             if (patch.parentKey !== undefined) {
                 const parentId = patch.parentKey ? idOf(project, patch.parentKey) : null;
                 if (parentId !== null && isDescendantOrSelf(parentId, before.id)) {

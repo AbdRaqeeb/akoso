@@ -22,11 +22,9 @@ Rules for every task:
 
 ## State when this was written
 
-- T1–T20 and T7b are done and on `main`: Phase 0 and Phase 1 are complete (named
-  agents, agent tools/MCP, waiting-question resume threads, cost views and
-  retention/prune/backup with daily supervisor pruning).
-- Next is Phase 2 (Autonomy): T21–T24 (goals, lead agent, heartbeats, routines) in
-  order, starting with T21.
+- T1–T21 and T7b are done and on `main`: Phase 0 and Phase 1 are complete; Phase 2 has
+  goals (table/service, goal-chain briefs, CLI, API, goals tree page with progress).
+- Next is T22 (lead agent plan), then T23–T24 (heartbeats, routines) in order.
 
 ---
 
@@ -714,7 +712,7 @@ resumes and finishes with the same session id.
 
 ## Phase 2: Autonomy
 
-## T21. Goals (P2.1)
+## T21. Goals (P2.1) — DONE
 
 - Tables `goals` (id, project or null for the mission, parent_id, title, body, status,
   owner agent) and `issues.goal_id`.

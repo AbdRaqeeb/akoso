@@ -108,6 +108,7 @@ export function issuesHttpService(server: Server) {
                     priority: input.priority,
                     assignee: input.assignee,
                     parentKey: input.parentKey,
+                    goalId: input.goalId,
                 },
                 actor ?? undefined
             );
@@ -189,6 +190,7 @@ export function issuesHttpService(server: Server) {
                 input.priority,
                 input.assignee,
                 input.parentKey,
+                input.goalId,
                 input.blockedReason,
                 input.blockedAt,
             ].some((value) => value !== undefined);
@@ -202,6 +204,7 @@ export function issuesHttpService(server: Server) {
                 priority: input.priority,
                 assignee: input.assignee,
                 parentKey: input.parentKey,
+                goalId: input.goalId,
                 blockedReason: input.blockedReason,
                 blockedAt: input.blockedAt,
             };

@@ -6,6 +6,7 @@ import { newAgentRepository } from './agent';
 import { newChatRepository } from './chat';
 import { newCommentRepository } from './comment';
 import { newCostRepository } from './cost';
+import { newGoalRepository } from './goal';
 import { newIssueRepository } from './issue';
 import { newPreviewRepository } from './preview';
 import { newRunRepository } from './run';
@@ -16,6 +17,7 @@ export { newAgentRepository } from './agent';
 export { newChatRepository } from './chat';
 export { newCommentRepository } from './comment';
 export { newCostRepository } from './cost';
+export { newGoalRepository } from './goal';
 export { lockIsStale, lockOwner, newIssueRepository } from './issue';
 export { newMaintenanceRepository } from './maintenance';
 export { newPreviewRepository } from './preview';
@@ -26,6 +28,7 @@ export function createRepositories(DB: Database): Repository {
     return {
         access: newAccessRepository({ DB }),
         agents: newAgentRepository({ DB }),
+        goals: newGoalRepository({ DB }),
         issue: newIssueRepository({ DB }),
         run: newRunRepository({ DB }),
         cost: newCostRepository({ DB }),
