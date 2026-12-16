@@ -2,7 +2,11 @@
 slug: /
 sidebar_label: What is Akoso
 title: Akoso
+hide_title: true
 ---
+
+![Akoso](/img/akoso-logo.png#light)
+![Akoso](/img/akoso-logo-dark.png#dark)
 
 **Akoso** (Yoruba: *management, control*) runs teams of coding agents across your git repositories and shows the work on a Kanban board.
 

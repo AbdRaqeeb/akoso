@@ -9,20 +9,7 @@ import { useSetupStatus } from '@/lib/hooks';
 import { safeNext } from '@/lib/permissions';
 import { toast } from '@/lib/toast';
 import type { InviteInfo, ResetInfo } from '@/lib/types';
-
-function AuthMark() {
-    return (
-        <svg viewBox='0 0 32 32' className='size-7 shrink-0' aria-hidden>
-            <rect width='32' height='32' rx='8' className='fill-ink' />
-            <path
-                d='M8 22V10M13 22V10M18 22V14M23 22V18'
-                className='stroke-bg'
-                strokeWidth='2.4'
-                strokeLinecap='round'
-            />
-        </svg>
-    );
-}
+import { Mark } from '../components/logo';
 
 export function LoadingScreen({ label = 'Loading…' }: { label?: string }) {
     return (
@@ -37,7 +24,7 @@ function AuthShell({ title, subtitle, children }: { title: string; subtitle?: Re
         <div className='flex min-h-dvh flex-col items-center justify-center bg-bg px-4 py-10'>
             <div className='w-full max-w-sm'>
                 <div className='mb-5 flex items-center gap-2.5'>
-                    <AuthMark />
+                    <Mark />
                     <span className='text-[17px] font-semibold tracking-[-0.01em] text-ink'>Akoso</span>
                 </div>
                 <div className='rounded-2xl border border-line bg-surface p-5 shadow-pop'>

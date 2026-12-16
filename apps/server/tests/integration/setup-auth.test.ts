@@ -98,9 +98,11 @@ describe('setup', () => {
 
     test('no users: web app assets are served, not redirected to /setup', async () => {
         const server = await start({ autoSetup: false, localBypass: true });
-        const asset = await server.request('/assets/index.js');
-        expect(asset.status).not.toBe(303);
-        expect(asset.headers.get('location')).toBeNull();
+        for (const path of ['/assets/index.js', '/favicon.ico', '/apple-touch-icon.png', '/site.webmanifest']) {
+            const asset = await server.request(path);
+            expect(asset.status).not.toBe(303);
+            expect(asset.headers.get('location')).toBeNull();
+        }
     });
 });
 

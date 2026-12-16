@@ -1,3 +1,10 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/brand/akoso-logo-dark.png">
+    <img src="assets/brand/akoso-logo.png" alt="Akoso" width="360">
+  </picture>
+</p>
+
 # Akoso
 
 *Akoso* (from Yoruba: management, control) runs teams of coding agents

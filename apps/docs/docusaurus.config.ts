@@ -5,7 +5,7 @@ import { themes as prismThemes } from 'prism-react-renderer';
 const config: Config = {
     title: 'Akoso',
     tagline: 'A coordinator for teams of coding agents across your git repos',
-    favicon: 'img/logo.svg',
+    favicon: 'img/favicon.ico',
     url: process.env.DOCS_URL ?? 'http://localhost:4700',
     baseUrl: process.env.DOCS_BASE_URL ?? '/',
     onBrokenLinks: 'throw',
@@ -38,11 +38,13 @@ const config: Config = {
             },
         ],
     ],
+    headTags: [{ tagName: 'link', attributes: { rel: 'apple-touch-icon', href: '/img/apple-touch-icon.png' } }],
     themeConfig: {
+        image: 'img/akoso-logo.png',
         colorMode: { respectPrefersColorScheme: true },
         navbar: {
             title: 'Akoso',
-            logo: { alt: 'Akoso', src: 'img/logo.svg' },
+            logo: { alt: 'Akoso', src: 'img/akoso-mark.png' },
             items: [
                 { type: 'docSidebar', sidebarId: 'guide', position: 'left', label: 'Guide' },
                 { type: 'doc', docId: 'pages/index', position: 'left', label: 'Dashboard' },

@@ -194,9 +194,19 @@ function isPublicApi(path: string): boolean {
     );
 }
 
-/** The built web app's JS/CSS: public, or the /setup and /invite pages render blank. */
+const PUBLIC_ICONS = new Set([
+    '/favicon.ico',
+    '/favicon-16.png',
+    '/favicon-32.png',
+    '/apple-touch-icon.png',
+    '/icon-192.png',
+    '/icon-512.png',
+    '/site.webmanifest',
+]);
+
+/** The built web app's JS/CSS and icons: public, or the /setup and /invite pages render blank. */
 function isStaticAsset(path: string): boolean {
-    return path.startsWith('/assets/') || path === '/favicon.ico';
+    return path.startsWith('/assets/') || PUBLIC_ICONS.has(path);
 }
 
 function isPublicPage(path: string): boolean {

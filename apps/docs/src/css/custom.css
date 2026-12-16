@@ -31,3 +31,14 @@
 .markdown img[src*="/screens/mobile-"] {
     max-width: 320px;
 }
+
+/* Logos with a light and a dark version: ![](...png#light) and ![](...png#dark). */
+[data-theme="light"] img[src$="#dark"],
+[data-theme="dark"] img[src$="#light"] {
+    display: none;
+}
+
+.markdown img[src*="akoso-logo"] {
+    max-width: 360px;
+    margin: 0.5rem 0 1.5rem;
+}

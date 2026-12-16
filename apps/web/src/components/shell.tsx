@@ -6,6 +6,7 @@ import {
     CheckCheck,
     Coins,
     FolderGit2,
+    HelpCircle,
     Inbox,
     KanbanSquare,
     Layers,
@@ -30,6 +31,8 @@ import { api } from '@/lib/api';
 import { RUN_ACTIVE } from '@/lib/format';
 import { useApprovals, useLiveUpdates, useMe, useProblems, useProjects, useRuns } from '@/lib/hooks';
 import { toast } from '@/lib/toast';
+import { helpUrl } from '../lib/help';
+import { Mark } from './logo';
 import { Button, cx, Dialog, IconButton } from './ui';
 
 type Theme = 'system' | 'light' | 'dark';
@@ -63,20 +66,6 @@ const PRIMARY_MOBILE_ENTRIES = PRIMARY_MOBILE.map((to) => NAV.find((entry) => en
 
 function isActive(path: string, to: string): boolean {
     return to === '/' ? path === '/' : path === to || path.startsWith(`${to}/`);
-}
-
-function Mark() {
-    return (
-        <svg viewBox='0 0 32 32' className='size-7 shrink-0' aria-hidden>
-            <rect width='32' height='32' rx='8' className='fill-ink' />
-            <path
-                d='M8 22V10M13 22V10M18 22V14M23 22V18'
-                className='stroke-bg'
-                strokeWidth='2.4'
-                strokeLinecap='round'
-            />
-        </svg>
-    );
 }
 
 function useTheme(): [Theme, (t: Theme) => void] {
@@ -150,7 +139,9 @@ function initials(name: string): string {
 
 export function Shell() {
     const live = useLiveUpdates();
-    const path = useRouterState().location.pathname;
+    const location = useRouterState().location;
+    const path = location.pathname;
+    const help = helpUrl(path, (location.search as { tab?: string }).tab);
     const projects = useProjects();
     const problemsQuery = useProblems();
     const approvalsQuery = useApprovals('pending');
@@ -308,7 +299,18 @@ export function Shell() {
                         <span>{runningCount ? `${runningCount} running` : 'Nothing running'}</span>
                         <LiveDot live={live} />
                     </div>
-                    <ThemeSwitch />
+                    <div className='flex items-center justify-between gap-2'>
+                        <ThemeSwitch />
+                        <a
+                            href={help}
+                            target='_blank'
+                            rel='noreferrer'
+                            className='inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-[13px] text-ink-2 hover:bg-hover hover:text-ink'
+                        >
+                            <HelpCircle className='size-4' />
+                            Help
+                        </a>
+                    </div>
                     <div className='border-t border-line pt-3'>
                         <div className='flex items-center gap-2'>
                             <span
@@ -356,6 +358,15 @@ export function Shell() {
                     <span className={approvalCount > 0 ? 'ml-auto' : 'ml-auto'}>
                         <LiveDot live={live} compact />
                     </span>
+                    <a
+                        href={help}
+                        target='_blank'
+                        rel='noreferrer'
+                        aria-label='Help for this page'
+                        className='inline-flex size-8 items-center justify-center rounded-md text-ink-2 hover:bg-hover'
+                    >
+                        <HelpCircle className='size-4' />
+                    </a>
                     <IconButton label='Search' className='size-8' onClick={() => setPaletteOpen(true)}>
                         <Search className='size-4' />
                     </IconButton>

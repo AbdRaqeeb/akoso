@@ -8,7 +8,8 @@
         "serve": "docusaurus serve --port 4700",
         "clear": "docusaurus clear",
         "seed": "bash scripts/seed-demo.sh",
-        "screenshots": "bun scripts/screenshots.ts"
+        "screenshots": "bun scripts/screenshots.ts",
+        "brand": "bun scripts/brand-icons.ts"
     },
     "dependencies": {
         "@docusaurus/core": "3.10.2",
@@ -24,6 +25,7 @@
         "@docusaurus/module-type-aliases": "3.10.2",
         "@docusaurus/tsconfig": "3.10.2",
         "@docusaurus/types": "3.10.2",
-        "playwright-core": "^1.66.0"
+        "playwright-core": "^1.66.0",
+        "sharp": "^0.34.5"
     }
 }

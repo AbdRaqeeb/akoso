@@ -910,6 +910,52 @@ collector.
 - Tick every roadmap item and mark aroom as retired in its README (the only edit ever
   made to aroom, and only after you confirm in `docs/CUTOVER.md` that the cutover is done).
 
+## Phase 7: Fixes found while writing the docs
+
+Found with the demo install from `apps/docs/scripts/seed-demo.sh` (mock runners). To
+see them, run that script, then `akoso_demo ui --port 4600` from its `env.sh`. Each
+fix gets a test. If a fix changes what a page looks like, rerun
+`apps/docs/scripts/screenshots.ts` and update that page's doc under `apps/docs/docs/pages/`.
+
+## T41. Overview agrees with Needs you
+
+Overview shows "All clear / Nothing is waiting on you" while the sidebar's Needs you and
+Approvals counts are 2. Overview must use the same counts as the sidebar (problems,
+open questions and pending approvals). When something is waiting, show how many and
+link to `/inbox` and `/approvals`.
+
+## T42. Agent questions appear in Needs you
+
+A run that is waiting on an agent's question (issue T-1 in the demo, from
+`AKOSO_MOCK_ASK`) shows on the board card but not in Needs you, which lists only
+approvals. List open questions in Needs you with the question text and a box to answer
+it, using the same answer endpoint as the card sheet. Count them in the sidebar badge.
+
+## T43. "Running" counts only running runs
+
+Overview says "1 running" while the sidebar says "Nothing running". In the demo, the
+extra one is a run that passed and is waiting to merge. Count only runs whose status
+is running. Show passed runs waiting to merge as "ready to merge", or leave them out.
+
+## T44. Sidebar fits a short window
+
+At 1440×900 the project list in the sidebar is hidden behind the footer (theme, Help,
+user). Make the navigation scroll on its own and keep the footer pinned, so every
+project can be reached at heights down to 700px.
+
+## T45. Search shows readable run results
+
+Search results for runs show a raw JSON snippet. Show the run's task title, its
+project, its status and when it ran. If you keep a text snippet, take it from the
+summary text, not the stored JSON.
+
+## T46. Example plugin is off by default
+
+The example plugin's panels show on Overview and on project pages in every install,
+because `apps/cli/src/context.ts` registers it every time. Register it only when it is
+listed in config (for example `plugins: ["@akoso/plugin-example"]`), and keep it in the
+plugin tests. A fresh install and `akoso init` must not enable it.
+
 ## Not done yet, needs a person
 
 - One live Claude Code run, in a scratch folder (the permission system blocks the agent
