@@ -57,6 +57,34 @@ const SETTINGS: string = '/settings';
 const itemClass =
     'flex w-full items-center gap-2.5 rounded-md px-2.5 py-2 text-left text-[13px] text-ink-2 outline-none hover:bg-sunken hover:text-ink focus-visible:bg-sunken';
 
+/** Typed as plain strings, like the sidebar's links (these routes are not in the router's type). */
+const PROFILE: string = '/settings/profile';
+const PASSWORD: string = '/settings/password';
+
+/** Profile, Password, Settings and Help: links shared by the desktop menu and the phone sheet. */
+function AccountLinks({ help, onPick }: { help: string; onPick: () => void }) {
+    return (
+        <>
+            <Link to={PROFILE} className={itemClass} onClick={onPick}>
+                <UserRound className='size-4' />
+                Profile
+            </Link>
+            <Link to={PASSWORD} className={itemClass} onClick={onPick}>
+                <KeyRound className='size-4' />
+                Change password
+            </Link>
+            <Link to={SETTINGS} className={itemClass} onClick={onPick}>
+                <Settings className='size-4' />
+                Settings
+            </Link>
+            <a href={help} target='_blank' rel='noreferrer' className={itemClass} onClick={onPick}>
+                <HelpCircle className='size-4' />
+                Help for this page
+            </a>
+        </>
+    );
+}
+
 /** Desktop: your name at the bottom of the sidebar opens this menu. */
 export function AccountMenu({
     theme,
@@ -70,108 +98,88 @@ export function AccountMenu({
     onSignOut: () => void;
 }) {
     const [open, setOpen] = useState(false);
-    const [dialog, setDialog] = useState<null | 'profile' | 'password'>(null);
-    const show = (which: 'profile' | 'password') => {
-        setOpen(false);
-        setDialog(which);
-    };
     return (
-        <>
-            <Popover.Root open={open} onOpenChange={setOpen}>
-                <Popover.Trigger asChild>
-                    <button
-                        type='button'
-                        className='flex w-full items-center gap-2 rounded-lg p-1.5 text-left hover:bg-sunken data-[state=open]:bg-sunken'
-                        aria-label='Account menu'
-                    >
-                        <div className='min-w-0 flex-1'>
-                            <Who />
-                        </div>
-                        <ChevronsUpDown className='size-4 shrink-0 text-ink-3' />
-                    </button>
-                </Popover.Trigger>
-                <Popover.Portal>
-                    <Popover.Content
-                        side='top'
-                        align='start'
-                        sideOffset={6}
-                        className='z-50 w-[264px] rounded-xl border border-line bg-surface p-1.5 shadow-pop outline-none [animation:fade-in_.12s_ease-out]'
-                    >
-                        <div className='px-2 pt-1.5 pb-2.5'>
-                            <Who size='lg' />
-                        </div>
-                        <div className='border-t border-line pt-1.5'>
-                            <button type='button' className={itemClass} onClick={() => show('profile')}>
-                                <UserRound className='size-4' />
-                                Profile
-                            </button>
-                            <button type='button' className={itemClass} onClick={() => show('password')}>
-                                <KeyRound className='size-4' />
-                                Change password
-                            </button>
-                            <Link to={SETTINGS} className={itemClass} onClick={() => setOpen(false)}>
-                                <Settings className='size-4' />
-                                Settings
-                            </Link>
-                            <a
-                                href={help}
-                                target='_blank'
-                                rel='noreferrer'
-                                className={itemClass}
-                                onClick={() => setOpen(false)}
-                            >
-                                <HelpCircle className='size-4' />
-                                Help for this page
-                            </a>
-                        </div>
-                        <div className='mt-1.5 flex items-center justify-between gap-2 border-t border-line px-2.5 pt-2.5 pb-1'>
-                            <span className='text-[13px] text-ink-2'>Theme</span>
-                            {theme}
-                        </div>
-                        <div className='mt-1.5 border-t border-line pt-1.5'>
-                            <button
-                                type='button'
-                                className={cx(itemClass, 'text-bad hover:text-bad')}
-                                disabled={signingOut}
-                                onClick={onSignOut}
-                            >
-                                <LogOut className='size-4' />
-                                {signingOut ? 'Signing out…' : 'Sign out'}
-                            </button>
-                        </div>
-                    </Popover.Content>
-                </Popover.Portal>
-            </Popover.Root>
-            <AccountDialog
-                open={dialog !== null}
-                onOpenChange={(o) => !o && setDialog(null)}
-                focus={dialog ?? 'profile'}
-            />
-        </>
+        <Popover.Root open={open} onOpenChange={setOpen}>
+            <Popover.Trigger asChild>
+                <button
+                    type='button'
+                    className='flex w-full items-center gap-2 rounded-lg p-1.5 text-left hover:bg-sunken data-[state=open]:bg-sunken'
+                    aria-label='Account menu'
+                >
+                    <div className='min-w-0 flex-1'>
+                        <Who />
+                    </div>
+                    <ChevronsUpDown className='size-4 shrink-0 text-ink-3' />
+                </button>
+            </Popover.Trigger>
+            <Popover.Portal>
+                <Popover.Content
+                    side='top'
+                    align='start'
+                    sideOffset={6}
+                    className='z-50 w-[264px] rounded-xl border border-line bg-surface p-1.5 shadow-pop outline-none [animation:fade-in_.12s_ease-out]'
+                >
+                    <div className='px-2 pt-1.5 pb-2.5'>
+                        <Who size='lg' />
+                    </div>
+                    <div className='border-t border-line pt-1.5'>
+                        <AccountLinks help={help} onPick={() => setOpen(false)} />
+                    </div>
+                    <div className='mt-1.5 flex items-center justify-between gap-2 border-t border-line px-2.5 pt-2.5 pb-1'>
+                        <span className='text-[13px] text-ink-2'>Theme</span>
+                        {theme}
+                    </div>
+                    <div className='mt-1.5 border-t border-line pt-1.5'>
+                        <button
+                            type='button'
+                            className={cx(itemClass, 'text-bad hover:text-bad')}
+                            disabled={signingOut}
+                            onClick={onSignOut}
+                        >
+                            <LogOut className='size-4' />
+                            {signingOut ? 'Signing out…' : 'Sign out'}
+                        </button>
+                    </div>
+                </Popover.Content>
+            </Popover.Portal>
+        </Popover.Root>
     );
 }
 
-/** Change your name and password. On phones it also holds the theme and Sign out (`extra`). */
-export function AccountDialog({
+/** Phones: the person icon in the top bar opens the same menu as a sheet. */
+export function AccountSheet({
     open,
     onOpenChange,
-    focus = 'profile',
-    extra,
-    footer,
+    theme,
+    help,
+    signingOut,
+    onSignOut,
 }: {
     open: boolean;
     onOpenChange: (o: boolean) => void;
-    focus?: 'profile' | 'password';
-    extra?: ReactNode;
-    footer?: ReactNode;
+    theme: ReactNode;
+    help: string;
+    signingOut: boolean;
+    onSignOut: () => void;
 }) {
     return (
-        <Dialog open={open} onOpenChange={onOpenChange} title='Your account' footer={footer}>
+        <Dialog
+            open={open}
+            onOpenChange={onOpenChange}
+            title='Account'
+            footer={
+                <Button variant='danger' icon={<LogOut className='size-3.5' />} busy={signingOut} onClick={onSignOut}>
+                    Sign out
+                </Button>
+            }
+        >
             <Who size='lg' />
-            <div className='mt-4 space-y-5 border-t border-line pt-4'>
-                <ProfileForm autoFocus={open && focus === 'profile'} />
-                <PasswordForm autoFocus={open && focus === 'password'} />
-                {extra}
+            <div className='mt-4 border-t border-line pt-2 [&_a]:py-3 [&_a]:text-sm'>
+                <AccountLinks help={help} onPick={() => onOpenChange(false)} />
+            </div>
+            <div className='mt-2 flex items-center justify-between gap-3 border-t border-line pt-4'>
+                <span className='text-sm text-ink-2'>Theme</span>
+                {theme}
             </div>
         </Dialog>
     );

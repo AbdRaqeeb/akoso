@@ -28,7 +28,7 @@ There's no mail server in a local install, so invite and reset links are printed
 
 ## Your own account
 
-Click your name at the bottom of the sidebar (on a phone, the person icon in the top bar) to change your name or your password. Changing the password needs the current one, and signs you out everywhere except this browser. Forgot it? An admin runs `akoso user reset-password you@example.com` and sends you the link.
+Change your name or password in **Settings → Account**, or from the account menu (click your name at the bottom of the sidebar; on a phone, the person icon in the top bar). Changing the password needs the current one, and signs you out everywhere except this browser. Forgot it? An admin runs `akoso user reset-password you@example.com` and sends you the link.
 
 ## Per-project roles
 

@@ -12,7 +12,6 @@ import {
     Layers,
     LayoutDashboard,
     LayoutTemplate,
-    LogOut,
     type LucideIcon,
     Monitor,
     Moon,
@@ -33,9 +32,9 @@ import { needsYouCounts } from '@/lib/needs-you';
 import { runningCount as countRunning, runningProjects } from '@/lib/overview';
 import { toast } from '@/lib/toast';
 import { helpUrl } from '../lib/help';
-import { AccountDialog, AccountMenu } from './account';
+import { AccountMenu, AccountSheet } from './account';
 import { Mark } from './logo';
-import { Button, cx, Dialog, IconButton } from './ui';
+import { cx, Dialog, IconButton } from './ui';
 
 type Theme = 'system' | 'light' | 'dark';
 
@@ -446,25 +445,13 @@ export function Shell() {
                     })}
                 </nav>
             </Dialog>
-            <AccountDialog
+            <AccountSheet
                 open={accountOpen}
                 onOpenChange={setAccountOpen}
-                extra={
-                    <div className='flex items-center justify-between gap-3 border-t border-line pt-4'>
-                        <span className='text-sm text-ink-2'>Theme</span>
-                        <ThemeSwitch />
-                    </div>
-                }
-                footer={
-                    <Button
-                        variant='danger'
-                        icon={<LogOut className='size-3.5' />}
-                        busy={signingOut}
-                        onClick={() => void signOut()}
-                    >
-                        Sign out
-                    </Button>
-                }
+                theme={<ThemeSwitch />}
+                help={help}
+                signingOut={signingOut}
+                onSignOut={() => void signOut()}
             />
             <SearchPalette open={paletteOpen} onOpenChange={setPaletteOpen} />
         </div>

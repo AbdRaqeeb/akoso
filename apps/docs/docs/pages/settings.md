@@ -13,7 +13,7 @@ Settings are grouped by what they apply to: **Account** (you), **Install** (ever
 | **Profile** | `/settings/profile` | Change your name. To use a different email, ask an instance admin. |
 | **Password** | `/settings/password` | Change your password. It needs your current one, and signs you out in every other browser. |
 
-The same two forms are in the account menu: click your name at the bottom of the sidebar.
+The account menu (click your name at the bottom of the sidebar) links straight to both.
 
 ## Install
 
