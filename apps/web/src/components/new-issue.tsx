@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { COLUMNS, PRIORITIES } from '@/lib/format';
-import { useCreateIssue } from '@/lib/hooks';
+import { useAgents, useCreateIssue } from '@/lib/hooks';
 import type { IssueStatus } from '@/lib/types';
 import { Button, Dialog, Field, Input, Select, Textarea } from './ui';
 
@@ -25,11 +25,14 @@ export function NewIssueDialog({
     const [column, setColumn] = useState<IssueStatus>(status);
     const [priority, setPriority] = useState('2');
     const [labels, setLabels] = useState('');
+    const [assignee, setAssignee] = useState('');
+    const agentsQuery = useAgents(target || undefined);
 
     useEffect(() => {
         if (!open) return;
         setColumn(status);
         setTarget(project ?? projects[0] ?? '');
+        setAssignee('');
     }, [open, status, project, projects]);
 
     const reset = () => {
@@ -37,6 +40,7 @@ export function NewIssueDialog({
         setBody('');
         setLabels('');
         setPriority('2');
+        setAssignee('');
     };
 
     const submit = (again: boolean) => {
@@ -53,6 +57,7 @@ export function NewIssueDialog({
                         .split(',')
                         .map((l) => l.trim())
                         .filter(Boolean),
+                    assignee: assignee || undefined,
                 },
             },
             {
@@ -106,7 +111,13 @@ export function NewIssueDialog({
                 <div className='grid grid-cols-2 gap-3'>
                     {!project && projects.length > 1 && (
                         <Field label='Project'>
-                            <Select value={target} onChange={setTarget}>
+                            <Select
+                                value={target}
+                                onChange={(value) => {
+                                    setTarget(value);
+                                    setAssignee('');
+                                }}
+                            >
                                 {projects.map((p) => (
                                     <option key={p}>{p}</option>
                                 ))}
@@ -133,6 +144,17 @@ export function NewIssueDialog({
                     </Field>
                     <Field label='Labels' hint='Comma separated'>
                         <Input value={labels} onChange={(e) => setLabels(e.target.value)} />
+                    </Field>
+                    <Field label='Agent' hint='Optional'>
+                        <Select value={assignee} onChange={setAssignee} aria-label='Assignee'>
+                            <option value=''>Any agent</option>
+                            {(agentsQuery.data ?? []).map((agent) => (
+                                <option key={agent.name} value={agent.name}>
+                                    {agent.name} · {agent.role}
+                                    {agent.paused ? ' (paused)' : ''}
+                                </option>
+                            ))}
+                        </Select>
                     </Field>
                 </div>
                 <button type='submit' hidden />

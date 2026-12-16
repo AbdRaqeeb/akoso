@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { initProject, listProjects, loadProject, saveProject, setConfigKey } from '@akoso/config';
+import { initProject, listProjects, loadProject, saveProject, setConfigKey, updateAgentFileSpec } from '@akoso/config';
 import { type Database, openDb } from '@akoso/db';
 import mockRunner from '@akoso/runner-mock';
 import { runSync } from '@akoso/shared';
@@ -66,6 +66,9 @@ beforeEach(async () => {
     project.limits.auto_merge = true;
     project.limits.autopilot = true;
     saveProject(repo, project);
+    for (const role of ['builder', 'verifier', 'researcher']) {
+        updateAgentFileSpec(repo, role, project.agents[role] as { runner: string; model: string; timeout_min: number });
+    }
     sh(repo, 'add', '-A');
     sh(repo, 'commit', '-q', '-m', 'test config');
 

@@ -83,6 +83,10 @@ export const chatMessageSchema = z.object({
     message: z.string().trim().min(1, 'message is required').max(20_000, 'message is too long'),
 });
 
+export const agentPatchSchema = z.object({
+    paused: z.boolean(),
+});
+
 export const settingsPatchSchema = z.object({
     autopilot: z.boolean().optional(),
     auto_merge: z.boolean().optional(),

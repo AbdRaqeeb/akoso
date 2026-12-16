@@ -4,6 +4,7 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'n
 import { basename, dirname, join } from 'node:path';
 import type { Database } from '@akoso/db';
 import { appendOnce, expand, runSync } from '@akoso/shared';
+import { writeDefaultAgentFiles } from './agents';
 import { defaultProject } from './defaults';
 import { detectCommands, detectPreview, detectTasks, findEnvFiles } from './detect';
 import { deepMerge } from './merge';
@@ -126,6 +127,8 @@ export function initProject(db: Database, path: string, name?: string): InitResu
     }
     appendOnce(join(repo, '.gitignore'), GITIGNORE_BLOCK);
     const notes = ensureRepoHygiene(repo);
+    const wroteAgents = writeDefaultAgentFiles(repo, config.agents);
+    if (wroteAgents.length) notes.push(`default agents written: ${wroteAgents.join(', ')}`);
     const project = registerProject(db, repo, config.project);
     return { project, config, created, importedFromAroom: existing.legacy, notes };
 }

@@ -26,6 +26,7 @@ describe('repositories and services', () => {
         expect(Object.keys(repo).sort()).toEqual([
             'access',
             'activity',
+            'agents',
             'chat',
             'comment',
             'cost',

@@ -1,3 +1,4 @@
+export * from './agents';
 export * from './defaults';
 export * from './detect';
 export * from './init';

@@ -19,6 +19,7 @@ export const keys = {
     setup: ['setup'] as const,
     me: ['me'] as const,
     members: (project: string) => ['members', project] as const,
+    agents: (project: string) => ['agents', project] as const,
     users: ['users'] as const,
     invites: ['invites'] as const,
     apiKeys: ['api-keys'] as const,
@@ -54,6 +55,26 @@ export const useMembers = (project: string | undefined, enabled = true) =>
         enabled: Boolean(project) && enabled,
         retry: false,
     });
+
+export const useAgents = (project: string | undefined, enabled = true) =>
+    useQuery({
+        queryKey: keys.agents(project ?? ''),
+        queryFn: () => api.agents(project as string),
+        enabled: Boolean(project) && enabled,
+        retry: false,
+    });
+
+export function useSetAgentPaused(project: string) {
+    const client = useQueryClient();
+    return useMutation({
+        mutationFn: ({ name, paused }: { name: string; paused: boolean }) => api.setAgentPaused(project, name, paused),
+        onSuccess: (agent) => {
+            toast(agent.paused ? `Paused ${agent.name}` : `Resumed ${agent.name}`);
+            void client.invalidateQueries({ queryKey: keys.agents(project) });
+        },
+        onError: (error) => toast(error.message, true),
+    });
+}
 
 export interface ProjectPermissions {
     user: User | undefined;

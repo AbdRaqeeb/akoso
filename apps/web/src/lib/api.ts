@@ -1,5 +1,6 @@
 import type {
     ActivityEvent,
+    Agent,
     ApiKeySummary,
     ChatSendResult,
     ChatView,
@@ -120,6 +121,12 @@ export const api = {
     apiKeys: () => request<ApiKeySummary[]>('GET', '/api/keys'),
     createApiKey: (name?: string) => request<CreatedApiKey>('POST', '/api/keys', name ? { name } : {}),
     revokeApiKey: (id: string) => request<{ revoked: true }>('DELETE', `/api/keys/${enc(id)}`),
+
+    agents: (project: string) => request<Agent[]>('GET', `/api/projects/${enc(project)}/agents`),
+    agent: (project: string, name: string) =>
+        request<Agent>('GET', `/api/projects/${enc(project)}/agents/${enc(name)}`),
+    setAgentPaused: (project: string, name: string, paused: boolean) =>
+        request<Agent>('PATCH', `/api/projects/${enc(project)}/agents/${enc(name)}`, { paused }),
 
     members: (project: string) => request<ProjectMember[]>('GET', `/api/projects/${enc(project)}/members`),
     addMember: (project: string, input: { email?: string; userId?: string; role: ProjectRole }) =>

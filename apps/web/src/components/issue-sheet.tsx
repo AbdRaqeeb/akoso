@@ -13,6 +13,7 @@ import {
 } from '@/lib/format';
 import {
     keys,
+    useAgents,
     useIssue,
     useLatestRun,
     useProjectPermissions,
@@ -75,6 +76,7 @@ function IssueDetail({
     onOpen: (key: string) => void;
 }) {
     const query = useIssue(project, issueKey);
+    const agentsQuery = useAgents(project);
     const update = useUpdateIssue();
     const access = useProjectPermissions(project);
     const canEdit = access.can('edit_issue');
@@ -257,17 +259,24 @@ function IssueDetail({
                     <dt className='text-ink-3'>Assignee</dt>
                     <dd>
                         {canEdit ? (
-                            <Input
-                                key={issue.assignee ?? ''}
-                                defaultValue={issue.assignee ?? ''}
-                                placeholder='Any agent'
-                                className='h-9'
+                            <Select
+                                value={issue.assignee ?? ''}
+                                onChange={(v) => patch({ assignee: v || null })}
                                 aria-label='Assignee'
-                                onBlur={(e) => {
-                                    const next = e.target.value.trim() || null;
-                                    if (next !== issue.assignee) patch({ assignee: next });
-                                }}
-                            />
+                                className='h-9'
+                            >
+                                <option value=''>Any agent</option>
+                                {(agentsQuery.data ?? []).map((agent) => (
+                                    <option key={agent.name} value={agent.name}>
+                                        {agent.name} · {agent.role}
+                                        {agent.paused ? ' (paused)' : ''}
+                                    </option>
+                                ))}
+                                {issue.assignee &&
+                                    !(agentsQuery.data ?? []).some((agent) => agent.name === issue.assignee) && (
+                                        <option value={issue.assignee}>{issue.assignee} (not in team)</option>
+                                    )}
+                            </Select>
                         ) : (
                             <span className='text-ink'>{issue.assignee || 'Any agent'}</span>
                         )}

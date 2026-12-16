@@ -8,6 +8,9 @@
  *   GET    /api/projects                              visible projects with issue counts
  *   DELETE /api/projects/:project                     owner/admin remove
  *   GET    /api/projects/:project/members             project members
+ *   GET    /api/projects/:project/agents              named agents synced from .akoso/agents
+ *   GET    /api/projects/:project/agents/:name        one agent with its instructions
+ *   PATCH  /api/projects/:project/agents/:name        { paused }
  *   GET    /api/issues?project=&status=&label=&assignee=&q=
  *   POST   /api/projects/:project/issues              create
  *   GET    /api/projects/:project/issues/:key         with comments
@@ -159,6 +162,7 @@ export function createApplication(opts: ApplicationOptions): Server {
         })
     );
 
+    httpServices.agentsHttpService(server).registerAgentRoutes(router);
     httpServices.authHttpService(server).registerAuthRoutes(router);
     httpServices.usersHttpService(server).registerUserRoutes(router);
     httpServices.projectsHttpService(server).registerProjectRoutes(router);

@@ -2,6 +2,7 @@ import type { Database } from '@akoso/db';
 import type { Repository } from '../types/repository';
 import { newAccessRepository } from './access';
 import { newActivityRepository } from './activity';
+import { newAgentRepository } from './agent';
 import { newChatRepository } from './chat';
 import { newCommentRepository } from './comment';
 import { newCostRepository } from './cost';
@@ -11,6 +12,7 @@ import { newRunRepository } from './run';
 
 export { newAccessRepository } from './access';
 export { newActivityRepository } from './activity';
+export { newAgentRepository } from './agent';
 export { newChatRepository } from './chat';
 export { newCommentRepository } from './comment';
 export { newCostRepository } from './cost';
@@ -22,6 +24,7 @@ export { newRunRepository } from './run';
 export function createRepositories(DB: Database): Repository {
     return {
         access: newAccessRepository({ DB }),
+        agents: newAgentRepository({ DB }),
         issue: newIssueRepository({ DB }),
         run: newRunRepository({ DB }),
         cost: newCostRepository({ DB }),

@@ -154,6 +154,22 @@ export interface GitState {
     worktrees?: { path: string; branch: string; head: string }[];
 }
 
+export interface Agent {
+    project: string;
+    name: string;
+    role: string;
+    runner: string;
+    model: string;
+    skills: string[];
+    manager: string | null;
+    timeoutMin: number;
+    instructions: string;
+    paused: boolean;
+    source: 'file' | 'config';
+    createdAt: string;
+    updatedAt: string;
+}
+
 export interface AgentSetting {
     runner: string;
     model: string;

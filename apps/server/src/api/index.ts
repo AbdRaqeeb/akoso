@@ -1,4 +1,5 @@
 export * from './activity';
+export * from './agents';
 export * from './auth';
 export * from './changes';
 export * from './chat';

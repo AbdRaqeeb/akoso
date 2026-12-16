@@ -50,8 +50,10 @@ import {
     writeBrief,
 } from '../pipeline/steps';
 import { createRepositories } from '../repositories';
+import { newAgentRepository } from '../repositories/agent';
 import { lockOwner } from '../repositories/issue';
 import { newRunRepository } from '../repositories/run';
+import type { Agent } from '../types/agent';
 import { pipelineError, pipelineErrorKind } from '../types/errors';
 import type { Issue } from '../types/issue';
 import type {
@@ -63,6 +65,7 @@ import type {
     VerifyTaskOptions,
 } from '../types/pipeline';
 import type { Run } from '../types/run';
+import { newAgentService } from './agent';
 import { newIssueService, newIssueServiceFromDb } from './issue';
 import { recordPushState } from './push-state';
 import { appendEvent, newRunService, runAgentSession } from './run';
@@ -190,11 +193,35 @@ export function newRunControl(ctx: PipelineContext, initialRun: Run): RunControl
     return control;
 }
 
-function agentFor(ctx: PipelineContext, role: AgentRole, overrides: RunTaskOptions['overrides']) {
-    const spec = ctx.project.agents[role] ?? { runner: 'claude', model: '', timeout_min: 45 };
+function agentFor(ctx: PipelineContext, role: AgentRole, overrides: RunTaskOptions['overrides'], issue?: Issue) {
+    const service = newAgentService({ agents: newAgentRepository({ DB: ctx.db }) });
+    const ref = { name: ctx.project.project, path: ctx.project.repo };
+    let spec = ctx.project.agents[role] ?? { runner: 'claude', model: '', timeout_min: 45 };
+    let named: Agent | undefined;
+    if (role === 'builder' && issue?.assignee) {
+        const assigned = service.get(ref, issue.assignee);
+        if (assigned) {
+            named = assigned;
+            spec = { runner: assigned.runner, model: assigned.model, timeout_min: assigned.timeoutMin };
+        }
+    }
+    const roleAgent = named ? undefined : service.forRole(ref, role);
+    const instructions = named ?? (roleAgent?.source === 'file' ? roleAgent : undefined);
     const override = overrides?.[role] ?? {};
     const runner: RunnerAdapter = ctx.registry.runner(override.runner || spec.runner);
-    return { runner, model: override.model || spec.model || undefined, timeoutMs: spec.timeout_min * 60_000 };
+    return {
+        runner,
+        model: override.model || spec.model || undefined,
+        timeoutMs: spec.timeout_min * 60_000,
+        name: instructions?.name ?? role,
+        instructions: instructions?.instructions ?? '',
+    };
+}
+
+function withAgentInstructions(prompt: string, agent: { name: string; instructions: string }): string {
+    const text = agent.instructions.trim();
+    if (!text) return prompt;
+    return `## Agent instructions: ${agent.name}\n\n${text}\n\n---\n\n${prompt}`;
 }
 
 async function session(
@@ -205,13 +232,14 @@ async function session(
     opts: RunTaskOptions,
     extra: Record<string, string> = {}
 ) {
-    const agent = agentFor(c.ctx, role, opts.overrides);
+    const issue = c.issues.get(c.run.project, c.run.task) ?? undefined;
+    const agent = agentFor(c.ctx, role, opts.overrides, issue);
     return runAgentSession(c.ctx.db, {
         run: c.run,
         role,
         runner: agent.runner,
         model: agent.model,
-        prompt,
+        prompt: withAgentInstructions(prompt, agent),
         cwd,
         artifactDir: c.dir,
         extraDirs: [c.ctx.project.repo],

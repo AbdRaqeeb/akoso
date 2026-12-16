@@ -3,6 +3,7 @@
 import { existsSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { expand, readJson, runSync, writeFileAtomic } from '@akoso/shared';
+import { applyAgentFiles, updateAgentFileSpec } from './agents';
 import { CONFIG_FILE, defaultProject, LEGACY_CONFIG_FILE } from './defaults';
 import { formatJson, jsonStyleFor } from './json-style';
 import { deepMerge, isPlain, setPath } from './merge';
@@ -54,6 +55,7 @@ export function loadProject(path: string): ResolvedProject {
     const repo = expand(path);
     const { raw } = readRawConfig(repo);
     const cfg = deepMerge(defaultProject(), raw) as ProjectConfig;
+    applyAgentFiles(cfg, repo);
     const settings = loadSettings();
     cfg.project = cfg.project || basename(repo);
     if (!raw.base_branch) cfg.base_branch = currentBranch(repo) || cfg.base_branch;
@@ -78,6 +80,16 @@ export function setConfigKey(repo: string, dotted: string, value: unknown): Reso
     const { raw } = readRawConfig(repo);
     setPath(raw, dotted, value);
     writeRepoConfig(repo, raw);
+    const parts = dotted.split('.');
+    if (parts.length === 3 && parts[0] === 'agents') {
+        const role = parts[1] as string;
+        const field = parts[2];
+        if (field === 'runner' && typeof value === 'string') updateAgentFileSpec(repo, role, { runner: value });
+        else if (field === 'model' && typeof value === 'string') updateAgentFileSpec(repo, role, { model: value });
+        else if (field === 'timeout_min' && typeof value === 'number') {
+            updateAgentFileSpec(repo, role, { timeout_min: value });
+        }
+    }
     return loadProject(repo);
 }
 
@@ -104,6 +116,7 @@ export function updateAgents(
     }
     raw.agents = agents;
     writeRepoConfig(repo, raw);
+    for (const [role, values] of Object.entries(updates)) updateAgentFileSpec(repo, role, values);
     commitConfig(repo);
     return loadProject(repo);
 }
@@ -115,8 +128,14 @@ export function updateAgents(
  */
 export function commitConfig(repo: string): boolean {
     const status = runSync(['git', '-C', repo, 'status', '--porcelain', '--untracked-files=no']).stdout.trim();
-    if (status !== `M ${CONFIG_FILE}`) return false;
-    runSync(['git', '-C', repo, 'add', '--', CONFIG_FILE]);
+    const lines = status
+        .split('\n')
+        .map((line) => line.trim())
+        .filter(Boolean);
+    if (!lines.length) return false;
+    const allowed = (line: string) => line === `M ${CONFIG_FILE}` || /^M \.akoso\/agents\/[^/]+\.md$/.test(line);
+    if (!lines.includes(`M ${CONFIG_FILE}`) || !lines.every(allowed)) return false;
+    runSync(['git', '-C', repo, 'add', '--', CONFIG_FILE, '.akoso/agents']);
     return runSync(['git', '-C', repo, 'commit', '-m', 'chore: update akoso config']).code === 0;
 }
 

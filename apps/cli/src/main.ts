@@ -11,6 +11,7 @@ import pkg from '../../../package.json';
 import { access } from './commands/access';
 import { adapters } from './commands/adapters';
 import { agent } from './commands/agent';
+import { agents } from './commands/agents';
 import { config } from './commands/config';
 import { doctor } from './commands/doctor';
 import { importCommand } from './commands/import';
@@ -67,6 +68,7 @@ const COMMANDS: Record<string, Command> = {
     clean: { run: clean, help: 'clean <task>                Remove the task worktree and branch; back to To do' },
     runs: { run: runs, help: 'runs [-p P] [--all]         Recent runs' },
     agent: { run: agent, help: 'agent <runner> "prompt"     Run one agent session by hand and watch it' },
+    agents: { run: agents, help: 'agents [-p P] | agents show <name>  List or show named agents' },
     adapters: { run: adapters, help: 'adapters                    List runners and task sources' },
     doctor: { run: doctor, help: 'doctor                      Check database, git, bash, runners, projects' },
     install: { run: install, help: 'install [--service]         Put akoso on PATH and set up services' },

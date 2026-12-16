@@ -364,6 +364,31 @@ export const MIGRATIONS: Migration[] = [
         );
         `,
     },
+    {
+        version: 7,
+        sql: `
+        -- Named agents synced from .akoso/agents/<name>.md (and the legacy agents
+        -- config as fallback). Issues may be assigned to an agent by name; paused
+        -- is preserved across file syncs.
+        CREATE TABLE agents (
+            project      TEXT NOT NULL REFERENCES projects(name) ON DELETE CASCADE ON UPDATE CASCADE,
+            name         TEXT NOT NULL,
+            role         TEXT NOT NULL,
+            runner       TEXT NOT NULL,
+            model        TEXT NOT NULL DEFAULT '',
+            skills       TEXT NOT NULL DEFAULT '[]',
+            manager      TEXT,
+            timeout_min  INTEGER NOT NULL DEFAULT 45,
+            instructions TEXT NOT NULL DEFAULT '',
+            paused       INTEGER NOT NULL DEFAULT 0 CHECK (paused IN (0,1)),
+            source       TEXT NOT NULL DEFAULT 'file' CHECK (source IN ('file','config')),
+            created_at   TEXT NOT NULL,
+            updated_at   TEXT NOT NULL,
+            PRIMARY KEY (project, name)
+        );
+        CREATE INDEX agents_project_role ON agents(project, role);
+        `,
+    },
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.at(-1)?.version ?? 0;

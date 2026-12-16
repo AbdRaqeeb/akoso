@@ -22,9 +22,10 @@ Rules for every task:
 
 ## State when this was written
 
-- T1–T15 and T7b are done and on `main`: Phase 0 is complete (all aroom pages/endpoints
-  mapped; `akoso import aroom`, `docs/CUTOVER.md` and the cutover parity tables exist).
-- Next are T16–T20 (Phase 1: team) starting with T16 (named agents).
+- T1–T16 and T7b are done and on `main`: Phase 0 is complete and Phase 1 has started
+  (named agents files/table/pipeline/CLI/API/Agents tab + card-sheet picker).
+- Next are T17–T20 (Agent tools + MCP, threads that resume runs, costs, retention/prune/
+  backup) in order, starting with T17.
 
 ---
 
@@ -646,7 +647,7 @@ shows the same open, done and blocked tasks as aroom's dashboard.
 
 ## Phase 1: Team
 
-## T16. Named agents (P1.1)
+## T16. Named agents (P1.1) — DONE
 
 - `.akoso/agents/<name>.md` in each repo, with frontmatter (`role`, `runner`, `model`,
   `skills[]`, `manager?`, `timeout_min?`) and a body of instructions that is added to

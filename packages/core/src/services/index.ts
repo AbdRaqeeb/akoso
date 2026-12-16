@@ -4,11 +4,13 @@ import type { Registry } from '../types/registry';
 import type { Repository } from '../types/repository';
 import type { Services } from '../types/service';
 import { newAccessService } from './access';
+import { newAgentService } from './agent';
 import { newIssueService } from './issue';
 import { newRunService } from './run';
 import { newSessionService } from './sessions';
 
 export * from './access';
+export * from './agent';
 export * from './chat';
 export * from './conflict';
 export * from './diagnosis';
@@ -34,6 +36,7 @@ export function createServices(repo: Repository, deps: ServiceDependencies): Ser
     const access = newAccessService(repo);
     return {
         access,
+        agents: newAgentService({ agents: repo.agents }),
         issue: newIssueService(repo, deps),
         run: newRunService(repo),
         sessions: newSessionService({

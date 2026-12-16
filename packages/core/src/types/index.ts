@@ -1,5 +1,6 @@
 export * from './access';
 export * from './activity';
+export * from './agent';
 export * from './chat';
 export * from './comment';
 export * from './conflict';
