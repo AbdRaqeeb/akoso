@@ -21,6 +21,8 @@ const PAGES: [RegExp, string][] = [
     [/^\/activity/, 'pages/activity'],
     [/^\/skills/, 'pages/skills'],
     [/^\/templates/, 'pages/templates'],
+    [/^\/settings\/projects\//, 'pages/settings#project'],
+    [/^\/settings\/(users|invites|api-keys)/, 'pages/settings#install'],
     [/^\/settings/, 'pages/settings'],
     [/^\/git/, 'pages/project#git'],
     [/^\/(login|setup|invite|reset)/, 'guide/users-and-access'],

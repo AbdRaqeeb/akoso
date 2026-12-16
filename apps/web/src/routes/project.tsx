@@ -1,4 +1,4 @@
-import { useNavigate, useParams, useSearch } from '@tanstack/react-router';
+import { Navigate, useNavigate, useParams, useSearch } from '@tanstack/react-router';
 import { CircleCheck, History, KanbanSquare } from 'lucide-react';
 import { AgentsTab } from '@/components/agents';
 import { ChatPage } from '@/components/chat';
@@ -14,7 +14,7 @@ import { cardHref, money, pipelineOf, runTone } from '@/lib/run-view';
 import type { Run } from '@/lib/types';
 import { GitPage } from './git';
 import { StatusBar } from './projects';
-import { SettingsPage } from './settings';
+import { settingsPath } from './settings';
 
 export const PROJECT_TABS = ['overview', 'chat', 'runs', 'git', 'agents', 'members', 'settings'] as const;
 export type ProjectTab = (typeof PROJECT_TABS)[number];
@@ -213,11 +213,13 @@ export function ProjectPage() {
                             type='button'
                             aria-current={t === tab ? 'page' : undefined}
                             onClick={() =>
-                                void navigate({
-                                    to: '/projects/$name',
-                                    params: { name },
-                                    search: t === 'overview' ? {} : { tab: t },
-                                })
+                                t === 'settings'
+                                    ? void navigate({ to: settingsPath('agents', name) })
+                                    : void navigate({
+                                          to: '/projects/$name',
+                                          params: { name },
+                                          search: t === 'overview' ? {} : { tab: t },
+                                      })
                             }
                             className={cx(
                                 '-mb-px shrink-0 border-b-2 px-3 py-2 text-sm whitespace-nowrap',
@@ -236,19 +238,8 @@ export function ProjectPage() {
             ) : tab === 'chat' ? (
                 <ChatPage project={name} />
             ) : tab === 'settings' ? (
-                access.loading ? (
-                    <div className='mx-auto w-full max-w-3xl px-4 py-6 md:px-6'>
-                        <Skeleton className='h-40' />
-                    </div>
-                ) : access.can('settings') ? (
-                    <SettingsPage project={name} />
-                ) : (
-                    <div className='mx-auto w-full max-w-3xl px-4 py-6 md:px-6'>
-                        <p className='rounded-2xl border border-line bg-surface px-5 py-4 text-sm text-ink-2'>
-                            Only project owners can change settings.
-                        </p>
-                    </div>
-                )
+                // Old links (?tab=settings): project settings live on the Settings page now.
+                <Navigate to={settingsPath('agents', name)} replace />
             ) : tab === 'agents' ? (
                 <div className='mx-auto w-full max-w-3xl px-4 py-6 md:px-6'>
                     <AgentsTab project={name} />

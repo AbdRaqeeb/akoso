@@ -1,8 +1,24 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { KeyRound, RotateCcw, UserPlus } from 'lucide-react';
+import { Link, useNavigate, useParams } from '@tanstack/react-router';
+import {
+    Bot,
+    ChevronLeft,
+    ChevronRight,
+    History,
+    KeyRound,
+    KeySquare,
+    Lock,
+    type LucideIcon,
+    RotateCcw,
+    Shuffle,
+    UserPlus,
+    UserRound,
+    Users,
+} from 'lucide-react';
 import { type ReactNode, useEffect, useState } from 'react';
+import { PasswordForm, ProfileForm } from '@/components/account';
 import { CopyField } from '@/components/copy';
-import { Badge, Button, Dialog, Field, Input, Select, Skeleton } from '@/components/ui';
+import { Badge, Button, cx, Dialog, Field, Input, Select, Skeleton } from '@/components/ui';
 import { api } from '@/lib/api';
 import { relativeTime } from '@/lib/format';
 import {
@@ -30,114 +46,321 @@ function expiryLabel(iso: string): string {
         : date.toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 }
 
-/** With `project`, the page shows that project only, without its own header and picker (inside a project page). */
-export function SettingsPage({ project: fixed }: { project?: string } = {}) {
-    const projects = useProjects();
-    const names = (projects.data ?? []).map((p) => p.name);
-    const [project, setProject] = useState('');
-    const [tab, setTab] = useState<'settings' | 'secrets' | 'history'>('settings');
-    const active = fixed || project || names[0] || '';
-    const access = useProjectPermissions(active || undefined);
+type Section = { id: string; label: string; icon: LucideIcon; hint: string };
+
+export const ACCOUNT_SECTIONS: Section[] = [
+    { id: 'profile', label: 'Profile', icon: UserRound, hint: 'Your name as other people see it.' },
+    { id: 'password', label: 'Password', icon: KeyRound, hint: 'Changing it signs you out everywhere else.' },
+];
+
+/** Whole install; instance admins only. */
+export const INSTANCE_SECTIONS: Section[] = [
+    {
+        id: 'users',
+        label: 'Users',
+        icon: Users,
+        hint: 'Everyone who can sign in. Project roles are set in each project’s Members tab.',
+    },
+    { id: 'invites', label: 'Invites', icon: UserPlus, hint: 'Links that let someone create their account.' },
+    { id: 'api-keys', label: 'API keys', icon: KeySquare, hint: 'For scripts and agents that call the Akoso API.' },
+];
+
+/** One project; its owners only. */
+export const PROJECT_SECTIONS: Section[] = [
+    {
+        id: 'agents',
+        label: 'Agents and autopilot',
+        icon: Bot,
+        hint: 'Which runner and model each role uses, and whether the supervisor keeps scheduling work.',
+    },
+    { id: 'fallbacks', label: 'Fallbacks', icon: Shuffle, hint: 'Models to rotate to on quota or rate-limit errors.' },
+    { id: 'secrets', label: 'Secrets', icon: Lock, hint: 'Values agents can use without seeing them in config.' },
+    { id: 'history', label: 'History', icon: History, hint: 'Every change to this project’s config, with rollback.' },
+];
+
+const LAST_PROJECT = 'akoso-settings-project';
+
+/** Where a settings section lives. */
+export function settingsPath(section?: string, project?: string): string {
+    if (project) return `/settings/projects/${encodeURIComponent(project)}${section ? `/${section}` : ''}`;
+    return section ? `/settings/${section}` : '/settings';
+}
+
+/**
+ * Settings, grouped by what they apply to: you, the whole install, one project.
+ * Each section has its own address. On phones /settings is the list and each
+ * section opens full screen.
+ */
+export function SettingsPage() {
+    const params = useParams({ strict: false }) as { section?: string; name?: string };
     const me = useMe();
     const admin = isInstanceAdmin(me.data);
+    const projects = useProjects();
+    const names = (projects.data ?? []).map((p) => p.name);
+
+    const remembered = typeof localStorage === 'undefined' ? null : localStorage.getItem(LAST_PROJECT);
+    const project =
+        params.name ?? (remembered && names.includes(remembered) ? remembered : undefined) ?? names[0] ?? '';
+    useEffect(() => {
+        if (params.name) localStorage.setItem(LAST_PROJECT, params.name);
+    }, [params.name]);
+
+    const isIndex = !params.section && !params.name;
+    const projectSection = params.name ? (params.section ?? 'agents') : undefined;
+    const section = projectSection ?? params.section ?? 'profile';
+    const all = [...ACCOUNT_SECTIONS, ...INSTANCE_SECTIONS, ...PROJECT_SECTIONS];
+    const current = all.find((x) => x.id === section);
+
+    return (
+        <div className='mx-auto w-full max-w-5xl px-4 py-6 md:px-6 md:py-8'>
+            <h1
+                className={cx(
+                    'mb-6 text-[26px] font-semibold tracking-[-0.02em] text-ink',
+                    !isIndex && 'hidden md:block'
+                )}
+            >
+                Settings
+            </h1>
+            <div className='md:grid md:grid-cols-[220px_minmax(0,1fr)] md:gap-10'>
+                <nav
+                    aria-label='Settings sections'
+                    className={cx('space-y-6 md:sticky md:top-6 md:self-start', !isIndex && 'hidden md:block')}
+                >
+                    <NavGroup title='Account'>
+                        {ACCOUNT_SECTIONS.map((x) => (
+                            <NavItem
+                                key={x.id}
+                                section={x}
+                                to={settingsPath(x.id)}
+                                active={!params.name && section === x.id}
+                                desktopOnly={isIndex}
+                            />
+                        ))}
+                    </NavGroup>
+                    {admin && (
+                        <NavGroup title='Install'>
+                            {INSTANCE_SECTIONS.map((x) => (
+                                <NavItem
+                                    key={x.id}
+                                    section={x}
+                                    to={settingsPath(x.id)}
+                                    active={!params.name && section === x.id}
+                                    desktopOnly={isIndex}
+                                />
+                            ))}
+                        </NavGroup>
+                    )}
+                    <NavGroup
+                        title='Project'
+                        action={
+                            names.length > 0 && <ProjectPicker names={names} value={project} section={projectSection} />
+                        }
+                    >
+                        {names.length === 0 ? (
+                            <p className='px-2.5 text-[13px] text-ink-3'>
+                                No projects yet. Run <code className='font-mono text-xs'>akoso init</code> in a repo.
+                            </p>
+                        ) : (
+                            PROJECT_SECTIONS.map((x) => (
+                                <NavItem
+                                    key={x.id}
+                                    section={x}
+                                    to={settingsPath(x.id, project)}
+                                    active={Boolean(params.name) && section === x.id}
+                                />
+                            ))
+                        )}
+                    </NavGroup>
+                </nav>
+
+                <main className={cx('min-w-0', isIndex && 'hidden md:block')}>
+                    <Link
+                        to={SETTINGS_HOME}
+                        className='mb-4 inline-flex items-center gap-1 text-sm text-ink-2 hover:text-ink md:hidden'
+                    >
+                        <ChevronLeft className='size-4' />
+                        Settings
+                    </Link>
+                    {current ? (
+                        <>
+                            <header className='mb-5'>
+                                {params.name && (
+                                    <p className='mb-1 text-xs font-medium tracking-wide text-ink-3 uppercase'>
+                                        {params.name}
+                                    </p>
+                                )}
+                                <h2 className='text-[20px] font-semibold tracking-[-0.015em] text-ink'>
+                                    {current.label}
+                                </h2>
+                                <p className='mt-1 text-sm text-ink-2'>{current.hint}</p>
+                            </header>
+                            {params.name ? (
+                                <ProjectSection project={params.name} section={section} />
+                            ) : INSTANCE_SECTIONS.some((x) => x.id === section) ? (
+                                admin ? (
+                                    <InstanceSection section={section} />
+                                ) : (
+                                    <Notice>Only instance admins can manage users, invites and API keys.</Notice>
+                                )
+                            ) : section === 'password' ? (
+                                <Card>
+                                    <PasswordForm bare />
+                                </Card>
+                            ) : (
+                                <Card>
+                                    <ProfileForm bare />
+                                </Card>
+                            )}
+                        </>
+                    ) : (
+                        <Notice>There is no settings section called “{section}”.</Notice>
+                    )}
+                </main>
+            </div>
+        </div>
+    );
+}
+
+/** Typed as plain strings, like the sidebar's links (these routes are not in the router's type). */
+const SETTINGS_HOME: string = '/settings';
+
+function NavGroup({ title, action, children }: { title: string; action?: ReactNode; children: ReactNode }) {
+    return (
+        <div>
+            <div className='mb-1.5 flex items-center gap-2 px-2.5'>
+                <span className='text-xs font-medium text-ink-3'>{title}</span>
+                {action && <div className='ml-auto min-w-0'>{action}</div>}
+            </div>
+            <div className='space-y-0.5 rounded-xl border border-line bg-surface p-1 md:border-0 md:bg-transparent md:p-0'>
+                {children}
+            </div>
+        </div>
+    );
+}
+
+function NavItem({
+    section,
+    to,
+    active,
+    desktopOnly = false,
+}: {
+    section: Section;
+    to: string;
+    active: boolean;
+    /** On /settings nothing is open on phones, so only mark it on desktop. */
+    desktopOnly?: boolean;
+}) {
+    const Icon = section.icon;
+    return (
+        <Link
+            to={to}
+            aria-current={active ? 'page' : undefined}
+            className={cx(
+                'flex h-10 items-center gap-2.5 rounded-lg px-2.5 text-sm md:h-9',
+                active && !desktopOnly
+                    ? 'bg-sunken font-medium text-ink md:bg-surface md:shadow-[0_1px_2px_oklch(0.2_0.02_260/0.08)]'
+                    : active
+                      ? 'text-ink-2 hover:bg-sunken hover:text-ink md:bg-surface md:font-medium md:text-ink md:shadow-[0_1px_2px_oklch(0.2_0.02_260/0.08)]'
+                      : 'text-ink-2 hover:bg-sunken hover:text-ink'
+            )}
+        >
+            <Icon className='size-4 shrink-0' />
+            <span className='truncate'>{section.label}</span>
+            <ChevronRight className='ml-auto size-4 text-ink-3 md:hidden' />
+        </Link>
+    );
+}
+
+function ProjectPicker({ names, value, section }: { names: string[]; value: string; section?: string }) {
+    const navigate = useNavigate();
+    return (
+        <select
+            value={value}
+            onChange={(e) => void navigate({ to: settingsPath(section ?? 'agents', e.target.value) })}
+            aria-label='Project'
+            className='max-w-[140px] truncate rounded-md border border-line bg-surface py-0.5 pr-6 pl-2 text-xs text-ink'
+        >
+            {names.map((name) => (
+                <option key={name} value={name}>
+                    {name}
+                </option>
+            ))}
+        </select>
+    );
+}
+
+function Card({ children }: { children: ReactNode }) {
+    return <section className='rounded-2xl border border-line bg-surface p-5'>{children}</section>;
+}
+
+function Notice({ children }: { children: ReactNode }) {
+    return <p className='rounded-2xl border border-line bg-surface px-5 py-4 text-sm text-ink-2'>{children}</p>;
+}
+
+function ProjectSection({ project, section }: { project: string; section: string }) {
+    const access = useProjectPermissions(project);
     const canSettings = access.can('settings');
     const query = useQuery({
-        queryKey: ['settings', active],
-        queryFn: () => api.settings(active),
-        enabled: Boolean(active) && canSettings,
+        queryKey: ['settings', project],
+        queryFn: () => api.settings(project),
+        enabled: canSettings && (section === 'agents' || section === 'fallbacks'),
         retry: false,
     });
     const client = useQueryClient();
     const save = useMutation({
-        mutationFn: (patch: Partial<Settings>) => api.updateSettings(active, patch),
+        mutationFn: (patch: Partial<Settings>) => api.updateSettings(project, patch),
         onSuccess: (data) => {
             toast('Settings saved');
-            client.setQueryData(['settings', active], data);
+            client.setQueryData(['settings', project], data);
         },
         onError: (error) => toast(error.message, true),
     });
 
+    if (access.loading) return <Skeleton className='h-64' />;
+    if (!canSettings) {
+        return (
+            <Notice>Only project owners can change project settings. Ask an owner if something needs changing.</Notice>
+        );
+    }
+    if (section === 'secrets') return <SecretsPanel project={project} />;
+    if (section === 'history') return <HistoryPanel project={project} canRollback={canSettings} />;
+    if (query.isLoading) return <Skeleton className='h-64' />;
+    if (query.error)
+        return (
+            <p className='rounded-2xl border border-line bg-surface px-5 py-4 text-sm text-bad'>
+                {query.error.message}
+            </p>
+        );
+    if (!query.data) return null;
     return (
-        <div className='mx-auto w-full max-w-3xl px-4 py-6 md:px-6 md:py-8'>
-            {!fixed && (
-                <header className='mb-6 flex flex-wrap items-center gap-3'>
-                    <h1 className='text-[26px] font-semibold tracking-[-0.02em] text-ink'>Settings</h1>
-                    <div className='ml-auto w-56 max-w-full'>
-                        <Select value={active} onChange={setProject} aria-label='Project' disabled={names.length === 0}>
-                            {names.length === 0 && <option value=''>No projects</option>}
-                            {names.map((name) => (
-                                <option key={name} value={name}>
-                                    {name}
-                                </option>
-                            ))}
-                        </Select>
-                    </div>
-                </header>
-            )}
-            {!active ? (
-                <p className='text-sm text-ink-3'>Register a project first.</p>
-            ) : access.loading ? (
-                <Skeleton className='h-64' />
-            ) : !canSettings ? (
-                <p className='rounded-2xl border border-line bg-surface px-5 py-4 text-sm text-ink-2'>
-                    Only project owners can change project settings. Ask an owner if something needs changing.
-                </p>
-            ) : (
-                <>
-                    <nav className='mb-5 flex gap-1 border-b border-line' aria-label='Settings sections'>
-                        {(
-                            [
-                                ['settings', 'Settings'],
-                                ['secrets', 'Secrets'],
-                                ['history', 'History'],
-                            ] as const
-                        ).map(([value, label]) => (
-                            <button
-                                key={value}
-                                type='button'
-                                aria-current={tab === value ? 'page' : undefined}
-                                onClick={() => setTab(value)}
-                                className={
-                                    tab === value
-                                        ? '-mb-px border-b-2 border-accent px-3 py-2 text-sm font-medium text-ink'
-                                        : '-mb-px border-b-2 border-transparent px-3 py-2 text-sm text-ink-3 hover:text-ink'
-                                }
-                            >
-                                {label}
-                            </button>
-                        ))}
-                    </nav>
-                    {tab === 'settings' ? (
-                        query.isLoading ? (
-                            <Skeleton className='h-64' />
-                        ) : query.error ? (
-                            <p className='rounded-2xl border border-line bg-surface px-5 py-4 text-sm text-bad'>
-                                {query.error.message}
-                            </p>
-                        ) : query.data ? (
-                            <SettingsForm
-                                settings={query.data}
-                                onSave={(p) => save.mutate(p)}
-                                saving={save.isPending}
-                            />
-                        ) : null
-                    ) : tab === 'secrets' ? (
-                        <SecretsPanel project={active} />
-                    ) : (
-                        <HistoryPanel project={active} canRollback={canSettings} />
-                    )}
-                </>
-            )}
-            {!fixed && admin && <UsersAdmin />}
+        <SettingsForm
+            part={section === 'fallbacks' ? 'fallbacks' : 'agents'}
+            settings={query.data}
+            onSave={(p) => save.mutate(p)}
+            saving={save.isPending}
+        />
+    );
+}
+
+function InstanceSection({ section }: { section: string }) {
+    const [secret, setSecret] = useState<SecretInfo | null>(null);
+    return (
+        <div className='space-y-5'>
+            {section === 'users' && <UsersSection onSecret={setSecret} />}
+            {section === 'invites' && <InvitesSection onSecret={setSecret} />}
+            {section === 'api-keys' && <ApiKeysSection onSecret={setSecret} />}
+            <SecretDialog secret={secret} onClose={() => setSecret(null)} />
         </div>
     );
 }
 
 function SettingsForm({
+    part,
     settings,
     onSave,
     saving,
 }: {
+    part: 'agents' | 'fallbacks';
     settings: Settings;
     onSave: (patch: Partial<Settings>) => void;
     saving: boolean;
@@ -154,123 +377,133 @@ function SettingsForm({
     }, [settings]);
     return (
         <div className='space-y-5'>
-            <section className='rounded-2xl border border-line bg-surface p-5'>
-                <h2 className='mb-3 text-[15px] font-semibold text-ink'>Agents</h2>
-                <div className='space-y-4'>
-                    {ROLES.map((role) => {
-                        const agent = agents[role] ?? { runner: 'claude', model: '', timeout_min: 45 };
-                        return (
-                            <div key={role} className='grid grid-cols-[110px_1fr_1fr] items-end gap-3'>
-                                <span className='pb-2 text-[13px] font-medium text-ink-2'>{role}</span>
-                                <Field label='Runner'>
-                                    <Select
-                                        value={agent.runner}
-                                        onChange={(runner) => setAgents({ ...agents, [role]: { ...agent, runner } })}
-                                        aria-label={`${role} runner`}
-                                    >
-                                        {settings.runners.map((r) => (
-                                            <option key={r} value={r}>
-                                                {r}
-                                            </option>
-                                        ))}
-                                    </Select>
-                                </Field>
-                                <Field label='Model'>
-                                    <Input
-                                        value={agent.model}
-                                        onChange={(e) =>
-                                            setAgents({ ...agents, [role]: { ...agent, model: e.target.value } })
-                                        }
-                                        placeholder='default'
-                                        aria-label={`${role} model`}
-                                    />
-                                </Field>
-                            </div>
-                        );
-                    })}
-                </div>
-            </section>
-
-            <section className='rounded-2xl border border-line bg-surface p-5'>
-                <label className='flex items-center gap-3'>
-                    <input
-                        type='checkbox'
-                        checked={autopilot}
-                        onChange={(e) => setAutopilot(e.target.checked)}
-                        className='size-4'
-                    />
-                    <span>
-                        <span className='block text-[15px] font-medium text-ink'>Autopilot</span>
-                        <span className='block text-sm text-ink-3'>
-                            Let the supervisor keep scheduling this project.
-                        </span>
-                    </span>
-                </label>
-            </section>
-
-            <section className='rounded-2xl border border-line bg-surface p-5'>
-                <h2 className='mb-1 text-[15px] font-semibold text-ink'>Fallbacks</h2>
-                <p className='mb-3 text-sm text-ink-3'>Models to rotate to on quota or rate-limit errors, in order.</p>
-                <div className='space-y-2'>
-                    {fallbacks.map((fallback, index) => (
-                        <div key={fallback.id} className='flex gap-2'>
-                            <Input
-                                value={fallback.runner}
-                                onChange={(e) =>
-                                    setFallbacks(
-                                        fallbacks.map((f) =>
-                                            f.id === fallback.id ? { ...f, runner: e.target.value } : f
-                                        )
-                                    )
-                                }
-                                placeholder='runner'
-                                aria-label={`Fallback ${index + 1} runner`}
-                            />
-                            <Input
-                                value={fallback.model}
-                                onChange={(e) =>
-                                    setFallbacks(
-                                        fallbacks.map((f) =>
-                                            f.id === fallback.id ? { ...f, model: e.target.value } : f
-                                        )
-                                    )
-                                }
-                                placeholder='model'
-                                aria-label={`Fallback ${index + 1} model`}
-                            />
-                            <Button
-                                size='sm'
-                                variant='danger'
-                                onClick={() => setFallbacks(fallbacks.filter((f) => f.id !== fallback.id))}
-                            >
-                                Remove
-                            </Button>
+            {part === 'agents' && (
+                <>
+                    <section className='rounded-2xl border border-line bg-surface p-5'>
+                        <h2 className='mb-3 text-[15px] font-semibold text-ink'>Agents</h2>
+                        <div className='space-y-4'>
+                            {ROLES.map((role) => {
+                                const agent = agents[role] ?? { runner: 'claude', model: '', timeout_min: 45 };
+                                return (
+                                    <div key={role} className='grid grid-cols-[110px_1fr_1fr] items-end gap-3'>
+                                        <span className='pb-2 text-[13px] font-medium text-ink-2'>{role}</span>
+                                        <Field label='Runner'>
+                                            <Select
+                                                value={agent.runner}
+                                                onChange={(runner) =>
+                                                    setAgents({ ...agents, [role]: { ...agent, runner } })
+                                                }
+                                                aria-label={`${role} runner`}
+                                            >
+                                                {settings.runners.map((r) => (
+                                                    <option key={r} value={r}>
+                                                        {r}
+                                                    </option>
+                                                ))}
+                                            </Select>
+                                        </Field>
+                                        <Field label='Model'>
+                                            <Input
+                                                value={agent.model}
+                                                onChange={(e) =>
+                                                    setAgents({
+                                                        ...agents,
+                                                        [role]: { ...agent, model: e.target.value },
+                                                    })
+                                                }
+                                                placeholder='default'
+                                                aria-label={`${role} model`}
+                                            />
+                                        </Field>
+                                    </div>
+                                );
+                            })}
                         </div>
-                    ))}
-                    <Button
-                        size='sm'
-                        onClick={() =>
-                            setFallbacks([
-                                ...fallbacks,
-                                { id: Date.now(), runner: settings.runners[0] ?? '', model: '' },
-                            ])
-                        }
-                    >
-                        Add fallback
-                    </Button>
-                </div>
-            </section>
+                    </section>
+
+                    <section className='rounded-2xl border border-line bg-surface p-5'>
+                        <label className='flex items-center gap-3'>
+                            <input
+                                type='checkbox'
+                                checked={autopilot}
+                                onChange={(e) => setAutopilot(e.target.checked)}
+                                className='size-4'
+                            />
+                            <span>
+                                <span className='block text-[15px] font-medium text-ink'>Autopilot</span>
+                                <span className='block text-sm text-ink-3'>
+                                    Let the supervisor keep scheduling this project.
+                                </span>
+                            </span>
+                        </label>
+                    </section>
+                </>
+            )}
+
+            {part === 'fallbacks' && (
+                <section className='rounded-2xl border border-line bg-surface p-5'>
+                    <p className='mb-3 text-sm text-ink-3'>Tried in order, top first.</p>
+                    <div className='space-y-2'>
+                        {fallbacks.map((fallback, index) => (
+                            <div key={fallback.id} className='flex gap-2'>
+                                <Input
+                                    value={fallback.runner}
+                                    onChange={(e) =>
+                                        setFallbacks(
+                                            fallbacks.map((f) =>
+                                                f.id === fallback.id ? { ...f, runner: e.target.value } : f
+                                            )
+                                        )
+                                    }
+                                    placeholder='runner'
+                                    aria-label={`Fallback ${index + 1} runner`}
+                                />
+                                <Input
+                                    value={fallback.model}
+                                    onChange={(e) =>
+                                        setFallbacks(
+                                            fallbacks.map((f) =>
+                                                f.id === fallback.id ? { ...f, model: e.target.value } : f
+                                            )
+                                        )
+                                    }
+                                    placeholder='model'
+                                    aria-label={`Fallback ${index + 1} model`}
+                                />
+                                <Button
+                                    size='sm'
+                                    variant='danger'
+                                    onClick={() => setFallbacks(fallbacks.filter((f) => f.id !== fallback.id))}
+                                >
+                                    Remove
+                                </Button>
+                            </div>
+                        ))}
+                        <Button
+                            size='sm'
+                            onClick={() =>
+                                setFallbacks([
+                                    ...fallbacks,
+                                    { id: Date.now(), runner: settings.runners[0] ?? '', model: '' },
+                                ])
+                            }
+                        >
+                            Add fallback
+                        </Button>
+                    </div>
+                </section>
+            )}
 
             <div className='flex justify-end'>
                 <Button
                     variant='primary'
                     busy={saving}
                     onClick={() =>
-                        onSave({
-                            agents,
-                            limits: { autopilot, auto_merge: settings.limits.auto_merge },
-                            fallbacks: fallbacks.map(({ runner, model }) => ({ runner, model })),
-                        })
+                        onSave(
+                            part === 'agents'
+                                ? { agents, limits: { autopilot, auto_merge: settings.limits.auto_merge } }
+                                : { fallbacks: fallbacks.map(({ runner, model }) => ({ runner, model })) }
+                        )
                     }
                 >
                     Save settings
@@ -598,25 +831,6 @@ function ConfirmDialog({
         >
             {children}
         </Dialog>
-    );
-}
-
-function UsersAdmin() {
-    const [secret, setSecret] = useState<SecretInfo | null>(null);
-    return (
-        <section className='mt-10 space-y-5' aria-label='Users and access'>
-            <div>
-                <h2 className='text-[20px] font-semibold tracking-[-0.015em] text-ink'>Users and access</h2>
-                <p className='mt-1 text-sm text-ink-2'>
-                    Instance admins can invite people, reset passwords and manage API keys. Project roles are set in
-                    each project’s Members tab.
-                </p>
-            </div>
-            <UsersSection onSecret={setSecret} />
-            <InvitesSection onSecret={setSecret} />
-            <ApiKeysSection onSecret={setSecret} />
-            <SecretDialog secret={secret} onClose={() => setSecret(null)} />
-        </section>
     );
 }
 

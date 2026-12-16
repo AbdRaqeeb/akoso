@@ -177,7 +177,8 @@ export function AccountDialog({
     );
 }
 
-function ProfileForm({ autoFocus }: { autoFocus: boolean }) {
+/** `bare`: without its heading, for the Settings page, which has its own. */
+export function ProfileForm({ autoFocus = false, bare = false }: { autoFocus?: boolean; bare?: boolean }) {
     const me = useMe();
     const client = useQueryClient();
     const [name, setName] = useState(me.data?.name ?? '');
@@ -197,7 +198,7 @@ function ProfileForm({ autoFocus }: { autoFocus: boolean }) {
     };
     return (
         <form onSubmit={submit} className='space-y-3'>
-            <h3 className='text-sm font-semibold text-ink'>Profile</h3>
+            {!bare && <h3 className='text-sm font-semibold text-ink'>Profile</h3>}
             <Field label='Name'>
                 <Input
                     value={name}
@@ -207,7 +208,7 @@ function ProfileForm({ autoFocus }: { autoFocus: boolean }) {
                     autoFocus={autoFocus}
                 />
             </Field>
-            <Field label='Email' hint='An admin can change who has access in Settings.'>
+            <Field label='Email' hint='To use a different email, ask an instance admin.'>
                 <Input value={me.data?.email ?? ''} readOnly disabled />
             </Field>
             <div className='flex justify-end'>
@@ -219,7 +220,7 @@ function ProfileForm({ autoFocus }: { autoFocus: boolean }) {
     );
 }
 
-function PasswordForm({ autoFocus }: { autoFocus: boolean }) {
+export function PasswordForm({ autoFocus = false, bare = false }: { autoFocus?: boolean; bare?: boolean }) {
     const [current, setCurrent] = useState('');
     const [next, setNext] = useState('');
     const [confirm, setConfirm] = useState('');
@@ -243,8 +244,8 @@ function PasswordForm({ autoFocus }: { autoFocus: boolean }) {
         change.mutate();
     };
     return (
-        <form onSubmit={submit} className='space-y-3 border-t border-line pt-4'>
-            <h3 className='text-sm font-semibold text-ink'>Password</h3>
+        <form onSubmit={submit} className={cx('space-y-3', !bare && 'border-t border-line pt-4')}>
+            {!bare && <h3 className='text-sm font-semibold text-ink'>Password</h3>}
             <Field label='Current password'>
                 <Input
                     type='password'
