@@ -166,6 +166,95 @@ export interface Settings {
     runners: string[];
 }
 
+export interface User {
+    id: string;
+    name: string;
+    email: string;
+    role: string;
+}
+
+export interface SetupStatus {
+    needsSetup: boolean;
+    hasUsers: boolean;
+    loopback: boolean;
+    codeRequired: boolean;
+}
+
+export interface ProjectMember {
+    project: string;
+    userId: string;
+    role: ProjectRole;
+    addedBy: string | null;
+    createdAt: string;
+    name?: string | null;
+    email?: string | null;
+}
+
+export const PROJECT_ROLES = ['owner', 'member', 'viewer'] as const;
+export type ProjectRole = (typeof PROJECT_ROLES)[number];
+
+export interface InviteInfo {
+    email: string;
+    name: string | null;
+    admin: boolean;
+    expiresAt: string;
+}
+
+export interface PendingInvite {
+    id: string;
+    email: string;
+    name: string | null;
+    admin: boolean;
+    expiresAt: string;
+    createdAt: string;
+}
+
+export interface CreatedInvite {
+    email: string;
+    name: string | null;
+    admin: boolean;
+    token: string;
+    url: string;
+    expiresAt: string;
+    createdAt: string;
+}
+
+export interface ResetInfo {
+    email: string;
+    name: string;
+    expiresAt: string;
+}
+
+export interface PasswordResetLink {
+    email: string;
+    token: string;
+    url: string;
+    expiresAt: string;
+}
+
+export interface ApiKeySummary {
+    id: string;
+    name: string | null;
+    userId: string;
+    userName: string | null;
+    userEmail: string | null;
+    start: string | null;
+    prefix: string | null;
+    createdAt: string;
+    lastRequest: string | null;
+    enabled: boolean;
+    expiresAt: string | null;
+}
+
+export interface CreatedApiKey {
+    id: string;
+    name: string | null;
+    key: string;
+    start: string | null;
+    prefix: string | null;
+    createdAt: string;
+}
+
 export type ProblemKind = 'blocked' | 'needs-human' | 'failed';
 
 export interface Problem {

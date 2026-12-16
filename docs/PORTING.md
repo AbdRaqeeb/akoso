@@ -78,6 +78,7 @@ Each was a real bug fix in aroom; each needs a test in the port.
   issue's thread, so it shows on the card.
 - Prompts end with `AKOSO_DONE` instead of `AGENT_ROOM_DONE`.
 - The scheduler runs in process: each builder, verifier and merge lane is a promise with its own `AbortController` instead of a child process, and active runs carry the scheduler's pid (recovery treats a run with this process's pid and no lane as orphaned).
+- Users and access (T9b): the old shared token only works until the admin exists; after `/setup` people sign in with email and password (session cookie `akoso_session`) or an API key. Loopback keeps the local bypass by default, while non-loopback first-run setup needs the one-time code printed by `akoso ui`. Projects belong to a workspace and have per-project roles (`owner`, `member`, `viewer`; instance `admin` sees all); a project a user cannot see returns 404. Invites (7 days) and password resets (1 hour) are one-time links, and email is logged by default. The dashboard has `/login`, `/setup`, `/invite/:token`, `/reset/:token`, a Members tab, and admin-only Users/Invites/API keys in Settings. Hosted plans are only a design note for now: see [CLOUD.md](CLOUD.md).
 
 ## Order
 

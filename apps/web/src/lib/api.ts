@@ -1,16 +1,27 @@
 import type {
     ActivityEvent,
+    ApiKeySummary,
     Comment,
+    CreatedApiKey,
+    CreatedInvite,
     GitState,
+    InviteInfo,
     Issue,
     IssueDetail,
     NewIssueInput,
+    PasswordResetLink,
+    PendingInvite,
     Project,
+    ProjectMember,
+    ProjectRole,
+    ResetInfo,
     Run,
     RunAction,
     RunDetail,
     RunEvent,
     Settings,
+    SetupStatus,
+    User,
 } from './types';
 
 export class ApiError extends Error {
@@ -25,6 +36,7 @@ export class ApiError extends Error {
 async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
     const res = await fetch(path, {
         method,
+        credentials: 'same-origin',
         headers: body === undefined ? {} : { 'content-type': 'application/json' },
         body: body === undefined ? undefined : JSON.stringify(body),
     });
@@ -34,7 +46,7 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
 }
 
 async function textRequest(path: string): Promise<string> {
-    const res = await fetch(path);
+    const res = await fetch(path, { credentials: 'same-origin' });
     if (!res.ok) {
         const payload = (await res.json().catch(() => ({}))) as { message?: string };
         throw new ApiError(payload.message ?? `${res.status} ${res.statusText}`, res.status);
@@ -42,10 +54,67 @@ async function textRequest(path: string): Promise<string> {
     return res.text();
 }
 
+function errorMessage(payload: unknown, fallback: string): string {
+    if (payload && typeof payload === 'object') {
+        const p = payload as { message?: unknown; error?: unknown };
+        if (typeof p.message === 'string' && p.message) return p.message;
+        if (typeof p.error === 'string' && p.error) return p.error;
+        if (p.error && typeof p.error === 'object') {
+            const nested = p.error as { message?: unknown };
+            if (typeof nested.message === 'string' && nested.message) return nested.message;
+        }
+    }
+    return fallback;
+}
+
+/** better-auth replies with its own JSON shape, not Akoso's `{ message, data }` wrapper. */
+async function signIn(email: string, password: string): Promise<void> {
+    const res = await fetch('/api/auth/sign-in/email', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ email, password }),
+    });
+    const payload = await res.json().catch(() => ({}));
+    if (!res.ok) throw new ApiError(errorMessage(payload, `${res.status} ${res.statusText}`), res.status);
+}
+
 const enc = encodeURIComponent;
 const issuePath = (project: string, key: string) => `/api/projects/${enc(project)}/issues/${enc(key)}`;
 
 export const api = {
+    setupStatus: () => request<SetupStatus>('GET', '/api/setup'),
+    setup: (input: { name: string; email: string; password: string; code?: string }) =>
+        request<User>('POST', '/api/setup', input),
+    me: () => request<User>('GET', '/api/me'),
+    signIn,
+    logout: () => request<{ ok: true }>('POST', '/api/logout'),
+    inviteInfo: (token: string) => request<InviteInfo>('GET', `/api/invites/${enc(token)}`),
+    acceptInvite: (token: string, input: { password: string; name?: string }) =>
+        request<User>('POST', `/api/invites/${enc(token)}/accept`, input),
+    resetInfo: (token: string) => request<ResetInfo>('GET', `/api/password-reset/${enc(token)}`),
+    resetPassword: (token: string, password: string) =>
+        request<User>('POST', `/api/password-reset/${enc(token)}`, { password }),
+
+    users: () => request<User[]>('GET', '/api/users'),
+    createInvite: (input: { email: string; name?: string; admin?: boolean }) =>
+        request<CreatedInvite>('POST', '/api/users', input),
+    invites: () => request<PendingInvite[]>('GET', '/api/users/invites'),
+    removeUser: (idOrEmail: string) => request<{ removed: true }>('DELETE', `/api/users/${enc(idOrEmail)}`),
+    resetUserPassword: (idOrEmail: string) =>
+        request<PasswordResetLink>('POST', `/api/users/${enc(idOrEmail)}/reset-password`),
+    apiKeys: () => request<ApiKeySummary[]>('GET', '/api/keys'),
+    createApiKey: (name?: string) => request<CreatedApiKey>('POST', '/api/keys', name ? { name } : {}),
+    revokeApiKey: (id: string) => request<{ revoked: true }>('DELETE', `/api/keys/${enc(id)}`),
+
+    members: (project: string) => request<ProjectMember[]>('GET', `/api/projects/${enc(project)}/members`),
+    addMember: (project: string, input: { email?: string; userId?: string; role: ProjectRole }) =>
+        request<ProjectMember>('POST', `/api/projects/${enc(project)}/members`, input),
+    updateMember: (project: string, userId: string, role: ProjectRole) =>
+        request<ProjectMember>('PATCH', `/api/projects/${enc(project)}/members/${enc(userId)}`, { role }),
+    removeMember: (project: string, userId: string) =>
+        request<{ removed: true }>('DELETE', `/api/projects/${enc(project)}/members/${enc(userId)}`),
+
     projects: () => request<Project[]>('GET', '/api/projects'),
     issues: (project?: string) => request<Issue[]>('GET', `/api/issues${project ? `?project=${enc(project)}` : ''}`),
     issue: (project: string, key: string) => request<IssueDetail>('GET', issuePath(project, key)),

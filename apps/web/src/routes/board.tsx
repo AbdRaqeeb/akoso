@@ -31,7 +31,7 @@ import { IssueSheet } from '@/components/issue-sheet';
 import { NewIssueDialog } from '@/components/new-issue';
 import { Badge, Button, Chip, cx, Empty, IconButton, Input, Skeleton } from '@/components/ui';
 import { COLUMNS, PRIORITIES, RUN_ACTIVE, RUN_STATE_LABEL } from '@/lib/format';
-import { keys, useIssues, useMoveIssue, useProjects, useRuns } from '@/lib/hooks';
+import { keys, useIssues, useMoveIssue, useProjectPermissionsMap, useProjects, useRuns } from '@/lib/hooks';
 import type { Issue, IssueStatus, Run } from '@/lib/types';
 
 export interface BoardSearch {
@@ -92,6 +92,10 @@ export function BoardPage() {
     const projects = useProjects();
     const runsQuery = useRuns();
     const move = useMoveIssue();
+    const projectNames = useMemo(() => (projects.data ?? []).map((p) => p.name), [projects.data]);
+    const access = useProjectPermissionsMap(projectNames);
+    const editableNames = projectNames.filter((name) => access.can(name, 'edit_issue'));
+    const canCreate = search.project ? access.can(search.project, 'edit_issue') : editableNames.length > 0;
     const [query, setQuery] = useState('');
     const [creating, setCreating] = useState<IssueStatus | null>(null);
     const [showAllDone, setShowAllDone] = useState(false);
@@ -129,6 +133,8 @@ export function BoardPage() {
     );
 
     const onDragStart = (e: DragStartEvent) => {
+        const issue = byId.get(String(e.active.id));
+        if (!issue || !access.can(issue.project, 'move')) return;
         setDragging(String(e.active.id));
         setDraft(buildColumns(visible));
     };
@@ -160,7 +166,7 @@ export function BoardPage() {
         setDragging(null);
         setDraft(null);
         const issue = byId.get(id);
-        if (!current || !issue || !e.over) return;
+        if (!current || !issue || !e.over || !access.can(issue.project, 'move')) return;
         const to = columnOf(current, id);
         if (!to) return;
         let order = current[to];
@@ -206,7 +212,6 @@ export function BoardPage() {
         return <div className='p-6 text-sm text-bad'>Could not load issues: {issuesQuery.error.message}</div>;
     }
 
-    const projectNames = (projects.data ?? []).map((p) => p.name);
     const noProjects = projects.data && projectNames.length === 0;
 
     return (
@@ -225,15 +230,16 @@ export function BoardPage() {
                         aria-label='Filter issues'
                     />
                 </div>
-                <Button
-                    variant='primary'
-                    icon={<Plus className='size-4' />}
-                    onClick={() => setCreating('todo')}
-                    disabled={noProjects}
-                    className='ml-auto md:ml-0'
-                >
-                    New issue
-                </Button>
+                {canCreate && (
+                    <Button
+                        variant='primary'
+                        icon={<Plus className='size-4' />}
+                        onClick={() => setCreating('todo')}
+                        className='ml-auto md:ml-0'
+                    >
+                        New issue
+                    </Button>
+                )}
             </header>
             {projectNames.length > 1 && (
                 <div className='flex gap-2 overflow-x-auto px-4 pb-3 [scrollbar-width:none] md:px-6'>
@@ -283,10 +289,15 @@ export function BoardPage() {
                                     byId={byId}
                                     latestRuns={latestRuns}
                                     showProject={!search.project}
+                                    canMove={(issue) => access.can(issue.project, 'move')}
                                     onOpen={(i) =>
                                         setSearch({ issue: i.key, ip: search.project ? undefined : i.project })
                                     }
-                                    onAdd={column.status === 'done' ? undefined : () => setCreating(column.status)}
+                                    onAdd={
+                                        column.status === 'done' || !canCreate
+                                            ? undefined
+                                            : () => setCreating(column.status)
+                                    }
                                     more={
                                         column.status === 'done' && ids.length > DONE_LIMIT && !showAllDone
                                             ? () => setShowAllDone(true)
@@ -313,7 +324,7 @@ export function BoardPage() {
                 open={creating !== null}
                 status={creating ?? 'todo'}
                 project={search.project}
-                projects={projectNames}
+                projects={editableNames}
                 onOpenChange={(o) => !o && setCreating(null)}
             />
             <IssueSheet
@@ -352,6 +363,7 @@ function BoardColumn({
     byId,
     latestRuns,
     showProject,
+    canMove,
     onOpen,
     onAdd,
     more,
@@ -365,6 +377,7 @@ function BoardColumn({
     byId: Map<string, Issue>;
     latestRuns: Map<string, Run>;
     showProject: boolean;
+    canMove: (issue: Issue) => boolean;
     onOpen: (i: Issue) => void;
     onAdd?: () => void;
     more?: () => void;
@@ -399,6 +412,7 @@ function BoardColumn({
                                 issue={issue}
                                 run={latestRuns.get(id)}
                                 showProject={showProject}
+                                canMove={canMove(issue)}
                                 onOpen={onOpen}
                             />
                         ) : null;
@@ -424,23 +438,25 @@ function SortableCard({
     issue,
     run,
     showProject,
+    canMove,
     onOpen,
 }: {
     id: string;
     issue: Issue;
     run?: Run;
     showProject: boolean;
+    canMove: boolean;
     onOpen: (i: Issue) => void;
 }) {
     // Pointer and touch listeners only: dnd-kit's attributes would make this
     // wrapper a second button around the card's own.
-    const { listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id });
+    const { listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id, disabled: !canMove });
     return (
         <div
             ref={setNodeRef}
             style={{ transform: CSS.Transform.toString(transform), transition }}
             className={cx(isDragging && 'opacity-40')}
-            {...listeners}
+            {...(canMove ? listeners : {})}
         >
             <Card issue={issue} run={run} showProject={showProject} onOpen={() => onOpen(issue)} />
         </div>

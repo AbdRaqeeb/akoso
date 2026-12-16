@@ -8,8 +8,9 @@ import {
 } from '@tanstack/react-router';
 import { type ReactElement, StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { Shell } from './components/shell';
+import { RootLayout } from './components/root-layout';
 import { ActivityPage } from './routes/activity';
+import { InvitePage, LoginPage, ResetPage, SetupPage } from './routes/auth';
 import { BoardPage, type BoardSearch } from './routes/board';
 import { GitPage } from './routes/git';
 import { InboxPage } from './routes/inbox';
@@ -21,7 +22,7 @@ import { ProjectsPage } from './routes/projects';
 
 const text = (v: unknown) => (typeof v === 'string' && v ? v : undefined);
 
-const rootRoute = createRootRoute({ component: Shell });
+const rootRoute = createRootRoute({ component: RootLayout });
 
 const boardRoute = createRoute({
     getParentRoute: () => rootRoute,
@@ -33,6 +34,35 @@ const boardRoute = createRoute({
         issue: text(s.issue),
         ip: text(s.ip),
     }),
+});
+
+const loginRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: '/login',
+    component: LoginPage,
+    validateSearch: (s: Record<string, unknown>): { next?: string; error?: string } => ({
+        next: text(s.next),
+        error: text(s.error),
+    }),
+});
+
+const setupRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: '/setup',
+    component: SetupPage,
+    validateSearch: (s: Record<string, unknown>): { next?: string } => ({ next: text(s.next) }),
+});
+
+const inviteRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: '/invite/$token',
+    component: InvitePage,
+});
+
+const resetRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: '/reset/$token',
+    component: ResetPage,
 });
 
 function PageError({ error, reset }: ErrorComponentProps) {
@@ -68,6 +98,10 @@ const projectRoute = createRoute({
 const router = createRouter({
     routeTree: rootRoute.addChildren([
         boardRoute,
+        loginRoute,
+        setupRoute,
+        inviteRoute,
+        resetRoute,
         page('/overview', OverviewPage),
         page('/inbox', InboxPage),
         page('/activity', ActivityPage),

@@ -11,7 +11,16 @@ import {
     runStateTone,
     STATUS_LABEL,
 } from '@/lib/format';
-import { keys, useIssue, useLatestRun, useRunAction, useRunEvents, useRunFile, useUpdateIssue } from '@/lib/hooks';
+import {
+    keys,
+    useIssue,
+    useLatestRun,
+    useProjectPermissions,
+    useRunAction,
+    useRunEvents,
+    useRunFile,
+    useUpdateIssue,
+} from '@/lib/hooks';
 import { toast } from '@/lib/toast';
 import { type IssueStatus, type PipelineRun, STATUSES } from '@/lib/types';
 import { Markdown } from './markdown';
@@ -67,6 +76,10 @@ function IssueDetail({
 }) {
     const query = useIssue(project, issueKey);
     const update = useUpdateIssue();
+    const access = useProjectPermissions(project);
+    const canEdit = access.can('edit_issue');
+    const canMove = access.can('move');
+    const canComment = access.can('comment');
     const client = useQueryClient();
     const [editing, setEditing] = useState(false);
     const [title, setTitle] = useState('');
@@ -133,7 +146,7 @@ function IssueDetail({
 
             <div className='min-h-0 flex-1 overflow-y-auto'>
                 <div className='px-5 pt-4'>
-                    {editing ? (
+                    {editing && canEdit ? (
                         <div className='space-y-3'>
                             <Input value={title} onChange={(e) => setTitle(e.target.value)} aria-label='Title' />
                             <Textarea
@@ -174,18 +187,20 @@ function IssueDetail({
                             ) : (
                                 <p className='mt-3 text-sm text-ink-3'>No details yet.</p>
                             )}
-                            <Button
-                                size='sm'
-                                variant='quiet'
-                                className='mt-2'
-                                onClick={() => {
-                                    setTitle(issue.title);
-                                    setBody(issue.body);
-                                    setEditing(true);
-                                }}
-                            >
-                                Edit
-                            </Button>
+                            {canEdit && (
+                                <Button
+                                    size='sm'
+                                    variant='quiet'
+                                    className='mt-2'
+                                    onClick={() => {
+                                        setTitle(issue.title);
+                                        setBody(issue.body);
+                                        setEditing(true);
+                                    }}
+                                >
+                                    Edit
+                                </Button>
+                            )}
                         </>
                     )}
                     {issue.acceptance.length > 0 && (
@@ -203,47 +218,59 @@ function IssueDetail({
                 <dl className='mx-5 mt-5 grid grid-cols-[110px_1fr] items-center gap-x-3 gap-y-2.5 rounded-2xl border border-line p-4 text-sm'>
                     <dt className='text-ink-3'>Status</dt>
                     <dd>
-                        <Select
-                            value={issue.status}
-                            onChange={(v) => patch({ status: v as IssueStatus })}
-                            aria-label='Status'
-                            className='h-9'
-                        >
-                            {STATUSES.map((s) => (
-                                <option key={s} value={s}>
-                                    {STATUS_LABEL[s]}
-                                </option>
-                            ))}
-                        </Select>
+                        {canMove ? (
+                            <Select
+                                value={issue.status}
+                                onChange={(v) => patch({ status: v as IssueStatus })}
+                                aria-label='Status'
+                                className='h-9'
+                            >
+                                {STATUSES.map((s) => (
+                                    <option key={s} value={s}>
+                                        {STATUS_LABEL[s]}
+                                    </option>
+                                ))}
+                            </Select>
+                        ) : (
+                            <span className='text-ink'>{STATUS_LABEL[issue.status]}</span>
+                        )}
                     </dd>
                     <dt className='text-ink-3'>Priority</dt>
                     <dd>
-                        <Select
-                            value={String(issue.priority)}
-                            onChange={(v) => patch({ priority: Number(v) })}
-                            aria-label='Priority'
-                            className='h-9'
-                        >
-                            {PRIORITIES.map((p, i) => (
-                                <option key={p} value={i}>
-                                    {p}
-                                </option>
-                            ))}
-                        </Select>
+                        {canEdit ? (
+                            <Select
+                                value={String(issue.priority)}
+                                onChange={(v) => patch({ priority: Number(v) })}
+                                aria-label='Priority'
+                                className='h-9'
+                            >
+                                {PRIORITIES.map((p, i) => (
+                                    <option key={p} value={i}>
+                                        {p}
+                                    </option>
+                                ))}
+                            </Select>
+                        ) : (
+                            <span className='text-ink'>{PRIORITIES[issue.priority] ?? issue.priority}</span>
+                        )}
                     </dd>
                     <dt className='text-ink-3'>Assignee</dt>
                     <dd>
-                        <Input
-                            key={issue.assignee ?? ''}
-                            defaultValue={issue.assignee ?? ''}
-                            placeholder='Any agent'
-                            className='h-9'
-                            aria-label='Assignee'
-                            onBlur={(e) => {
-                                const next = e.target.value.trim() || null;
-                                if (next !== issue.assignee) patch({ assignee: next });
-                            }}
-                        />
+                        {canEdit ? (
+                            <Input
+                                key={issue.assignee ?? ''}
+                                defaultValue={issue.assignee ?? ''}
+                                placeholder='Any agent'
+                                className='h-9'
+                                aria-label='Assignee'
+                                onBlur={(e) => {
+                                    const next = e.target.value.trim() || null;
+                                    if (next !== issue.assignee) patch({ assignee: next });
+                                }}
+                            />
+                        ) : (
+                            <span className='text-ink'>{issue.assignee || 'Any agent'}</span>
+                        )}
                     </dd>
                     {issue.labels.length > 0 && (
                         <>
@@ -257,7 +284,7 @@ function IssueDetail({
                     )}
                     <dt className='self-start pt-1 text-ink-3'>Waits on</dt>
                     <dd className='space-y-2'>
-                        {issue.blockedBy.length > 0 && (
+                        {issue.blockedBy.length > 0 ? (
                             <div className='flex flex-wrap gap-1.5'>
                                 {issue.blockedBy.map((b) => (
                                     <span key={b} className='inline-flex items-center rounded-md border border-line'>
@@ -273,42 +300,48 @@ function IssueDetail({
                                         >
                                             {b}
                                         </button>
-                                        <button
-                                            type='button'
-                                            aria-label={`Stop waiting on ${b}`}
-                                            onClick={() => blockers.mutate({ add: false, key: b })}
-                                            className='border-l border-line px-1 text-ink-3 hover:text-bad'
-                                        >
-                                            <X className='size-3' />
-                                        </button>
+                                        {canEdit && (
+                                            <button
+                                                type='button'
+                                                aria-label={`Stop waiting on ${b}`}
+                                                onClick={() => blockers.mutate({ add: false, key: b })}
+                                                className='border-l border-line px-1 text-ink-3 hover:text-bad'
+                                            >
+                                                <X className='size-3' />
+                                            </button>
+                                        )}
                                     </span>
                                 ))}
                             </div>
+                        ) : (
+                            !canEdit && <span className='text-ink-3'>None</span>
                         )}
-                        <form
-                            className='flex gap-2'
-                            onSubmit={(e) => {
-                                e.preventDefault();
-                                if (blocker.trim()) blockers.mutate({ add: true, key: blocker.trim() });
-                            }}
-                        >
-                            <Input
-                                value={blocker}
-                                onChange={(e) => setBlocker(e.target.value)}
-                                placeholder='Issue key, e.g. T-3'
-                                className='h-9'
-                                aria-label='Add a blocker'
-                            />
-                            <Button
-                                size='sm'
-                                type='submit'
-                                icon={<Link2 className='size-3.5' />}
-                                disabled={!blocker.trim()}
-                                className='h-9'
+                        {canEdit && (
+                            <form
+                                className='flex gap-2'
+                                onSubmit={(e) => {
+                                    e.preventDefault();
+                                    if (blocker.trim()) blockers.mutate({ add: true, key: blocker.trim() });
+                                }}
                             >
-                                Add
-                            </Button>
-                        </form>
+                                <Input
+                                    value={blocker}
+                                    onChange={(e) => setBlocker(e.target.value)}
+                                    placeholder='Issue key, e.g. T-3'
+                                    className='h-9'
+                                    aria-label='Add a blocker'
+                                />
+                                <Button
+                                    size='sm'
+                                    type='submit'
+                                    icon={<Link2 className='size-3.5' />}
+                                    disabled={!blocker.trim()}
+                                    className='h-9'
+                                >
+                                    Add
+                                </Button>
+                            </form>
+                        )}
                     </dd>
                     {issue.sourceRef && (
                         <>
@@ -318,7 +351,12 @@ function IssueDetail({
                     )}
                 </dl>
 
-                <RunSection project={project} issueKey={issueKey} issueStatus={issue.status} />
+                <RunSection
+                    project={project}
+                    issueKey={issueKey}
+                    issueStatus={issue.status}
+                    canRun={access.can('run')}
+                />
 
                 <section className='px-5 pt-6 pb-4'>
                     <h3 className='mb-3 text-[15px] font-semibold text-ink'>Thread</h3>
@@ -368,33 +406,36 @@ function IssueDetail({
                 </section>
             </div>
 
-            <form
-                className='flex items-end gap-2 border-t border-line px-4 py-3 pb-[max(12px,env(safe-area-inset-bottom))]'
-                onSubmit={(e) => {
-                    e.preventDefault();
-                    if (reply.trim()) comment.mutate(reply.trim());
-                }}
-            >
-                <Textarea
-                    rows={1}
-                    value={reply}
-                    onChange={(e) => setReply(e.target.value)}
-                    onKeyDown={(e) => {
-                        if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && reply.trim()) comment.mutate(reply.trim());
+            {canComment && (
+                <form
+                    className='flex items-end gap-2 border-t border-line px-4 py-3 pb-[max(12px,env(safe-area-inset-bottom))]'
+                    onSubmit={(e) => {
+                        e.preventDefault();
+                        if (reply.trim()) comment.mutate(reply.trim());
                     }}
-                    placeholder='Reply or give an agent direction'
-                    className='max-h-40 min-h-10'
-                    aria-label='Reply'
-                />
-                <IconButton
-                    type='submit'
-                    label='Send'
-                    disabled={!reply.trim() || comment.isPending}
-                    className='size-10 shrink-0 bg-accent text-accent-ink hover:bg-accent hover:text-accent-ink'
                 >
-                    <Send className='size-4' />
-                </IconButton>
-            </form>
+                    <Textarea
+                        rows={1}
+                        value={reply}
+                        onChange={(e) => setReply(e.target.value)}
+                        onKeyDown={(e) => {
+                            if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && reply.trim())
+                                comment.mutate(reply.trim());
+                        }}
+                        placeholder='Reply or give an agent direction'
+                        className='max-h-40 min-h-10'
+                        aria-label='Reply'
+                    />
+                    <IconButton
+                        type='submit'
+                        label='Send'
+                        disabled={!reply.trim() || comment.isPending}
+                        className='size-10 shrink-0 bg-accent text-accent-ink hover:bg-accent hover:text-accent-ink'
+                    >
+                        <Send className='size-4' />
+                    </IconButton>
+                </form>
+            )}
         </>
     );
 }
@@ -403,10 +444,12 @@ function RunSection({
     project,
     issueKey,
     issueStatus,
+    canRun,
 }: {
     project: string;
     issueKey: string;
     issueStatus: IssueStatus;
+    canRun: boolean;
 }) {
     const latest = useLatestRun(project, issueKey);
     const run = latest.data ?? null;
@@ -421,7 +464,7 @@ function RunSection({
     const closed = issueStatus === 'done' || issueStatus === 'cancelled';
     const verdict = run?.data.verdict === 'PASS' || run?.data.verdict === 'FAIL' ? run.data.verdict : null;
     const mergeRetry = state === 'needs-human' && verdict === 'PASS' && String(run?.step ?? '').startsWith('merge');
-    const canRun = !closed && !active && (!run || ['merged', 'stopped'].includes(state));
+    const canRunNow = !closed && !active && (!run || ['merged', 'stopped'].includes(state));
     const canResume = !closed && !active && Boolean(run) && !['passed', 'merged'].includes(state);
     const canMerge = state === 'passed' || mergeRetry;
     const canClean = Boolean(run) && !active && state !== 'merged';
@@ -450,47 +493,49 @@ function RunSection({
                 <p className='mt-1 text-sm text-ink-3'>No run yet.</p>
             )}
 
-            <div className='mt-3 flex flex-wrap gap-2'>
-                <Button
-                    size='sm'
-                    icon={<Play className='size-3.5' />}
-                    disabled={!canRun}
-                    busy={action.isPending && action.variables?.action === 'run'}
-                    onClick={() => go('run')}
-                >
-                    Run
-                </Button>
-                <Button
-                    size='sm'
-                    icon={<RotateCcw className='size-3.5' />}
-                    disabled={!canResume}
-                    onClick={() => setResumeOpen((v) => !v)}
-                >
-                    Resume
-                </Button>
-                <Button
-                    size='sm'
-                    variant='primary'
-                    icon={<GitMerge className='size-3.5' />}
-                    disabled={!canMerge}
-                    busy={action.isPending && action.variables?.action === 'merge'}
-                    onClick={() => go('merge')}
-                >
-                    Merge
-                </Button>
-                <Button
-                    size='sm'
-                    variant='danger'
-                    icon={<Trash2 className='size-3.5' />}
-                    disabled={!canClean}
-                    busy={action.isPending && action.variables?.action === 'clean'}
-                    onClick={() => go('clean')}
-                >
-                    Clean
-                </Button>
-            </div>
+            {canRun && (
+                <div className='mt-3 flex flex-wrap gap-2'>
+                    <Button
+                        size='sm'
+                        icon={<Play className='size-3.5' />}
+                        disabled={!canRunNow}
+                        busy={action.isPending && action.variables?.action === 'run'}
+                        onClick={() => go('run')}
+                    >
+                        Run
+                    </Button>
+                    <Button
+                        size='sm'
+                        icon={<RotateCcw className='size-3.5' />}
+                        disabled={!canResume}
+                        onClick={() => setResumeOpen((v) => !v)}
+                    >
+                        Resume
+                    </Button>
+                    <Button
+                        size='sm'
+                        variant='primary'
+                        icon={<GitMerge className='size-3.5' />}
+                        disabled={!canMerge}
+                        busy={action.isPending && action.variables?.action === 'merge'}
+                        onClick={() => go('merge')}
+                    >
+                        Merge
+                    </Button>
+                    <Button
+                        size='sm'
+                        variant='danger'
+                        icon={<Trash2 className='size-3.5' />}
+                        disabled={!canClean}
+                        busy={action.isPending && action.variables?.action === 'clean'}
+                        onClick={() => go('clean')}
+                    >
+                        Clean
+                    </Button>
+                </div>
+            )}
 
-            {resumeOpen && canResume && (
+            {canRun && resumeOpen && canResume && (
                 <form
                     className='mt-3 flex items-end gap-2'
                     onSubmit={(e) => {

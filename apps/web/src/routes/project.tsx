@@ -1,10 +1,11 @@
-import { Link, useNavigate, useParams, useSearch } from '@tanstack/react-router';
+import { useNavigate, useParams, useSearch } from '@tanstack/react-router';
 import { CircleCheck, History, KanbanSquare } from 'lucide-react';
 import { useMemo } from 'react';
+import { MembersTab } from '@/components/members';
 import { ProblemCard } from '@/components/problems';
 import { Badge, cx, Empty, PipelineBar, Skeleton } from '@/components/ui';
 import { COLUMNS, RUN_ACTIVE, RUN_STATE_LABEL, relativeTime, shortPath } from '@/lib/format';
-import { useIssues, useProjects, useRuns } from '@/lib/hooks';
+import { useIssues, useProjectPermissions, useProjects, useRuns } from '@/lib/hooks';
 import { buildProblems } from '@/lib/problems';
 import { cardHref, money, pipelineOf, runTone } from '@/lib/run-view';
 import type { Run } from '@/lib/types';
@@ -12,7 +13,7 @@ import { GitPage } from './git';
 import { StatusBar } from './projects';
 import { SettingsPage } from './settings';
 
-export const PROJECT_TABS = ['overview', 'runs', 'git', 'settings'] as const;
+export const PROJECT_TABS = ['overview', 'runs', 'git', 'members', 'settings'] as const;
 export type ProjectTab = (typeof PROJECT_TABS)[number];
 export interface ProjectSearch {
     tab?: ProjectTab;
@@ -22,6 +23,7 @@ const TAB_LABEL: Record<ProjectTab, string> = {
     overview: 'Overview',
     runs: 'Runs',
     git: 'Git',
+    members: 'Members',
     settings: 'Settings',
 };
 
@@ -151,7 +153,9 @@ export function ProjectPage() {
     const navigate = useNavigate();
     const projects = useProjects();
     const project = projects.data?.find((p) => p.name === name);
+    const access = useProjectPermissions(name);
     const tab: ProjectTab = search.tab ?? 'overview';
+    const tabs = PROJECT_TABS.filter((t) => t !== 'settings' || access.loading || access.can('settings'));
 
     if (projects.data && !project) {
         return (
@@ -182,8 +186,11 @@ export function ProjectPage() {
                         Open board
                     </a>
                 </header>
-                <nav className='mt-5 flex gap-1 border-b border-line' aria-label='Project sections'>
-                    {PROJECT_TABS.map((t) => (
+                <nav
+                    className='mt-5 flex gap-1 overflow-x-auto border-b border-line [scrollbar-width:none]'
+                    aria-label='Project sections'
+                >
+                    {tabs.map((t) => (
                         <button
                             key={t}
                             type='button'
@@ -196,7 +203,7 @@ export function ProjectPage() {
                                 })
                             }
                             className={cx(
-                                '-mb-px border-b-2 px-3 py-2 text-sm',
+                                '-mb-px shrink-0 border-b-2 px-3 py-2 text-sm whitespace-nowrap',
                                 t === tab
                                     ? 'border-accent font-medium text-ink'
                                     : 'border-transparent text-ink-3 hover:text-ink'
@@ -210,7 +217,23 @@ export function ProjectPage() {
             {tab === 'git' ? (
                 <GitPage project={name} />
             ) : tab === 'settings' ? (
-                <SettingsPage project={name} />
+                access.loading ? (
+                    <div className='mx-auto w-full max-w-3xl px-4 py-6 md:px-6'>
+                        <Skeleton className='h-40' />
+                    </div>
+                ) : access.can('settings') ? (
+                    <SettingsPage project={name} />
+                ) : (
+                    <div className='mx-auto w-full max-w-3xl px-4 py-6 md:px-6'>
+                        <p className='rounded-2xl border border-line bg-surface px-5 py-4 text-sm text-ink-2'>
+                            Only project owners can change settings.
+                        </p>
+                    </div>
+                )
+            ) : tab === 'members' ? (
+                <div className='mx-auto w-full max-w-3xl px-4 py-6 md:px-6'>
+                    <MembersTab project={name} />
+                </div>
             ) : (
                 <div className='mx-auto w-full max-w-3xl px-4 py-6 md:px-6'>
                     {tab === 'runs' ? <RunsTab name={name} /> : <OverviewTab name={name} />}

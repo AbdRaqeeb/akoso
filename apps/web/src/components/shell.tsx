@@ -1,21 +1,25 @@
-import { Link, Outlet, useRouterState } from '@tanstack/react-router';
+import { useQueryClient } from '@tanstack/react-query';
+import { Link, Outlet, useNavigate, useRouterState } from '@tanstack/react-router';
 import {
     Activity,
     FolderGit2,
     Inbox,
     KanbanSquare,
     LayoutDashboard,
+    LogOut,
     type LucideIcon,
     Monitor,
     Moon,
     Sun,
+    UserRound,
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
+import { api } from '@/lib/api';
 import { RUN_ACTIVE } from '@/lib/format';
-import { useIssues, useLiveUpdates, useProjects, useRuns } from '@/lib/hooks';
+import { useIssues, useLiveUpdates, useMe, useProjects, useRuns } from '@/lib/hooks';
 import { buildProblems } from '@/lib/problems';
-import { Toaster } from '@/lib/toast';
-import { cx } from './ui';
+import { toast } from '@/lib/toast';
+import { Button, cx, Dialog, IconButton } from './ui';
 
 type Theme = 'system' | 'light' | 'dark';
 
@@ -116,12 +120,36 @@ function LiveDot({ live }: { live: 'live' | 'polling' }) {
     );
 }
 
+function initials(name: string): string {
+    const parts = name.trim().split(/\s+/).filter(Boolean);
+    if (!parts.length) return '?';
+    return (parts.length > 1 ? `${parts[0]?.[0] ?? ''}${parts[1]?.[0] ?? ''}` : (parts[0]?.[0] ?? '?')).toUpperCase();
+}
+
 export function Shell() {
     const live = useLiveUpdates();
     const path = useRouterState().location.pathname;
     const projects = useProjects();
     const issues = useIssues();
     const runs = useRuns();
+    const me = useMe();
+    const navigate = useNavigate();
+    const client = useQueryClient();
+    const [accountOpen, setAccountOpen] = useState(false);
+    const [signingOut, setSigningOut] = useState(false);
+
+    const signOut = async () => {
+        setSigningOut(true);
+        try {
+            await api.logout();
+            client.clear();
+            setAccountOpen(false);
+            void navigate({ to: '/login', replace: true });
+        } catch (error) {
+            toast(error instanceof Error ? error.message : 'Could not sign out.', true);
+            setSigningOut(false);
+        }
+    };
 
     const problems = useMemo(() => buildProblems(issues.data ?? [], runs.data ?? []), [issues.data, runs.data]);
     const running = useMemo(() => {
@@ -223,6 +251,32 @@ export function Shell() {
                         <LiveDot live={live} />
                     </div>
                     <ThemeSwitch />
+                    <div className='border-t border-line pt-3'>
+                        <div className='flex items-center gap-2'>
+                            <span
+                                aria-hidden
+                                className='flex size-8 shrink-0 items-center justify-center rounded-full bg-accent-soft text-xs font-semibold text-accent'
+                            >
+                                {initials(me.data?.name || me.data?.email || '')}
+                            </span>
+                            <div className='min-w-0 flex-1'>
+                                <p className='truncate text-[13px] font-medium text-ink'>
+                                    {me.data?.name || 'Account'}
+                                </p>
+                                <p className='truncate text-xs text-ink-3'>{me.data?.email}</p>
+                            </div>
+                        </div>
+                        <Button
+                            size='sm'
+                            variant='ghost'
+                            icon={<LogOut className='size-3.5' />}
+                            busy={signingOut}
+                            onClick={() => void signOut()}
+                            className='mt-2 w-full justify-start px-2'
+                        >
+                            Sign out
+                        </Button>
+                    </div>
                 </div>
             </aside>
 
@@ -235,6 +289,9 @@ export function Shell() {
                         <LiveDot live={live} />
                     </span>
                     <ThemeSwitch />
+                    <IconButton label='Account' className='size-8' onClick={() => setAccountOpen(true)}>
+                        <UserRound className='size-4' />
+                    </IconButton>
                 </header>
 
                 <main className='min-h-0 flex-1 overflow-y-auto pb-[calc(64px+env(safe-area-inset-bottom))] md:pb-0'>
@@ -271,7 +328,34 @@ export function Shell() {
                     );
                 })}
             </nav>
-            <Toaster />
+            <Dialog
+                open={accountOpen}
+                onOpenChange={setAccountOpen}
+                title='Account'
+                footer={
+                    <Button
+                        variant='danger'
+                        icon={<LogOut className='size-3.5' />}
+                        busy={signingOut}
+                        onClick={() => void signOut()}
+                    >
+                        Sign out
+                    </Button>
+                }
+            >
+                <div className='flex items-center gap-3'>
+                    <span
+                        aria-hidden
+                        className='flex size-10 shrink-0 items-center justify-center rounded-full bg-accent-soft text-sm font-semibold text-accent'
+                    >
+                        {initials(me.data?.name || me.data?.email || '')}
+                    </span>
+                    <div className='min-w-0'>
+                        <p className='truncate text-sm font-medium text-ink'>{me.data?.name || 'Account'}</p>
+                        <p className='truncate text-[13px] text-ink-3'>{me.data?.email}</p>
+                    </div>
+                </div>
+            </Dialog>
         </div>
     );
 }

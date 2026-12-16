@@ -1,10 +1,19 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { api } from './api';
+import { canProject, isInstanceAdmin, type ProjectAction, roleFor } from './permissions';
 import { toast } from './toast';
-import type { Issue, IssueStatus, NewIssueInput, RunAction } from './types';
+import type { Issue, IssueStatus, NewIssueInput, ProjectMember, ProjectRole, RunAction, User } from './types';
 
 export const keys = {
+    setup: ['setup'] as const,
+    me: ['me'] as const,
+    members: (project: string) => ['members', project] as const,
+    users: ['users'] as const,
+    invites: ['invites'] as const,
+    apiKeys: ['api-keys'] as const,
+    invite: (token: string) => ['invite', token] as const,
+    reset: (token: string) => ['reset', token] as const,
     projects: ['projects'] as const,
     issues: ['issues'] as const,
     issue: (project: string, key: string) => ['issue', project, key] as const,
@@ -14,6 +23,70 @@ export const keys = {
     runEvents: (id: number) => ['run-events', id] as const,
     runFile: (id: number, name: string) => ['run-file', id, name] as const,
 };
+
+export const useSetupStatus = () =>
+    useQuery({ queryKey: keys.setup, queryFn: api.setupStatus, retry: false, staleTime: 30_000 });
+
+export const useMe = (enabled = true) => useQuery({ queryKey: keys.me, queryFn: api.me, enabled, retry: false });
+
+export const useMembers = (project: string | undefined, enabled = true) =>
+    useQuery({
+        queryKey: keys.members(project ?? ''),
+        queryFn: () => api.members(project as string),
+        enabled: Boolean(project) && enabled,
+        retry: false,
+    });
+
+export interface ProjectPermissions {
+    user: User | undefined;
+    members: ProjectMember[];
+    role: ProjectRole | null;
+    isAdmin: boolean;
+    loading: boolean;
+    error: Error | null;
+    can: (action: ProjectAction) => boolean;
+}
+
+/** One project's role for the signed-in user, derived from the members list. */
+export function useProjectPermissions(project: string | undefined): ProjectPermissions {
+    const me = useMe();
+    const members = useMembers(project);
+    const admin = isInstanceAdmin(me.data);
+    const role = roleFor(members.data, me.data?.id);
+    return {
+        user: me.data,
+        members: members.data ?? [],
+        role,
+        isAdmin: admin,
+        loading: me.isLoading || (Boolean(project) && members.isLoading),
+        error: members.error ?? me.error,
+        can: (action) => canProject(role, action, admin),
+    };
+}
+
+/** Roles for many projects at once (the all-projects board). */
+export function useProjectPermissionsMap(projects: string[]) {
+    const me = useMe();
+    const admin = isInstanceAdmin(me.data);
+    const results = useQueries({
+        queries: projects.map((project) => ({
+            queryKey: keys.members(project),
+            queryFn: () => api.members(project),
+            enabled: Boolean(me.data) && projects.length > 0,
+            retry: false,
+        })),
+    });
+    const roles = new Map<string, ProjectRole | null>();
+    projects.forEach((project, index) => {
+        roles.set(project, roleFor(results[index]?.data as ProjectMember[] | undefined, me.data?.id));
+    });
+    return {
+        admin,
+        loading: me.isLoading || results.some((result) => result.isLoading),
+        role: (project: string) => roles.get(project) ?? null,
+        can: (project: string, action: ProjectAction) => canProject(roles.get(project), action, admin),
+    };
+}
 
 export const useProjects = () => useQuery({ queryKey: keys.projects, queryFn: api.projects });
 

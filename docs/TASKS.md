@@ -22,13 +22,12 @@ Rules for every task:
 
 ## State when this was written
 
-- T1–T9 and T7b are done and on `main` (P0.12 scheduler and supervisor, runs API,
-  dashboard pages, install, base-api-hono server layout, pino logging, package
-  repositories/services/types layout and `appError`/`isAppError` error codes).
+- T1–T9b and T7b are done and on `main` (including better-auth users/workspaces/API keys,
+  per-project roles and access checks, CLI user/access/key commands and web
+  login/setup/invite/reset, Members tab and admin Users/API keys settings).
 - P0.13 was ticked too early and is unticked again: the conflict resolver, preview,
   chat, external sessions and the full "needs you" diagnosis are still missing (T10–T14).
-- Next is T9b (users, login and per-project access with better-auth), then T10–T40 in
-  order.
+- Next are T10–T40 in order, starting with T10 ("Needs you" diagnosis).
 
 ---
 
@@ -382,7 +381,7 @@ Accept:
 - `grep -rnE "^(export )?(abstract )?class " apps packages adapters --include='*.ts' | grep -v apps/web` prints nothing
 - `docs/ARCHITECTURE.md` describes the layers
 
-## T9b. Users, login and per-project access (P0.15, was T36)
+## T9b. Users, login and per-project access (P0.15, was T36) — DONE
 
 Akoso gets real users. Sign in to the dashboard and see only the projects you have access to.
 It starts **local** (one machine, one SQLite file), but is built so a hosted
