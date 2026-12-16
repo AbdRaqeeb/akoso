@@ -51,6 +51,11 @@ function packageManager(repo: string): 'pnpm' | 'yarn' | 'bun' | 'npm' | null {
     return null;
 }
 
+/** npm has no `npm lint`, and `bun test` starts Bun's own runner instead of the script. */
+function runScript(pm: 'pnpm' | 'yarn' | 'bun' | 'npm', name: string): string {
+    return pm === 'npm' || pm === 'bun' ? `${pm} run ${name}` : `${pm} ${name}`;
+}
+
 export function detectCommands(
     repo: string
 ): Pick<ProjectConfig['commands'], 'setup' | 'checks' | 'e2e' | 'e2e_on' | 'pre_merge'> {
@@ -58,11 +63,12 @@ export function detectCommands(
     if (pm) {
         const pkg = readJson<{ scripts?: Record<string, string> }>(join(repo, 'package.json'), {});
         const scripts = pkg.scripts ?? {};
-        let checks = ['lint', 'typecheck', 'test'].filter((s) => scripts[s]).map((s) => `${pm} ${s}`);
-        if (!checks.length && scripts.check) checks = [`${pm} check`];
-        const e2e = scripts.e2e ? `${pm} e2e` : '';
+        const script = (name: string) => runScript(pm, name);
+        let checks = ['lint', 'typecheck', 'test'].filter((s) => scripts[s]).map(script);
+        if (!checks.length && scripts.check) checks = [script('check')];
+        const e2e = scripts.e2e ? script('e2e') : '';
         const e2eOn = e2e ? ['apps/web', 'src', 'web'].filter((d) => existsSync(join(repo, d))).slice(0, 1) : [];
-        const preMerge = scripts.typecheck ? [`${pm} typecheck`] : [];
+        const preMerge = scripts.typecheck ? [script('typecheck')] : [];
         return { setup: [`${pm} install`], checks, e2e, e2e_on: e2eOn, pre_merge: preMerge };
     }
     if (has(repo, 'composer.json')) {
@@ -105,7 +111,7 @@ export function detectPreview(repo: string): ProjectConfig['preview'] {
     if (vite && !port) port = Number(readText(vite).match(/port:\s*(\d+)/)?.[1] ?? 0);
     const scripts = readJson<{ scripts?: Record<string, string> }>(join(repo, 'package.json'), {}).scripts ?? {};
     let command = '';
-    if (scripts.dev) command = `${pm} dev`;
+    if (scripts.dev) command = runScript(pm, 'dev');
     else if (existsSync(join(repo, 'apps/web'))) {
         const name = readJson<{ name?: string }>(join(repo, 'apps/web/package.json'), {}).name;
         if (name) command = pm === 'pnpm' ? `pnpm --filter ${name} dev` : `${pm} run --cwd apps/web dev`;

@@ -84,6 +84,19 @@ describe('detection', () => {
         expect(findEnvFiles(repo)).toEqual(['apps/web/.env']);
     });
 
+    test('npm and bun run scripts with `run`', () => {
+        const scripts = JSON.stringify({ scripts: { lint: 'x', typecheck: 'x', test: 'x', dev: 'x' } });
+        const npm = makeRepo(box.root, 'npm-app', { 'package.json': scripts });
+        expect(detectCommands(npm)).toMatchObject({
+            setup: ['npm install'],
+            checks: ['npm run lint', 'npm run typecheck', 'npm run test'],
+            pre_merge: ['npm run typecheck'],
+        });
+        expect(detectPreview(npm)?.command).toBe('npm run dev');
+        const bun = makeRepo(box.root, 'bun-app', { 'package.json': scripts, 'bun.lock': '' });
+        expect(detectCommands(bun).checks).toEqual(['bun run lint', 'bun run typecheck', 'bun run test']);
+    });
+
     test('other stacks', () => {
         expect(detectCommands(makeRepo(box.root, 'go', { 'go.mod': 'module x\n' })).checks).toEqual(['go test ./...']);
         expect(detectCommands(makeRepo(box.root, 'py', { 'pyproject.toml': '' })).setup).toEqual(['uv sync']);
