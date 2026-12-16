@@ -23,6 +23,7 @@ export interface ServeOptions {
     bus?: EventBus;
     registry?: Registry;
     runsRoot?: string;
+    previewsRoot?: string;
     dbPath?: string;
     token?: () => string;
     config?: AuthConfig;
@@ -45,6 +46,7 @@ export function startServer(opts: ServeOptions) {
         bus: opts.bus,
         registry: opts.registry,
         runsRoot: opts.runsRoot,
+        previewsRoot: opts.previewsRoot,
         webDir: opts.webDir,
         version: opts.version,
         token: opts.token,

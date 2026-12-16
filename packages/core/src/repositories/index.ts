@@ -5,6 +5,7 @@ import { newActivityRepository } from './activity';
 import { newCommentRepository } from './comment';
 import { newCostRepository } from './cost';
 import { newIssueRepository } from './issue';
+import { newPreviewRepository } from './preview';
 import { newRunRepository } from './run';
 
 export { newAccessRepository } from './access';
@@ -12,6 +13,7 @@ export { newActivityRepository } from './activity';
 export { newCommentRepository } from './comment';
 export { newCostRepository } from './cost';
 export { lockIsStale, lockOwner, newIssueRepository } from './issue';
+export { newPreviewRepository } from './preview';
 export { newRunRepository } from './run';
 
 /** Build every repository over one database handle. */
@@ -23,5 +25,6 @@ export function createRepositories(DB: Database): Repository {
         cost: newCostRepository({ DB }),
         comment: newCommentRepository({ DB }),
         activity: newActivityRepository({ DB }),
+        preview: newPreviewRepository({ DB }),
     };
 }

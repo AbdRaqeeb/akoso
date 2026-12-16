@@ -75,6 +75,10 @@ export const conflictFileSchema = z
         path: ['resolution'],
     });
 
+export const previewActionSchema = z.object({
+    action: z.enum(['start', 'stop', 'restart']),
+});
+
 export const settingsPatchSchema = z.object({
     autopilot: z.boolean().optional(),
     auto_merge: z.boolean().optional(),

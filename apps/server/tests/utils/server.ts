@@ -16,6 +16,7 @@ export interface TestServerOptions {
     config?: AuthConfig;
     registry?: Registry;
     runsRoot?: string;
+    previewsRoot?: string;
 }
 
 export const TEST_ADMIN = { name: 'Ada', email: 'ada@example.com', password: 'password123' };
@@ -40,11 +41,13 @@ export async function newTestServer(options: TestServerOptions = {}) {
     const setupCodeFile = join(dir, 'setup-code');
     const legacyTokenFile = join(dir, 'ui-token');
     const runsRoot = options.runsRoot ?? join(dir, 'runs');
+    const previewsRoot = options.previewsRoot ?? join(dir, 'previews');
     const application = createApplication({
         db,
         feed,
         registry: options.registry,
         runsRoot,
+        previewsRoot,
         version: '0.0.0-test',
         token: options.token ?? (() => ''),
         config,

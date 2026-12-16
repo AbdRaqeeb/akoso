@@ -14,6 +14,8 @@ import type {
     NewIssueInput,
     PasswordResetLink,
     PendingInvite,
+    PreviewAction,
+    PreviewState,
     Problem,
     ProblemAction,
     ProblemDetail,
@@ -168,6 +170,10 @@ export const api = {
         request<ConflictStatus>('POST', `${conflictsPath(project, key)}/finish`, input),
     abortConflict: (project: string, key: string) =>
         request<ConflictStatus>('POST', `${conflictsPath(project, key)}/abort`),
+    preview: (project: string, lines = 300) =>
+        request<PreviewState>('GET', `/api/projects/${enc(project)}/preview?lines=${lines}`),
+    previewAction: (project: string, action: PreviewAction) =>
+        request<PreviewState>('POST', `/api/projects/${enc(project)}/preview`, { action }),
     runs: (project?: string, task?: string) => {
         const params = new URLSearchParams();
         if (project) params.set('project', project);

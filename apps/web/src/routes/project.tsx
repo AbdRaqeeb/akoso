@@ -1,6 +1,7 @@
 import { useNavigate, useParams, useSearch } from '@tanstack/react-router';
 import { CircleCheck, History, KanbanSquare } from 'lucide-react';
 import { MembersTab } from '@/components/members';
+import { PreviewCard } from '@/components/preview';
 import { ProblemCard } from '@/components/problems';
 import { Badge, cx, Empty, PipelineBar, Skeleton } from '@/components/ui';
 import { COLUMNS, RUN_ACTIVE, RUN_STATE_LABEL, relativeTime, shortPath } from '@/lib/format';
@@ -72,6 +73,8 @@ function OverviewTab({ name }: { name: string }) {
                     ))}
                 </div>
             </section>
+
+            <PreviewCard project={name} />
 
             <section>
                 <h2 className='mb-3 text-[15px] font-semibold text-ink'>Needs you</h2>

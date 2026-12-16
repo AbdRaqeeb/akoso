@@ -10,6 +10,7 @@ export * from './conflict';
 export * from './diagnosis';
 export * from './issue';
 export * from './pipeline';
+export * from './preview';
 export * from './push-state';
 export * from './run';
 export * from './scheduler';

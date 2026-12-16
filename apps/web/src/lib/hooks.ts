@@ -7,6 +7,7 @@ import type {
     Issue,
     IssueStatus,
     NewIssueInput,
+    PreviewAction,
     ProblemAction,
     ProjectMember,
     ProjectRole,
@@ -35,6 +36,7 @@ export const keys = {
     problem: (id: string) => ['problem', id] as const,
     conflicts: (project: string, key: string) => ['conflicts', project, key] as const,
     conflictFile: (project: string, key: string, path: string) => ['conflict-file', project, key, path] as const,
+    preview: (project: string) => ['preview', project] as const,
 };
 
 export const useSetupStatus = () =>
@@ -201,6 +203,34 @@ export function useMoveIssue() {
 }
 
 export const useRuns = () => useQuery({ queryKey: keys.runs, queryFn: () => api.runs(), refetchInterval: 2000 });
+
+export const usePreview = (project: string | undefined) =>
+    useQuery({
+        queryKey: keys.preview(project ?? ''),
+        queryFn: () => api.preview(project as string),
+        enabled: Boolean(project),
+        retry: false,
+        refetchInterval: (query) => (query.state.data?.running || query.state.data?.status === 'error' ? 2500 : 5000),
+    });
+
+export function usePreviewAction() {
+    const client = useQueryClient();
+    return useMutation({
+        mutationFn: ({ project, action }: { project: string; action: PreviewAction }) =>
+            api.previewAction(project, action),
+        onSuccess: (data, { project, action }) => {
+            const label: Record<PreviewAction, string> = {
+                start: 'Preview started',
+                stop: 'Preview stopped',
+                restart: 'Preview restarted',
+            };
+            toast(label[action]);
+            client.setQueryData(keys.preview(project), data);
+            void client.invalidateQueries({ queryKey: keys.preview(project) });
+        },
+        onError: (error) => toast(error.message, true),
+    });
+}
 
 export const useProblems = (project?: string) =>
     useQuery({

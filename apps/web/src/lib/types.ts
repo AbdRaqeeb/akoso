@@ -373,3 +373,26 @@ export interface ConflictFileDetail {
     binary: boolean;
     too_big: boolean;
 }
+
+export type PreviewAction = 'start' | 'stop' | 'restart';
+
+export interface PreviewState {
+    project: string;
+    configured: boolean;
+    command: string;
+    url: string;
+    port: number;
+    pid: number | null;
+    pidAlive: boolean;
+    portOpen: boolean;
+    running: boolean;
+    external: boolean;
+    status: 'running' | 'stopped' | 'error';
+    error: string | null;
+    startedAt: string | null;
+    updatedAt: string | null;
+    logPath: string;
+    note?: string;
+    log: string;
+    highlights: string[];
+}

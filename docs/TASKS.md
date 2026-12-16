@@ -22,13 +22,13 @@ Rules for every task:
 
 ## State when this was written
 
-- T1–T11 and T7b are done and on `main` (including better-auth users/workspaces/API keys,
+- T1–T12 and T7b are done and on `main` (including better-auth users/workspaces/API keys,
   per-project roles/access, CLI user/access/key commands, web login/setup/invite/reset,
-  Members tab, Users/API keys settings, needs-you diagnosis API/inbox, and the
-  worktree conflict resolver API/page).
-- P0.13 was ticked too early and is unticked again: live preview, project chat and
-  external sessions are still missing (T12–T14).
-- Next are T12–T40 in order, starting with T12 (live preview).
+  Members tab, Users/API keys settings, needs-you diagnosis API/inbox, worktree conflict
+  resolver API/page, and live preview service/table/card).
+- P0.13 was ticked too early and is unticked again: project chat and external sessions
+  are still missing (T13–T14).
+- Next are T13–T40 in order, starting with T13 (project chat).
 
 ---
 
@@ -578,7 +578,7 @@ screen: tabs instead of three columns.
 Tests: make a real conflict in a temp repo, resolve one file each way, finish, then check
 that `mergeTask` is clean.
 
-## T12. Live preview (P0.13)
+## T12. Live preview (P0.13) — DONE
 
 Port `aroom/agentroom/preview.py`: run the project's dev server (`commands.preview`
 in the config, with `port`) so the dashboard can link to the live app.

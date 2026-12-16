@@ -21,6 +21,8 @@ export interface Server {
     registry: Registry;
     /** Project run root: `<runsRoot>/<project>/<task>/<run id>`. Default `<data>/runs`. */
     runsRoot?: string;
+    /** Parent folder for preview logs: `<previewsRoot>/<project>/preview.log`. Default `<data>/previews`. */
+    previewsRoot?: string;
     /** Built dashboard (index.html + assets). Omit to serve the API only. */
     webDir?: string;
     version: string;

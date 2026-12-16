@@ -8,6 +8,7 @@ export * from './errors';
 export * from './events';
 export * from './issue';
 export * from './pipeline';
+export * from './preview';
 export * from './registry';
 export * from './repository';
 export * from './run';

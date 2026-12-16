@@ -17,6 +17,8 @@
  *   POST   /api/projects/:project/issues/:key/blockers        { key }
  *   DELETE /api/projects/:project/issues/:key/blockers/:other
  *   POST   /api/projects/:project/issues/:key/run     start an action in the background
+ *   GET    /api/projects/:project/preview             preview status and log tail
+ *   POST   /api/projects/:project/preview             { action: start|stop|restart }
  *   GET    /api/runs?project=&task=                   visible runs and events
  *   GET    /api/activity /api/git /api/settings       dashboard pages
  *   GET    /api/changes                               server-sent events: "change" on any write
@@ -47,6 +49,8 @@ export interface ApplicationOptions {
     registry?: Registry;
     /** Project run root: `<runsRoot>/<project>/<task>/<run id>`. Default `<data>/runs`. */
     runsRoot?: string;
+    /** Parent folder for preview logs: `<previewsRoot>/<project>/preview.log`. Default `<data>/previews`. */
+    previewsRoot?: string;
     /** Built dashboard (index.html + assets). Omit to serve the API only. */
     webDir?: string;
     version: string;
@@ -106,6 +110,7 @@ export function createApplication(opts: ApplicationOptions): Server {
         bus,
         registry,
         runsRoot: opts.runsRoot,
+        previewsRoot: opts.previewsRoot,
         webDir: opts.webDir,
         version: opts.version,
         token: opts.token ?? loadToken,
@@ -144,6 +149,7 @@ export function createApplication(opts: ApplicationOptions): Server {
     httpServices.issuesHttpService(server).registerIssueRoutes(router);
     httpServices.conflictsHttpService(server).registerConflictRoutes(router);
     httpServices.problemsHttpService(server).registerProblemRoutes(router);
+    httpServices.previewHttpService(server).registerPreviewRoutes(router);
     httpServices.runsHttpService(server).registerRunRoutes(router);
     httpServices.activityHttpService(server).registerActivityRoutes(router);
     httpServices.gitHttpService(server).registerGitRoutes(router);

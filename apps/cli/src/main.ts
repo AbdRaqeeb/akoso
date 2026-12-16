@@ -5,6 +5,7 @@ import { output } from './output';
  * to COMMANDS. See docs/PORTING.md for what is still to come from aroom.
  */
 
+import { previewLauncherMain } from '@akoso/core';
 import { isAppError, setProcessTitle } from '@akoso/shared';
 import pkg from '../../../package.json';
 import { access } from './commands/access';
@@ -87,6 +88,8 @@ export async function main(argv: string[]): Promise<number> {
         output.log(HELP);
         return 0;
     }
+    // Internal detached launcher for live previews in the compiled binary; not a user command.
+    if (command === '_preview-launch') return previewLauncherMain();
     const entry = COMMANDS[command];
     if (!entry) {
         output.error(`unknown command: ${command}\n\n${HELP}`);

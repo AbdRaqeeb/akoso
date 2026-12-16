@@ -3,6 +3,7 @@ import type { ActivityRepository } from './activity';
 import type { CommentRepository } from './comment';
 import type { CostRepository } from './cost';
 import type { IssueRepository } from './issue';
+import type { PreviewRepository } from './preview';
 import type { RunRepository } from './run';
 
 export interface Repository {
@@ -12,4 +13,5 @@ export interface Repository {
     cost: CostRepository;
     comment: CommentRepository;
     activity: ActivityRepository;
+    preview: PreviewRepository;
 }

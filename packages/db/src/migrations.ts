@@ -307,6 +307,25 @@ export const MIGRATIONS: Migration[] = [
         ALTER TABLE issues ADD COLUMN blocked_at TEXT;
         `,
     },
+    {
+        version: 5,
+        sql: `
+        -- One live preview (dev server) per project. Logs live on disk; log_path points at them.
+        CREATE TABLE previews (
+            project     TEXT PRIMARY KEY REFERENCES projects(name) ON DELETE CASCADE ON UPDATE CASCADE,
+            pid         INTEGER,
+            port        INTEGER NOT NULL DEFAULT 0,
+            command     TEXT NOT NULL DEFAULT '',
+            url         TEXT NOT NULL DEFAULT '',
+            cwd         TEXT,
+            status      TEXT NOT NULL DEFAULT 'stopped',
+            error       TEXT,
+            log_path    TEXT NOT NULL DEFAULT '',
+            started_at  TEXT,
+            updated_at  TEXT NOT NULL
+        );
+        `,
+    },
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.at(-1)?.version ?? 0;
