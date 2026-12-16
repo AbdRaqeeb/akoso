@@ -22,14 +22,9 @@ Rules for every task:
 
 ## State when this was written
 
-- T1–T14 and T7b are done and on `main` (including better-auth users/workspaces/API keys,
-  per-project roles/access, CLI user/access/key commands, web login/setup/invite/reset,
-  Members tab, Users/API keys settings, needs-you diagnosis API/inbox, worktree conflict
-  resolver API/page, live preview, project chat, and read-only external Claude sessions
-  via optional adapter capability).
-- P0.13 still needs T15 (cutover from aroom: `akoso import aroom`, docs/CUTOVER.md and
-  full parity check) before the roadmap item can be ticked.
-- Next are T15–T40 in order, starting with T15 (cutover from aroom).
+- T1–T15 and T7b are done and on `main`: Phase 0 is complete (all aroom pages/endpoints
+  mapped; `akoso import aroom`, `docs/CUTOVER.md` and the cutover parity tables exist).
+- Next are T16–T20 (Phase 1: team) starting with T16 (named agents).
 
 ---
 
@@ -630,7 +625,7 @@ Web: a section on the overview, and a detail sheet.
 
 Tests use fixture transcripts and a fake `claude` script on PATH.
 
-## T15. Cutover from aroom (end of Phase 0)
+## T15. Cutover from aroom (end of Phase 0) — DONE
 
 - `akoso import aroom`:
   - reads aroom's registry (`~/.config/agentroom` or wherever `aroom/agentroom/config.py`

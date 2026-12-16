@@ -1,19 +1,8 @@
 import { parseArgs } from 'node:util';
 import { initProject, listProjects, registerProject, renameProject, unregisterProject } from '@akoso/config';
-import { isInstanceAdmin } from '@akoso/core';
-import type { Database } from '@akoso/db';
-import { cliAccess } from '../auth';
+import { claimProject } from '../auth';
 import { usageError, withDatabase } from '../context';
 import { output } from '../output';
-
-/** Put a newly registered project in the admin's default workspace and make the admin its owner. */
-function claimProject(db: Database, project: string): void {
-    const access = cliAccess(db);
-    const admin = access.users().find(isInstanceAdmin);
-    if (!admin) return; // no admin yet: setup claims unowned projects once the admin exists
-    access.ensureDefaultWorkspace(admin);
-    access.assignProjectOwner(project, admin.id, admin.id);
-}
 
 export function init(argv: string[]): number {
     const { values, positionals } = parseArgs({

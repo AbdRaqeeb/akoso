@@ -47,7 +47,7 @@ with `Accept:` lines.
   - Accept: `akoso run --mock` takes a task from todo to done on a temp repo, and the card moves across the board.
 - [x] **P0.12 Scheduler and supervisor** — builder and verifier pools, merge queue, reboot recovery, stall detection, model rotation (everything in PORTING.md "Behaviour that must survive").
   - Accept: kill the scheduler mid-build and mid-merge; after restart both recover.
-- [ ] **P0.13 Dashboard parity** — every aroom page and API endpoint: overview, needs you with diagnosis and fixes, conflict resolver, activity, git, preview, chat, token auth.
+- [x] **P0.13 Dashboard parity** — every aroom page and API endpoint: overview, needs you with diagnosis and fixes, conflict resolver, activity, git, preview, chat, token auth.
   - Accept: side by side with aroom on a test repo, the same problems show with the same fixes.
 - [x] **P0.14 Install and services** — release executables for linux-x64/arm64, darwin-arm64/x64, windows-x64; install.sh and install.ps1; systemd, launchd, Task Scheduler.
 - [x] **P0.15 Users and access** — better-auth on the same SQLite file; email and password login, workspaces, per-project roles (owner, member, viewer), invites and API keys from the CLI; local by default, with room for a hosted version later.

@@ -163,6 +163,7 @@ export function createApplication(opts: ApplicationOptions): Server {
     httpServices.usersHttpService(server).registerUserRoutes(router);
     httpServices.projectsHttpService(server).registerProjectRoutes(router);
     httpServices.membersHttpService(server).registerMemberRoutes(router);
+    httpServices.modelsHttpService(server).registerModelRoutes(router);
     httpServices.issuesHttpService(server).registerIssueRoutes(router);
     httpServices.conflictsHttpService(server).registerConflictRoutes(router);
     httpServices.problemsHttpService(server).registerProblemRoutes(router);

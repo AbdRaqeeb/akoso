@@ -83,8 +83,68 @@ Each was a real bug fix in aroom; each needs a test in the port.
 - Prompts end with `AKOSO_DONE` instead of `AGENT_ROOM_DONE`.
 - The scheduler runs in process: each builder, verifier and merge lane is a promise with its own `AbortController` instead of a child process, and active runs carry the scheduler's pid (recovery treats a run with this process's pid and no lane as orphaned).
 - Chat works in process (like the scheduler) and runs in the project's main checkout, separate from task runs; transcripts, events, cost, the runner session id and turn status live in `chat_messages` / `chat_state`, and per-turn logs/events in `<data>/chat/<project>/<message id>`. The first message prepends read-only instructions; later messages resume the runner session. `DELETE /api/projects/:p/chat` starts a new session and clears the transcript.
+- Cutover import (T15): `akoso import aroom` reads aroom's registry (`$XDG_CONFIG_HOME/agent-room/registry.json`, or `--from`), each repo's `.agent/config.json`, task files, `.agent/blocked.json` and `.agent/runs/*/run.json`. It registers projects, syncs tasks into issues (preserving open/done/cancelled/blocked, including `blocked.json` reasons and timestamps), and records each task's last aroom run as history (state, step, verdict, error/checks, cost and a cost row). It is idempotent and never writes aroom files; imported run rows deliberately keep no aroom worktree/artifact paths so Akoso actions cannot touch aroom's worktrees. It does not write `.akoso/config.json`: Akoso uses the `.agent/config.json` fallback until a config change (such as `akoso start`) creates the new file.
 - Users and access (T9b): the old shared token only works until the admin exists; after `/setup` people sign in with email and password (session cookie `akoso_session`) or an API key. Loopback keeps the local bypass by default, while non-loopback first-run setup needs the one-time code printed by `akoso ui`. Projects belong to a workspace and have per-project roles (`owner`, `member`, `viewer`; instance `admin` sees all); a project a user cannot see returns 404. Invites (7 days) and password resets (1 hour) are one-time links, and email is logged by default. The dashboard has `/login`, `/setup`, `/invite/:token`, `/reset/:token`, a Members tab, and admin-only Users/Invites/API keys in Settings. Hosted plans are only a design note for now: see [CLOUD.md](CLOUD.md).
 
 ## Order
 
 See Phase 0 in [ROADMAP.md](ROADMAP.md).
+
+## Parity at cutover (T15)
+
+Walked through every aroom web route (`web/src/main.tsx` and the overlays in
+`web/src/components/`) and every handler in `agentroom/ui.py` against Akoso's
+`apps/web/src/main.tsx` and `apps/server/src/api/*`. Nothing from aroom's dashboard
+is missing at cutover; the differences below are deliberate extensions or different
+shapes for the same function.
+
+### Pages and dialogs
+
+| aroom | Akoso | Notes |
+| --- | --- | --- |
+| `/` Overview (needs-you, timing tower, external sessions) | `/overview` Overview + `/` Board | Board is an extension; `/overview` has needs-you, running now, external sessions |
+| `/inbox` Needs you, kind/project filters, Fix dialog | `/inbox` Needs you, project filters, problem detail sheet | Same diagnosis and action set (retry/resume/merge/unblock/fix/stop/answer/...) |
+| `/activity` Activity feed | `/activity` Activity feed | Akoso builds the feed from run rows and updates over `/api/changes` |
+| `/projects` Projects + Add project dialog | `/projects` Projects | Adding/tracking a repo is via `akoso init` / `akoso add` / `akoso track` (CLI) rather than an HTTP route |
+| `/projects/$name?tab=overview` + Run next/Start loop/Stop header | `/projects/$name` Overview; autopilot in Settings or `akoso start/pause`; task actions in card sheet | Same operations; one-project-at-a-time autopilot replaces the loop buttons |
+| `?tab=tasks` task lists (In progress/Needs you/Ready to merge/To do/Done) | Project board (`/?project=name`) + project counts | Board columns cover the same states and add drag/reorder |
+| `?tab=git` (push now, worktrees, branches) | Project Git tab + `/git` | Same git facts/inventory; push retry is a problem action |
+| `?tab=preview` (links, start/stop/restart, console + highlights) | Preview card on project Overview | Same log tail, highlights, open link and start/stop/restart controls |
+| `?tab=chat` | Project Chat tab | In-process chat, transcript, reset (DELETE) and session status |
+| Run sheet (`?run=project/task`) | Card sheet Latest run + live events + verifier markdown, `/projects/$name?tab=runs` | Includes plan, checks, diff/verify/brief via `/api/runs/:id/files` |
+| Run detail / session / resume / models dialogs | Problem detail sheet, session detail, card sheet resume form, Settings Agents/Fallbacks | Model list now served by `/api/models`; Settings edits runner/model/free-text |
+| Conflict resolver overlay | `/projects/$name/issues/:key/conflicts` | Start, ours/theirs/content resolve, abort, finish & merge/verify |
+| Login page, token cookie, `?token=` links | `/login`, `/setup`, `/invite/:token`, `/reset/:token` | Better-auth users/passwords/API keys; legacy token still works before setup |
+
+### Endpoints
+
+| aroom endpoint | Akoso equivalent | Notes |
+| --- | --- | --- |
+| `GET /api/health` | `GET /api/health` | |
+| `GET /api/state` | `GET /api/projects`, `/api/issues`, `/api/runs`, `/api/problems`, `/api/sessions`, `/api/activity`, `/api/projects/:p/preview`, `/api/projects/:p/chat` + `GET /api/changes` | Split resources plus server-sent change feed |
+| `GET /api/git?project=` | `GET /api/git?project=` | Same repo/branch/worktree inventory |
+| `GET /api/activity?project=&limit=` | `GET /api/activity?project=&limit=` | |
+| `GET /api/problem?project=&task=&kind=` | `GET /api/problems?project=` and `GET /api/problems/:id` | Problem id is `project:task` |
+| `GET /api/conflict?project=&task=` | `GET /api/projects/:p/issues/:key/conflicts` | |
+| `GET /api/conflict/file?project=&task=&path=` | `GET /api/projects/:p/issues/:key/conflicts/files/:path` | |
+| `GET /api/models` | `GET /api/models` | Restored in T15 from runner `listModels()` |
+| `GET /api/session?id=` | `GET /api/sessions/:id` | |
+| `GET /api/preview/log?project=&lines=` | `GET /api/projects/:p/preview?lines=` | Includes status + log tail + highlights |
+| `GET /api/chat?project=` | `GET /api/projects/:p/chat` | |
+| `GET /api/run?project=&task=` | `GET /api/runs?project=&task=` + `GET /api/runs/:id` + `/events` + `/files/:name` | |
+| `POST /login`, `POST /logout` | Better-auth `/api/auth/*` + `POST /api/logout`, `/api/auth/setup` | Legacy form/token compatibility before setup |
+| `POST /api/run` | `POST /api/projects/:p/issues/:key/run` (`run`/`resume`) + `PATCH /api/projects/:p/settings` autopilot or `akoso start` | Loop/autopilot is a project setting, not a detached process |
+| `POST /api/fix` | `POST /api/problems/:id/action` (+ conflict routes for `resolve`, issue routes for `unblock`) | Action names align (`resume`, `reverify`, `agent-fix`, `answer`, `retry-merge`, `mark-merged`, `run-fresh`, `clean`, `stash`, `commit-base`, `push`, `stop`, `unblock`) |
+| `POST /api/conflict` | `POST .../conflicts/start`, `/finish` `{next}`, `/abort`; `PUT .../files/:path` | Resolve mode/content |
+| `POST /api/stop` | `POST /api/problems/:id/action` `{action:"stop"}` per task + `PATCH /api/projects/:p/settings {limits:{autopilot:false}}` or `akoso pause` | Project autopilot off stops its scheduler |
+| `POST /api/verify` | `POST /api/projects/:p/issues/:key/run` `{action:"verify"}` (or problem `reverify`) | |
+| `POST /api/resume` | `POST /api/projects/:p/issues/:key/run` `{action:"resume",note}` (or problem `resume`/`agent-fix`/`answer`) | |
+| `POST /api/merge` | `POST /api/projects/:p/issues/:key/run` `{action:"merge"}` or problem `merge`/`retry-merge` | |
+| `POST /api/adopt` | `POST /api/problems/:id/action` `{action:"mark-merged"}` | |
+| `POST /api/clean` | `POST /api/projects/:p/issues/:key/run` `{action:"clean"}` or problem `clean` | |
+| `POST /api/unblock` | `POST /api/projects/:p/issues/:key/unblock` (or problem `unblock`) | Clears `blocked_reason`/`blocked_at` |
+| `POST /api/preview` | `POST /api/projects/:p/preview` `{action:"start"|"stop"|"restart"}` | |
+| `POST /api/chat` | `POST /api/projects/:p/chat`; `DELETE` starts a new session | |
+| `POST /api/project/config` | `PATCH /api/projects/:p/settings` | Agents, autopilot, auto-merge, fallbacks |
+| `POST /api/projects` | `akoso init <path>` / `akoso add <path>` | CLI registration (writes `.akoso/config.json` and claims workspace/owner) |
+| `POST /api/track` | `akoso track <path>` | CLI read-only registration |

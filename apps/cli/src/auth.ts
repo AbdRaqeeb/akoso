@@ -31,6 +31,15 @@ export function cliAdmin(db: Database): AccessUserRow | null {
     return cliAccess(db).users().find(isInstanceAdmin) ?? null;
 }
 
+/** Put a newly registered project in the admin's workspace and make the admin its owner. */
+export function claimProject(db: Database, project: string): void {
+    const access = cliAccess(db);
+    const admin = access.users().find(isInstanceAdmin);
+    if (!admin) return; // no admin yet: setup claims unowned projects once the admin exists
+    access.ensureDefaultWorkspace(admin);
+    access.assignProjectOwner(project, admin.id, admin.id);
+}
+
 export function newCliAuth(db: Database, options: { printEmail?: boolean } = {}): CliAuth {
     const config = loadSettings();
     const email = newLogEmailService(options.printEmail ? { print: (message) => output.log(message) } : {});

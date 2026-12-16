@@ -2,7 +2,7 @@
 
 import { type Database, writeTx } from '@akoso/db';
 import { nowIso } from '@akoso/shared';
-import type { Cost, CostRecordInput, CostRepository } from '../types/cost';
+import type { Cost, CostHistoryInput, CostRecordInput, CostRepository } from '../types/cost';
 import type { Run } from '../types/run';
 
 interface Row {
@@ -67,6 +67,32 @@ export function newCostRepository({ DB }: { DB: Database }): CostRepository {
         });
     }
 
+    function insertHistory(input: CostHistoryInput): void {
+        writeTx(db, () => {
+            db.run(
+                `INSERT INTO costs (ts, project, task, run_id, agent, runner, model, input_tokens, output_tokens, cache_tokens, cost_usd)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+                [
+                    input.ts,
+                    input.project,
+                    input.task ?? null,
+                    input.runId ?? null,
+                    input.agent ?? null,
+                    input.runner ?? null,
+                    input.model ?? null,
+                    input.inputTokens ?? 0,
+                    input.outputTokens ?? 0,
+                    input.cacheTokens ?? 0,
+                    input.costUsd,
+                ]
+            );
+        });
+    }
+
+    function deleteForRun(runId: number): void {
+        db.run('DELETE FROM costs WHERE run_id = ?', [runId]);
+    }
+
     function list(filter: { project?: string; limit?: number } = {}): Cost[] {
         const where: string[] = [];
         const args: (string | number)[] = [];
@@ -78,5 +104,5 @@ export function newCostRepository({ DB }: { DB: Database }): CostRepository {
         return (db.query(sql).all(...args, filter.limit ?? 100) as Row[]).map(toCost);
     }
 
-    return { record, list };
+    return { record, insertHistory, deleteForRun, list };
 }

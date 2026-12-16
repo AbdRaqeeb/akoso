@@ -41,6 +41,11 @@ export interface RunCreate {
     worktree?: string;
     artifactDir?: string;
     data?: Record<string, unknown>;
+    /** Historical timestamps and cost; live runs use the defaults. */
+    costUsd?: number;
+    startedAt?: string;
+    updatedAt?: string;
+    finishedAt?: string | null;
 }
 
 export interface RunUpdate {
@@ -50,6 +55,17 @@ export interface RunUpdate {
     finished?: boolean;
 }
 
+/** Replace a run row with historical values (used when re-importing history). */
+export interface RunHistory {
+    state: string;
+    step?: string | null;
+    data?: Record<string, unknown>;
+    costUsd?: number;
+    startedAt: string;
+    updatedAt: string;
+    finishedAt?: string | null;
+}
+
 export interface RunRepository {
     create(input: RunCreate): Run;
     get(id: number): Run | undefined;
@@ -57,6 +73,7 @@ export interface RunRepository {
     /** The newest run for every task in a project. */
     latestPerTask(project: string): Run[];
     update(id: number, patch: RunUpdate): Run;
+    replaceHistory(id: number, input: RunHistory): Run;
 }
 
 export type RunStore = { DB: Database };

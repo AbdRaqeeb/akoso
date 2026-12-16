@@ -91,6 +91,14 @@ describe('issues API', () => {
     });
 });
 
+describe('models API', () => {
+    test('lists runner models', async () => {
+        const res = await call('GET', '/api/models');
+        expect(res.status).toBe(200);
+        expect(res.body.data).toEqual({});
+    });
+});
+
 describe('runs API', () => {
     test('lists runs, streams events and serves allowed artifact files only', async () => {
         const artifactDir = join(server.dir, 'run-1');

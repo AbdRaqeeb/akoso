@@ -2,7 +2,7 @@
 
 import { type Database, writeTx } from '@akoso/db';
 import { nowIso } from '@akoso/shared';
-import type { Run, RunCreate, RunRepository, RunStore, RunUpdate } from '../types/run';
+import type { Run, RunCreate, RunHistory, RunRepository, RunStore, RunUpdate } from '../types/run';
 
 interface RunRow {
     id: number;
@@ -47,8 +47,8 @@ export function newRunRepository({ DB }: RunStore): RunRepository {
         const now = nowIso();
         const row = db
             .query(
-                `INSERT INTO runs (project, task, issue_id, created_by, state, step, branch, worktree, artifact_dir, data, started_at, updated_at)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING *`
+                `INSERT INTO runs (project, task, issue_id, created_by, state, step, branch, worktree, artifact_dir, cost_usd, data, started_at, updated_at, finished_at)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING *`
             )
             .get(
                 input.project,
@@ -60,9 +60,11 @@ export function newRunRepository({ DB }: RunStore): RunRepository {
                 input.branch ?? null,
                 input.worktree ?? null,
                 input.artifactDir ?? null,
+                input.costUsd ?? 0,
                 JSON.stringify(input.data ?? {}),
-                now,
-                now
+                input.startedAt ?? now,
+                input.updatedAt ?? input.startedAt ?? now,
+                input.finishedAt ?? null
             ) as RunRow;
         return toRun(row);
     }
@@ -124,5 +126,25 @@ export function newRunRepository({ DB }: RunStore): RunRepository {
         });
     }
 
-    return { create, get, list, latestPerTask, update };
+    function replaceHistory(id: number, input: RunHistory): Run {
+        writeTx(db, () => {
+            if (!get(id)) throw new Error(`no run ${id}`);
+            db.run(
+                'UPDATE runs SET state = ?, step = ?, data = ?, cost_usd = ?, started_at = ?, updated_at = ?, finished_at = ? WHERE id = ?',
+                [
+                    input.state,
+                    input.step ?? null,
+                    JSON.stringify(input.data ?? {}),
+                    input.costUsd ?? 0,
+                    input.startedAt,
+                    input.updatedAt,
+                    input.finishedAt ?? null,
+                    id,
+                ]
+            );
+        });
+        return get(id) as Run;
+    }
+
+    return { create, get, list, latestPerTask, update, replaceHistory };
 }

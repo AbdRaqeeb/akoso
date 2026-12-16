@@ -6,6 +6,7 @@ export * from './conflicts';
 export * from './git';
 export * from './issues';
 export * from './members';
+export * from './models';
 export * from './preview';
 export * from './problems';
 export * from './projects';
