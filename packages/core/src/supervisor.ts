@@ -51,6 +51,8 @@ export class Supervisor {
     private readonly clock: () => number | Date;
     private readonly log: (line: string) => void;
     private readonly entries = new Map<string, Entry>();
+    private readonly pendingShutdowns = new Set<Promise<void>>();
+    private readonly retired = new WeakSet<Scheduler>();
     private lastScanAt: number | undefined;
     private stopped = false;
     private sleeping: { timer: ReturnType<typeof setTimeout>; resolve: () => void } | undefined;
@@ -109,10 +111,32 @@ export class Supervisor {
         return this.entries.get(name)?.scheduler;
     }
 
+    /** Stop ticking and retiring schedulers; use shutdown() to wait for their lanes to finish. */
     stop(): void {
         this.stopped = true;
-        for (const entry of this.entries.values()) entry.scheduler.stop();
+        for (const entry of this.entries.values()) this.retire(entry.scheduler);
         this.wake();
+    }
+
+    /** Stop every scheduler and wait until all of their lanes have released their files and processes. */
+    async shutdown(): Promise<void> {
+        this.stop();
+        await this.waitPendingShutdowns();
+    }
+
+    private retire(scheduler: Scheduler): void {
+        if (this.retired.has(scheduler)) return;
+        this.retired.add(scheduler);
+        let tracked: Promise<void>;
+        const done = scheduler.shutdown().catch((error) => {
+            this.log(`scheduler shutdown error: ${error instanceof Error ? error.message : String(error)}`);
+        });
+        tracked = done.finally(() => this.pendingShutdowns.delete(tracked));
+        this.pendingShutdowns.add(tracked);
+    }
+
+    private async waitPendingShutdowns(): Promise<void> {
+        while (this.pendingShutdowns.size) await Promise.all([...this.pendingShutdowns]);
     }
 
     /** Run until stop(), or one pass when constructed with `once`. */
@@ -128,8 +152,9 @@ export class Supervisor {
                     }
                 })
             );
-            for (const entry of this.entries.values()) entry.scheduler.stop();
+            for (const entry of this.entries.values()) this.retire(entry.scheduler);
             this.entries.clear();
+            await this.waitPendingShutdowns();
             return;
         }
         this.refresh(true, this.nowMs());
@@ -142,6 +167,7 @@ export class Supervisor {
             }
             await this.wait(this.intervalMs);
         }
+        await this.waitPendingShutdowns();
     }
 
     /** One supervisor pass: refresh projects, restart silent schedulers, tick every project. */
@@ -214,7 +240,7 @@ export class Supervisor {
         for (const [name, entry] of [...this.entries]) {
             const path = wanted.get(name);
             if (path === entry.path) continue;
-            entry.scheduler.stop();
+            this.retire(entry.scheduler);
             this.entries.delete(name);
             did = true;
             if (path === undefined) this.log(`${name}: autopilot off; scheduler stopped`);
@@ -232,7 +258,7 @@ export class Supervisor {
         let did = false;
         for (const [name, entry] of [...this.entries]) {
             if (now - entry.lastTickAt <= this.restartMs) continue;
-            entry.scheduler.stop();
+            this.retire(entry.scheduler);
             this.entries.set(name, this.makeEntry(name, entry.path, now));
             this.log(`${name}: scheduler silent for 10 minutes; restarted`);
             did = true;

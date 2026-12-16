@@ -213,11 +213,33 @@ export function stream(cmd: string[], opts: StreamOptions = {}): StreamHandle {
         return { pid: -1, exited: Promise.resolve({ code: 127, timedOut, stopped }), stop() {} };
     }
     const running = () => child.exitCode === null && child.signalCode === null;
+    let closed = false;
+    const closePipes = () => {
+        for (const pipe of [child.stdin, child.stdout, child.stderr]) {
+            try {
+                pipe?.destroy();
+            } catch {
+                // already closed
+            }
+        }
+    };
     const terminate = (graceMs = 2000) => {
-        if (!child.pid || !running()) return;
+        if (!child.pid) return;
+        if (isWindows) {
+            // taskkill /F ends the whole tree at once; no graceful console signal to try first.
+            killTree(child.pid, true);
+            if (!closed) closePipes();
+            return;
+        }
+        if (!running()) {
+            if (!closed) closePipes();
+            return;
+        }
         killTree(child.pid, false);
         setTimeout(() => {
             if (child.pid && running()) killTree(child.pid, true);
+            // A descendant that escaped the tree must not keep the readers open.
+            if (!closed) closePipes();
         }, graceMs).unref?.();
     };
     const exited = new Promise<{ code: number; timedOut: boolean; stopped: boolean }>((resolveExit) => {
@@ -232,10 +254,12 @@ export function stream(cmd: string[], opts: StreamOptions = {}): StreamHandle {
             err.flush();
         };
         child.on('error', () => {
+            closed = true;
             flush();
             resolveExit({ code: 127, timedOut, stopped });
         });
         child.on('close', (code) => {
+            closed = true;
             flush();
             resolveExit({ code: timedOut || stopped ? -9 : (code ?? -9), timedOut, stopped });
         });
@@ -336,9 +360,9 @@ export function descendants(pid: number): number[] {
 export function killTree(pid: number, force = false): void {
     if (!pid || pid <= 0 || pid === process.pid) return;
     if (isWindows) {
-        const cmd = ['taskkill', '/PID', String(pid), '/T'];
-        if (force) cmd.push('/F');
-        runSync(cmd, { timeoutMs: 30_000 });
+        // Windows has no SIGTERM for console programs; force-kill the tree in one call.
+        // A graceful taskkill without /F can wait indefinitely for a console process.
+        runSync(['taskkill', '/T', '/F', '/PID', String(pid)], { timeoutMs: 15_000 });
         return;
     }
     const signal = force ? 'SIGKILL' : 'SIGTERM';

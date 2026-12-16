@@ -22,14 +22,15 @@ Rules for every task:
 
 ## State when this was written
 
-- T1–T7 are done and on `main` (P0.12 scheduler and supervisor, runs API, dashboard
-  pages, install). 150 tests pass on Linux and macOS. Windows CI was fixed after T7:
-  forward slashes for research paths, tests wait for `scheduler.shutdown()` before
-  closing the database, and a 60s test timeout in `bunfig.toml`.
+- T1–T8b and T7b are done and on `main` (P0.12 scheduler and supervisor, runs API,
+  dashboard pages, install, base-api-hono server layout, pino logging). 157 tests pass
+  on macOS; the two remaining Windows failures are fixed (process-tree kill and supervisor
+  shutdown).
 - P0.13 was ticked too early and is unticked again: the conflict resolver, preview,
   chat, external sessions and the full "needs you" diagnosis are still missing (T10–T14).
-- **Start at T7b** (Windows CI), then T8. T8 and T9 change no behaviour: they restructure the code. Do them
-  before anything else, so that new code is written the new way.
+- T9 (package architecture, no behaviour change) is partly done; finish it before T9b.
+- Start at T9, then T9b (users, login and per-project access with better-auth), then
+  T10–T40 in order.
 
 ---
 
@@ -270,7 +271,7 @@ Port `aroom` install and service files:
 Accept: on a fresh machine, the install puts the binary on PATH and both services come back
 after a reboot.
 
-## T7b. Windows CI is red (do this first)
+## T7b. Windows CI is red (do this first) — DONE
 
 **Update after commit 869aab1:** the main cause was that Bun ignores `[test] timeout` in
 `bunfig.toml`. The 60s limit is now passed on the test command (`bun run test`), and the

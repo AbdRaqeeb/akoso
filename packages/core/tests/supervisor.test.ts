@@ -107,7 +107,7 @@ describe('supervisor', () => {
         setConfigKey(repo, 'limits.autopilot', false);
         await supervisor.tick();
         expect(supervisor.activeProjects()).toEqual([]);
-        supervisor.stop();
+        await supervisor.shutdown();
         expect(logs.some((line) => line.includes('autopilot on'))).toBe(true);
         expect(logs.some((line) => line.includes('autopilot off'))).toBe(true);
     });
@@ -138,6 +138,7 @@ describe('supervisor', () => {
                           },
                           run: async () => {},
                           stop() {},
+                          shutdown: async () => {},
                       } as unknown as Scheduler)
                     : new Scheduler(load, opts),
         });
@@ -149,6 +150,6 @@ describe('supervisor', () => {
                 .map((p) => p.name)
                 .sort()
         ).toEqual(['app', 'bad']);
-        supervisor.stop();
+        await supervisor.shutdown();
     });
 });
