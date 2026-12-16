@@ -33,7 +33,7 @@ const config: Config = {
                 id: 'design',
                 path: '../../docs',
                 routeBasePath: 'design',
-                include: ['ARCHITECTURE.md', 'CUTOVER.md', 'PORTING.md', 'ROADMAP.md', 'CLOUD.md'],
+                include: ['ARCHITECTURE.md', 'PORTING.md', 'ROADMAP.md', 'CLOUD.md'],
                 sidebarPath: './sidebars-design.ts',
             },
         ],

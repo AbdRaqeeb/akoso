@@ -14,7 +14,6 @@ board move and step in only when something needs you.
 
 It is the TypeScript successor to [aroom](https://github.com/AbdRaqeeb/aroom);
 **Release 1.0** (`akoso 1.0.0`) has the full port and control plane. See
-[docs/CUTOVER.md](docs/CUTOVER.md) for the cutover checklist and
 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for how the pieces fit.
 
 ## Install
@@ -218,7 +217,5 @@ Design notes:
   auth, plugins, MCP, telemetry and release builds.
 - [docs/PORTING.md](docs/PORTING.md) — aroom module map, behaviour that must
   survive and deliberate differences.
-- [docs/CUTOVER.md](docs/CUTOVER.md) — switching from aroom to Akoso and the
-  remaining manual verification checklist.
 - [docs/ROADMAP.md](docs/ROADMAP.md) — the 1.0 scope and phases.
 - [docs/CLOUD.md](docs/CLOUD.md) — notes on a future hosted version.

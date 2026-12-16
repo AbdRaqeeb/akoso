@@ -2,9 +2,8 @@
 
 **Status: Akoso 1.0.0.** The port is feature-complete: every aroom module and
 behaviour below has an Akoso equivalent, plus the control plane built in
-Phases 1–6. aroom keeps running the real projects until cutover is verified;
-the switch-over steps and remaining manual checks are in
-[CUTOVER.md](CUTOVER.md). aroom is retired only after that cutover is confirmed.
+Phases 1–6. The switch-over steps are in the docs site's "Moving from aroom"
+guide (`apps/docs/docs/guide/moving-from-aroom.md`).
 
 aroom (Python, ~8,600 lines) keeps running the real projects, with bug fixes
 only, until Akoso matches it on a test repo. Then the projects switch over

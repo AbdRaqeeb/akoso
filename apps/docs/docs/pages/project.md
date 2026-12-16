@@ -44,14 +44,13 @@ Every agent for the project: role, runner and model, manager, timeout, heartbeat
 
 ![Members tab](/img/screens/project-members.png)
 
-Who can see this project and their role: **owner**, **member** or **viewer**. Owners change roles, remove people, and add people by the email they signed up with. To invite someone new, an admin uses [Settings → Users](settings.md#users-and-access) or `akoso user add`. See [Users and access](../guide/users-and-access.md).
+Who can see this project and their role: **owner**, **member** or **viewer**. Owners change roles, remove people, and add people by the email they signed up with. To invite someone new, an admin uses [Settings → Users](settings.md#install) or `akoso user add`. See [Users and access](../guide/users-and-access.md).
 
 ## Settings
 
-![Project settings](/img/screens/project-settings.png)
+The **Settings** tab opens this project's section of the [Settings page](settings.md#project) (owners only):
 
-Three sub-tabs:
-
-- **Settings**: runner and model per role, **Autopilot**, and **Fallbacks** (models to rotate to on quota errors). Saving writes `.akoso/config.json` in the repo. Other keys (auto-merge, fix rounds, checks, push…) are set with `akoso config <project> <key> <value>` or by editing the file; see [Configuration](../operate/configuration.md).
+- **Agents and autopilot**: runner and model per role, and **Autopilot**. Saving writes `.akoso/config.json` in the repo. Other keys (auto-merge, fix rounds, checks, push…) are set with `akoso config <project> <key> <value>` or by editing the file; see [Configuration](../operate/configuration.md).
+- **Fallbacks**: models to rotate to on quota errors.
 - **Secrets**: per-project secrets (API tokens for MCP servers, say). Values are encrypted, given to agents as environment variables at start, and hidden in logs. Only names are shown; a saved value can't be read back. CLI: `printf %s "$TOKEN" | akoso secret set GITHUB_TOKEN -p acme-shop`.
 - **History**: every change to the project config, with who made it and a diff. **Roll back** restores a file to that snapshot (the current content is kept as a new history entry).

@@ -26,10 +26,9 @@ Rules for every task:
   release workflow and docs updated; Phase 7 fixes (T41–T46: Overview/Needs you counts,
   agent questions, running vs ready-to-merge, sidebar layout, readable run search,
   opt-in example plugin) are complete.
-- Remaining manual cutover steps (tracked in `docs/CUTOVER.md`): confirm CI green on all
-  three OSes, tag `v1.0.0` to publish release assets, clean-machine installs with
-  `install.sh`/`install.ps1`, one real project run with autopilot, then retire aroom in
-  its own README.
+- Remaining manual steps: clean-machine installs with `install.sh`/`install.ps1`, one
+  real project run with autopilot, then retire aroom in its own README (see the docs
+  site's "Moving from aroom" guide).
 
 ---
 
@@ -639,7 +638,7 @@ Tests use fixture transcripts and a fake `claude` script on PATH.
     states and the last run per task as history (state, verdict, cost)
   - is idempotent
   - **never writes into aroom's files**
-- `docs/CUTOVER.md` explains how to run both side by side, how to stop aroom's services,
+- The "Moving from aroom" guide (`apps/docs/docs/guide/moving-from-aroom.md`) explains how to run both side by side, how to stop aroom's services,
   how to turn on autopilot in Akoso one project at a time, and how to roll back.
 - Walk through every aroom page and endpoint against Akoso and list what is
   missing at the end of `docs/PORTING.md`. It should be empty before you tick P0.13.
@@ -903,7 +902,7 @@ collector.
 
 ## T40. Release 1.0 — DONE
 
-- Update README, ARCHITECTURE, PORTING and CUTOVER to match the code.
+- Update README, ARCHITECTURE and PORTING to match the code.
 - `akoso --version` → 1.0.0. Release builds for every target, run through CI, with a
   GitHub release from a tag (`.github/workflows/release.yml`).
 - A final pass:
@@ -911,7 +910,7 @@ collector.
   - an install on a clean machine, using `install.sh` and `install.ps1`
   - one real project run end to end with autopilot
 - Tick every roadmap item and mark aroom as retired in its README (the only edit ever
-  made to aroom, and only after you confirm in `docs/CUTOVER.md` that the cutover is done).
+  made to aroom, and only after every project has run end to end on Akoso).
 
 ## Phase 7: Fixes found while writing the docs
 
