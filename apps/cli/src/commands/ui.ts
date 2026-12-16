@@ -78,6 +78,10 @@ export async function ui(argv: string[]): Promise<number> {
     let server: ReturnType<typeof startServer>;
     try {
         const registry = builtins();
+        const failures = await registry.load(settings.plugins ?? [], process.cwd());
+        for (const failure of failures) {
+            output.error(`Plugin ${failure.spec.use} failed to load: ${failure.error}`);
+        }
         server = startServer({
             host,
             port,

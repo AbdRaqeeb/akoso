@@ -1034,3 +1034,31 @@ export interface TemplateImportResult {
     policy: Record<string, string[]>;
     counts: TemplateCounts;
 }
+
+export const PANEL_PLACEMENTS = ['overview', 'card', 'project'] as const;
+export type PanelPlacement = (typeof PANEL_PLACEMENTS)[number];
+
+export interface PluginPanel {
+    id: string;
+    title: string;
+    placement: PanelPlacement;
+    url: string;
+}
+
+export interface PluginInfo {
+    id: string;
+    name: string;
+    version: string;
+    apiVersion: number;
+    panels: PluginPanel[];
+}
+
+export interface PluginPanelInfo extends PluginPanel {
+    pluginId: string;
+    pluginName: string;
+}
+
+export interface PluginsResponse {
+    plugins: PluginInfo[];
+    panels: PluginPanelInfo[];
+}

@@ -14,6 +14,7 @@ export {
 export { COOKIE, clearToken, isLoopback, loadToken, newToken, sessionValue, tokenFile } from './api/middlewares/auth';
 export { createApplication } from './app';
 export { type ChangeFeed, newChangeFeed } from './changes';
+export { mountPluginRoutes } from './plugins';
 
 export interface ServeOptions {
     host: string;

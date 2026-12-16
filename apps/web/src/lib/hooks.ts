@@ -80,7 +80,16 @@ export const keys = {
     configHistory: (project?: string) => ['config-history', project ?? ''] as const,
     secrets: (project: string) => ['secrets', project] as const,
     templates: ['templates'] as const,
+    plugins: ['plugins'] as const,
 };
+
+export const usePlugins = () =>
+    useQuery({
+        queryKey: keys.plugins,
+        queryFn: () => api.plugins(),
+        retry: false,
+        staleTime: 30_000,
+    });
 
 export const useSetupStatus = () =>
     useQuery({ queryKey: keys.setup, queryFn: api.setupStatus, retry: false, staleTime: 30_000 });

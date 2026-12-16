@@ -114,15 +114,30 @@ truth; sources sync into them and write completion back.
 
 ## Plugins
 
-A plugin module default-exports `definePlugin({ name, version, setup(ctx) })`.
-In `setup` it can register runners and sources and subscribe to events:
+Plugin API v2 (`PLUGIN_API_VERSION = 2`) is a module default-exporting
+`definePlugin({ id, name?, version, setup?, routes?, panels? })`. The registry
+checks the API version exactly at load: plugins written for any other version
+(or with no `apiVersion`) are refused with a clear message naming the plugin,
+the declared version and the expected version.
+
+In `setup(ctx)` a plugin can register runners and sources and subscribe to
+events. Optional `routes(router, server)` registers Hono-style routes on a
+sub-router mounted under `/api/plugins/<id>/`; handlers receive the normal
+application `server` context (services, access, db, registry, bus, feed) and
+still pass through the dashboard's authentication middleware. Optional
+`panels: [{ id, title, placement: 'overview'|'card'|'project', url }]` expose
+metadata at `GET /api/plugins` and render in the web as sandboxed iframes
+(`sandbox="allow-scripts"`, no same-origin) served by the plugin's route.
+Panel URLs are validated and normalised under `/api/plugins/<id>/...`.
 
 ```ts
-import { definePlugin } from '@akoso/plugin-sdk';
+import { definePlugin, pluginUser } from '@akoso/plugin-sdk';
 
 export default definePlugin({
-    name: 'notify-on-merge',
+    id: 'notify-on-merge',
+    name: 'Notify on merge',
     version: '1.0.0',
+    panels: [{ id: 'overview', title: 'Merges', placement: 'overview', url: '/panels/overview' }],
     setup(ctx) {
         ctx.on('merge.completed', async (e) => {
             await fetch(String(ctx.options.webhook), {
@@ -131,12 +146,17 @@ export default definePlugin({
             });
         });
     },
+    routes(router, server) {
+        router.get('/hello', (c) => c.json({ message: 'ok', data: { projects: server.access.visibleProjects(pluginUser(c)).length } }));
+    },
 });
 ```
 
-Plugins are listed in config as a package name or a file path, with
-`options`. A plugin that fails to load, or whose handler throws, is reported
-and never stops the rest. Later API versions add dashboard panels and HTTP routes.
+`plugins/example` is the built-in reference plugin (registered statically so
+the compiled executable includes it) and demonstrates routes and all three
+panel placements. Plugins are listed in config as a package name or a file
+path, with `options`. A plugin that fails to load, or whose handler throws, is
+reported and never stops the rest.
 
 ## The board
 

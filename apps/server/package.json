@@ -12,6 +12,7 @@
         "@akoso/config": "workspace:*",
         "@akoso/core": "workspace:*",
         "@akoso/db": "workspace:*",
+        "@akoso/plugin-sdk": "workspace:*",
         "@akoso/git": "workspace:*",
         "@akoso/shared": "workspace:*",
         "hono": "^5.0.3",

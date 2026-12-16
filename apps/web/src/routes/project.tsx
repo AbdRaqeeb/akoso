@@ -3,6 +3,7 @@ import { CircleCheck, History, KanbanSquare } from 'lucide-react';
 import { AgentsTab } from '@/components/agents';
 import { ChatPage } from '@/components/chat';
 import { MembersTab } from '@/components/members';
+import { PluginPanels } from '@/components/plugins';
 import { PreviewCard } from '@/components/preview';
 import { ProblemCard } from '@/components/problems';
 import { SessionsSection } from '@/components/sessions';
@@ -121,6 +122,8 @@ function OverviewTab({ name }: { name: string }) {
             </section>
 
             <SessionsSection project={name} />
+
+            <PluginPanels placement='project' project={name} />
 
             {recent.length > 0 && (
                 <section>

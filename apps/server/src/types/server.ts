@@ -20,6 +20,7 @@ export interface Server {
     feed: ChangeFeed;
     bus: EventBus;
     registry: Registry;
+    config: unknown;
     /** Project run root: `<runsRoot>/<project>/<task>/<run id>`. Default `<data>/runs`. */
     runsRoot?: string;
     /** Parent folder for preview logs: `<previewsRoot>/<project>/preview.log`. Default `<data>/previews`. */

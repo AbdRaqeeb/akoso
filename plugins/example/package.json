@@ -1,0 +1,13 @@
+{
+    "name": "@akoso/plugin-example",
+    "version": "0.1.0",
+    "private": true,
+    "type": "module",
+    "description": "Example Akoso plugin: a route and sandboxed dashboard panels",
+    "exports": {
+        ".": "./src/index.ts"
+    },
+    "dependencies": {
+        "@akoso/plugin-sdk": "workspace:*"
+    }
+}

@@ -14,6 +14,7 @@ export * from './issues';
 export * from './members';
 export * from './models';
 export * from './org';
+export * from './plugins';
 export * from './portfolios';
 export * from './preview';
 export * from './problems';

@@ -48,6 +48,8 @@
  *   GET    /api/config/history?project=               config snapshots (project settings/admin)
  *   GET    /api/config/history/:id                    one snapshot
  *   POST   /api/config/history/:id/rollback           restore a snapshot
+ *   GET    /api/plugins[/panels]                      registered plugins and dashboard panels
+ *   *      /api/plugins/:id/*                         plugin routes (authenticated)
  *   GET    /api/projects/:project/template            export team template (settings, never secrets)
  *   POST   /api/projects/:project/template/import     import template (settings, never secrets)
  *   GET/POST /api/templates[/:name[/import]]          template library and import
@@ -86,6 +88,7 @@ import { loadToken, requireUser, tokenFile } from './api/middlewares';
 import { type ChangeFeed, newChangeFeed } from './changes';
 import { statusForCode } from './lib/response';
 import { logRequestMiddleware, requestId } from './log';
+import { mountPluginRoutes } from './plugins';
 import { project as appProject } from './project';
 import type { Server } from './types/server';
 
@@ -188,6 +191,7 @@ export function createApplication(opts: ApplicationOptions): Server {
         feed,
         bus,
         registry,
+        config,
         runsRoot: opts.runsRoot,
         previewsRoot: opts.previewsRoot,
         webDir: opts.webDir,
@@ -249,9 +253,11 @@ export function createApplication(opts: ApplicationOptions): Server {
     httpServices.templatesHttpService(server).registerTemplateRoutes(router);
     httpServices.configHistoryHttpService(server).registerConfigHistoryRoutes(router);
     httpServices.changesHttpService(server).registerChangesRoutes(router);
+    httpServices.pluginsHttpService(server).registerPluginRoutes(router);
 
     const routines = httpServices.routinesHttpService(server);
     routines.registerRoutineRoutes(router);
+    mountPluginRoutes(router, server);
 
     router.get('/health', (c) => c.json({ message: 'ok', data: { ok: true, version: opts.version } }));
 

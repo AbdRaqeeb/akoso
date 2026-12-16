@@ -1,7 +1,7 @@
 /**
  * Plugins extend Akoso without changing core: add runners and task
  * sources, react to events (notify Slack on a merge, open a PR, post costs),
- * and later add dashboard panels and HTTP routes.
+ * serve HTTP routes and contribute dashboard panels.
  *
  * A plugin is a module whose default export is `definePlugin({...})`. List it
  * in the config `plugins` array as a package name or a file path.
@@ -9,8 +9,10 @@
 
 import type { RunnerAdapter, TaskSourceAdapter } from '@akoso/adapter-sdk';
 import type { EventOf, EventType } from './events';
+import type { PluginPanel } from './panels';
+import type { PluginRouter, PluginServer } from './routes';
 
-export const PLUGIN_API_VERSION = 1;
+export const PLUGIN_API_VERSION = 2;
 
 export interface PluginLogger {
     info(message: string): void;
@@ -29,14 +31,39 @@ export interface PluginContext {
 }
 
 export interface Plugin {
-    name: string;
+    /** Stable lowercase id used for `/api/plugins/<id>/` and panel ownership. */
+    id: string;
+    /** Display name; defaults to the id when omitted. */
+    name?: string;
     version: string;
-    /** The PLUGIN_API_VERSION the plugin was written for. */
+    /** Must equal PLUGIN_API_VERSION; checked when the registry loads the plugin. */
     apiVersion: number;
-    setup(ctx: PluginContext): void | Promise<void>;
+    /** Dashboard panels rendered as sandboxed iframes served by this plugin's routes. */
+    panels?: PluginPanel[];
+    /** Register HTTP routes under `/api/plugins/<id>/` using the plugin's router. */
+    routes?(router: PluginRouter, server: PluginServer): void | Promise<void>;
+    setup?(ctx: PluginContext): void | Promise<void>;
     dispose?(): void | Promise<void>;
 }
 
 export function definePlugin(spec: Omit<Plugin, 'apiVersion'> & { apiVersion?: number }): Plugin {
-    return { apiVersion: PLUGIN_API_VERSION, ...spec };
+    return { ...spec, apiVersion: spec.apiVersion ?? PLUGIN_API_VERSION };
+}
+
+/** Clear reason the plugin's API version cannot be loaded, or null when it matches exactly. */
+export function pluginApiVersionError(plugin: { id?: unknown; name?: unknown; apiVersion?: unknown }): string | null {
+    const id = typeof plugin.id === 'string' && plugin.id.trim() ? plugin.id.trim() : '';
+    const name = typeof plugin.name === 'string' && plugin.name.trim() ? plugin.name.trim() : '';
+    const label = id || name || 'plugin';
+    if (plugin.apiVersion === undefined || plugin.apiVersion === null) {
+        return `plugin ${label} does not declare apiVersion; expected plugin API v${PLUGIN_API_VERSION}`;
+    }
+    if (
+        typeof plugin.apiVersion !== 'number' ||
+        !Number.isInteger(plugin.apiVersion) ||
+        plugin.apiVersion !== PLUGIN_API_VERSION
+    ) {
+        return `plugin ${label} is built for plugin API v${String(plugin.apiVersion)}; this Akoso supports plugin API v${PLUGIN_API_VERSION}`;
+    }
+    return null;
 }

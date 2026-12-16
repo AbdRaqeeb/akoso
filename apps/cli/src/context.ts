@@ -3,6 +3,7 @@
 import { getProject, loadProject, projectForPath, type ResolvedProject } from '@akoso/config';
 import { newRegistry, type Registry } from '@akoso/core';
 import { type Database, openDb } from '@akoso/db';
+import examplePlugin from '@akoso/plugin-example';
 import claudeRunner from '@akoso/runner-claude';
 import codexRunner from '@akoso/runner-codex';
 import cursorRunner from '@akoso/runner-cursor';
@@ -30,6 +31,8 @@ export function builtins(): Registry {
     registry.registerSource(markdownSource);
     registry.registerSource(filesSource);
     registry.registerSource(githubSource);
+    // Statically imported so the compiled single executable includes the example panel/routes.
+    void registry.use(examplePlugin, {}, '@akoso/plugin-example');
     return registry;
 }
 

@@ -22,10 +22,9 @@ Rules for every task:
 
 ## State when this was written
 
-- T1–T35 and T7b are done and on `main`: Phases 0–5 complete (including templates with
-  secrets excluded; auth static-asset fix).
-- Next is Phase 6 (Ecosystem): T37–T39 (plugin UI/routes, MCP per agent, OpenTelemetry)
-  then T40 release 1.0, starting with T37.
+- T1–T37 and T7b are done and on `main`: Phases 0–5 complete (portfolios, org UI,
+  templates, plugins API v2 and example plugin).
+- Next are T38–T40 (MCP per agent, OpenTelemetry, release 1.0) starting with T38.
 
 ---
 
@@ -873,7 +872,7 @@ Moved up and expanded as **T9b** (users, login and per-project access). Nothing 
 
 ## Phase 6: Ecosystem
 
-## T37. Plugin UI and routes (P6.1)
+## T37. Plugin UI and routes (P6.1) — DONE
 
 Plugin API v2 in `packages/plugin-sdk`:
 

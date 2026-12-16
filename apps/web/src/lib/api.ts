@@ -38,6 +38,7 @@ import type {
     PasswordResetLink,
     PendingInvite,
     PlanStartResult,
+    PluginsResponse,
     Portfolio,
     PortfolioBoard,
     PortfolioDetail,
@@ -301,6 +302,7 @@ export const api = {
     sessions: (project?: string) =>
         request<SessionList>('GET', `/api/sessions${project ? `?project=${enc(project)}` : ''}`),
     session: (id: string) => request<SessionDetail>('GET', `/api/sessions/${enc(id)}`),
+    plugins: () => request<PluginsResponse>('GET', '/api/plugins'),
     costs: (query: { project?: string; by?: CostGroupBy; from?: string; to?: string } = {}) => {
         const params = new URLSearchParams();
         if (query.project) params.set('project', query.project);

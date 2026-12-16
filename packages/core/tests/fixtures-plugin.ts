@@ -4,6 +4,7 @@ import { definePlugin } from '@akoso/plugin-sdk';
 export const seen: string[] = [];
 
 export default definePlugin({
+    id: 'fixture',
     name: 'fixture',
     version: '1.0.0',
     setup(ctx) {

@@ -29,6 +29,7 @@ import {
 import { toast } from '@/lib/toast';
 import { type IssueStatus, type PipelineRun, STATUSES } from '@/lib/types';
 import { Markdown } from './markdown';
+import { PluginPanels } from './plugins';
 import {
     Badge,
     Button,
@@ -418,6 +419,8 @@ function IssueDetail({
                     issueStatus={issue.status}
                     canRun={access.can('run')}
                 />
+
+                <PluginPanels placement='card' project={project} issue={issueKey} className='mt-8 px-5' />
 
                 <section className='px-5 pt-6 pb-4'>
                     <h3 className='mb-3 text-[15px] font-semibold text-ink'>Thread</h3>

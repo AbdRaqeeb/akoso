@@ -26,6 +26,7 @@
         "@akoso/runner-gemini": "workspace:*",
         "@akoso/runner-cursor": "workspace:*",
         "@akoso/runner-process": "workspace:*",
-        "@akoso/runner-http": "workspace:*"
+        "@akoso/runner-http": "workspace:*",
+        "@akoso/plugin-example": "workspace:*"
     }
 }

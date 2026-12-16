@@ -78,6 +78,10 @@ Each was a real bug fix in aroom; each needs a test in the port.
   `<data>/runs/<project>/<task>/<run id>` instead of `<repo>/.agent/runs/<task>`,
   so each attempt keeps its own folder and the repo stays clean. Run state is
   in the `runs` table instead of run.json.
+- Plugins use Akoso's own API v2 (`id`, optional `setup`, `routes(router, server)`
+  mounted under `/api/plugins/<id>/`, and `panels` rendered as sandboxed
+  iframes). The API version is checked strictly at load; v1 plugins are refused
+  with an explicit expected-version error rather than being auto-upgraded.
 - When a run ends in needs-human or failed, the reason is also posted to the
   issue's thread, so it shows on the card.
 - Prompts end with `AKOSO_DONE` instead of `AGENT_ROOM_DONE`.

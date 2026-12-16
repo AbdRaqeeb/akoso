@@ -1,4 +1,5 @@
 import { CircleCheck, Inbox } from 'lucide-react';
+import { PluginPanels } from '@/components/plugins';
 import { ProblemCard } from '@/components/problems';
 import { SessionsSection } from '@/components/sessions';
 import { Badge, Empty, PipelineBar, Skeleton } from '@/components/ui';
@@ -109,6 +110,7 @@ export function OverviewPage() {
             )}
 
             <SessionsSection />
+            <PluginPanels placement='overview' />
         </Page>
     );
 }

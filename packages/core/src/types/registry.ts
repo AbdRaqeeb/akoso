@@ -1,5 +1,5 @@
 import type { RunnerAdapter, TaskSourceAdapter } from '@akoso/adapter-sdk';
-import type { Plugin, PluginLogger } from '@akoso/plugin-sdk';
+import type { Plugin, PluginLogger, PluginPanel } from '@akoso/plugin-sdk';
 import type { EventBus } from './events';
 
 export interface PluginSpec {
@@ -9,9 +9,22 @@ export interface PluginSpec {
 }
 
 export interface LoadedPlugin {
+    id: string;
     name: string;
     version: string;
+    apiVersion: number;
     source: string;
+    panels: PluginPanel[];
+}
+
+export interface LoadedPluginPanel extends PluginPanel {
+    pluginId: string;
+    pluginName: string;
+}
+
+export interface LoadedPluginRoute {
+    id: string;
+    routes: NonNullable<Plugin['routes']>;
 }
 
 export interface Registry {
@@ -25,6 +38,10 @@ export interface Registry {
     source(id: string): TaskSourceAdapter;
     use(plugin: Plugin, options?: Record<string, unknown>, source?: string): Promise<void>;
     load(specs: PluginSpec[], baseDir?: string): Promise<{ spec: PluginSpec; error: string }[]>;
+    /** All registered panels, flattened with their owning plugin metadata. */
+    panels(): LoadedPluginPanel[];
+    /** Registered plugin route hooks for the server to mount under `/api/plugins/<id>/`. */
+    pluginRoutes(): LoadedPluginRoute[];
     dispose(): Promise<void>;
 }
 
