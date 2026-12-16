@@ -77,10 +77,10 @@ with `Accept:` lines.
 
 ## Phase 4: Runtimes
 
-- [ ] **P4.1 More runners** — Codex, Gemini CLI, Cursor agent, process, HTTP.
-- [ ] **P4.2 Session resume** across heartbeats where the CLI supports it.
-- [ ] **P4.3 Skills manager** — shared SKILL.md library synced per agent.
-- [ ] **P4.4 Secrets** — encrypted per-project secrets injected at spawn.
+- [x] **P4.1 More runners** — Codex, Gemini CLI, Cursor agent, process, HTTP.
+- [x] **P4.2 Session resume** across heartbeats where the CLI supports it.
+- [x] **P4.3 Skills manager** — shared SKILL.md library synced per agent.
+- [x] **P4.4 Secrets** — encrypted per-project secrets injected at spawn.
 
 ## Phase 5: Organization
 
@@ -91,9 +91,9 @@ with `Accept:` lines.
 
 ## Phase 6: Ecosystem
 
-- [ ] **P6.1 Plugin UI and routes** — plugin API v2: dashboard panels and HTTP routes.
-- [ ] **P6.2 MCP per agent** — configure MCP servers per agent.
-- [ ] **P6.3 OpenTelemetry** — opt-in export.
+- [x] **P6.1 Plugin UI and routes** — plugin API v2: dashboard panels and HTTP routes.
+- [x] **P6.2 MCP per agent** — configure MCP servers per agent.
+- [x] **P6.3 OpenTelemetry** — opt-in export.
 
 ## Not doing
 
