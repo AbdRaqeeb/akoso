@@ -84,9 +84,9 @@ with `Accept:` lines.
 
 ## Phase 5: Organization
 
-- [ ] **P5.1 Portfolios** — projects grouped under one mission, budget and org chart.
-- [ ] **P5.2 UI** — org chart, goals, costs, approvals, routines, Cmd-K search (SQLite FTS5).
-- [ ] **P5.3 Templates** — export and import a team (agents, skills, routines) without secrets.
+- [x] **P5.1 Portfolios** — projects grouped under one mission, budget and org chart.
+- [x] **P5.2 UI** — org chart, goals, costs, approvals, routines, Cmd-K search (SQLite FTS5).
+- [x] **P5.3 Templates** — export and import a team (agents, skills, routines) without secrets.
 - [ ] **P5.4 Multi-user** — moved to P0.15.
 
 ## Phase 6: Ecosystem

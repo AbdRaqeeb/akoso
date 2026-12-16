@@ -22,9 +22,10 @@ Rules for every task:
 
 ## State when this was written
 
-- T1–T34 and T7b are done and on `main`: Phases 0–4 complete; Phase 5 has portfolios,
-  org chart/approvals pages, mobile navigation and Cmd-K FTS5 search.
-- Next is T35 (templates), then Phase 6 (T37–T40) in order, starting with T35.
+- T1–T35 and T7b are done and on `main`: Phases 0–5 complete (including templates with
+  secrets excluded; auth static-asset fix).
+- Next is Phase 6 (Ecosystem): T37–T39 (plugin UI/routes, MCP per agent, OpenTelemetry)
+  then T40 release 1.0, starting with T37.
 
 ---
 
@@ -858,7 +859,7 @@ Pages:
 Also a Cmd-K palette searching issues, runs, comments and agents with SQLite FTS5 (a new
 migration with FTS tables kept in sync by triggers). Everything must work at 390px.
 
-## T35. Templates (P5.3)
+## T35. Templates (P5.3) — DONE
 
 `akoso template export [-p] > team.json` and `akoso template import team.json -p X`:
 agents, skills, routines, policy and budgets, **never secrets** (a test checks this).
