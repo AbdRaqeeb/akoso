@@ -21,6 +21,11 @@
         "@akoso/server": "workspace:*",
         "@akoso/runner-claude": "workspace:*",
         "@akoso/runner-opencode": "workspace:*",
-        "@akoso/mcp": "workspace:*"
+        "@akoso/mcp": "workspace:*",
+        "@akoso/runner-codex": "workspace:*",
+        "@akoso/runner-gemini": "workspace:*",
+        "@akoso/runner-cursor": "workspace:*",
+        "@akoso/runner-process": "workspace:*",
+        "@akoso/runner-http": "workspace:*"
     }
 }

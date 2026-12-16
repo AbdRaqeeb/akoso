@@ -18,6 +18,38 @@
         "@akoso/shared": "workspace:*",
       },
     },
+    "adapters/runners/codex": {
+      "name": "@akoso/runner-codex",
+      "version": "0.1.0",
+      "dependencies": {
+        "@akoso/adapter-sdk": "workspace:*",
+        "@akoso/shared": "workspace:*",
+      },
+    },
+    "adapters/runners/cursor": {
+      "name": "@akoso/runner-cursor",
+      "version": "0.1.0",
+      "dependencies": {
+        "@akoso/adapter-sdk": "workspace:*",
+        "@akoso/shared": "workspace:*",
+      },
+    },
+    "adapters/runners/gemini": {
+      "name": "@akoso/runner-gemini",
+      "version": "0.1.0",
+      "dependencies": {
+        "@akoso/adapter-sdk": "workspace:*",
+        "@akoso/shared": "workspace:*",
+      },
+    },
+    "adapters/runners/http": {
+      "name": "@akoso/runner-http",
+      "version": "0.1.0",
+      "dependencies": {
+        "@akoso/adapter-sdk": "workspace:*",
+        "@akoso/shared": "workspace:*",
+      },
+    },
     "adapters/runners/mock": {
       "name": "@akoso/runner-mock",
       "version": "0.1.0",
@@ -27,6 +59,14 @@
     },
     "adapters/runners/opencode": {
       "name": "@akoso/runner-opencode",
+      "version": "0.1.0",
+      "dependencies": {
+        "@akoso/adapter-sdk": "workspace:*",
+        "@akoso/shared": "workspace:*",
+      },
+    },
+    "adapters/runners/process": {
+      "name": "@akoso/runner-process",
       "version": "0.1.0",
       "dependencies": {
         "@akoso/adapter-sdk": "workspace:*",
@@ -68,8 +108,13 @@
         "@akoso/db": "workspace:*",
         "@akoso/mcp": "workspace:*",
         "@akoso/runner-claude": "workspace:*",
+        "@akoso/runner-codex": "workspace:*",
+        "@akoso/runner-cursor": "workspace:*",
+        "@akoso/runner-gemini": "workspace:*",
+        "@akoso/runner-http": "workspace:*",
         "@akoso/runner-mock": "workspace:*",
         "@akoso/runner-opencode": "workspace:*",
+        "@akoso/runner-process": "workspace:*",
         "@akoso/server": "workspace:*",
         "@akoso/shared": "workspace:*",
         "@akoso/source-files": "workspace:*",
@@ -217,9 +262,19 @@
 
     "@akoso/runner-claude": ["@akoso/runner-claude@workspace:adapters/runners/claude"],
 
+    "@akoso/runner-codex": ["@akoso/runner-codex@workspace:adapters/runners/codex"],
+
+    "@akoso/runner-cursor": ["@akoso/runner-cursor@workspace:adapters/runners/cursor"],
+
+    "@akoso/runner-gemini": ["@akoso/runner-gemini@workspace:adapters/runners/gemini"],
+
+    "@akoso/runner-http": ["@akoso/runner-http@workspace:adapters/runners/http"],
+
     "@akoso/runner-mock": ["@akoso/runner-mock@workspace:adapters/runners/mock"],
 
     "@akoso/runner-opencode": ["@akoso/runner-opencode@workspace:adapters/runners/opencode"],
+
+    "@akoso/runner-process": ["@akoso/runner-process@workspace:adapters/runners/process"],
 
     "@akoso/server": ["@akoso/server@workspace:apps/server"],
 

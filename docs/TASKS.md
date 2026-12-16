@@ -22,11 +22,10 @@ Rules for every task:
 
 ## State when this was written
 
-- T1–T28 and T7b are done and on `main`: Phases 0–3 complete (goals/lead/heartbeats/
-  routines, budgets, approvals, execution policy/agent controls and config history with
-  snapshot/diff/rollback).
-- Next is Phase 4 (Runtimes): T29–T32 (more runners, session resume across heartbeats,
-  skills manager, secrets) in order, starting with T29.
+- T1–T29 and T7b are done and on `main`: Phases 0–3 complete; Phase 4 has more runners
+  (codex, gemini, cursor, process, http with fixtures and doctor listing).
+- Next are T30–T32 (session resume across heartbeats, skills manager, secrets), then
+  Phase 5/6 (T33–T40) in order, starting with T30.
 
 ---
 
@@ -798,7 +797,7 @@ Tests use a mock runner that emits a JSON plan.
 
 ## Phase 4: Runtimes
 
-## T29. More runners (P4.1)
+## T29. More runners (P4.1) — DONE
 
 Add adapters under `adapters/runners/`. Each one is a `defineCliRunner` with a
 `parseLine` and fixture tests, in the same way as claude and opencode:

@@ -1,0 +1,14 @@
+{
+    "name": "@akoso/runner-process",
+    "version": "0.1.0",
+    "private": true,
+    "type": "module",
+    "description": "Runner adapter for any command whose output lines are events",
+    "exports": {
+        ".": "./src/index.ts"
+    },
+    "dependencies": {
+        "@akoso/adapter-sdk": "workspace:*",
+        "@akoso/shared": "workspace:*"
+    }
+}

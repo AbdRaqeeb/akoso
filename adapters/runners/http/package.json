@@ -1,0 +1,14 @@
+{
+    "name": "@akoso/runner-http",
+    "version": "0.1.0",
+    "private": true,
+    "type": "module",
+    "description": "Runner adapter that POSTs the prompt to an HTTP endpoint and streams SSE events back",
+    "exports": {
+        ".": "./src/index.ts"
+    },
+    "dependencies": {
+        "@akoso/adapter-sdk": "workspace:*",
+        "@akoso/shared": "workspace:*"
+    }
+}

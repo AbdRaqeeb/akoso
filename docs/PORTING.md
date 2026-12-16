@@ -12,7 +12,7 @@ and aroom is archived.
 | `config.py` | `packages/config` (new) | Registry and project config in SQLite; `.akoso/config.json` in each repo; imports `.agent/config.json` |
 | `tasks.py` | `adapters/sources/{markdown,files,github}` | Become importers into native issues; ticks written back |
 | `gitops.py`, `conflicts.py` | `packages/git` (new) | Worktrees, squash merge, reset on conflict, push (never forced), inventory |
-| `runners.py` | `packages/core/runner-host.ts` + `adapters/runners/{claude,opencode,mock}` | Host spawns CLI runners; adapters only build the command and parse lines |
+| `runners.py` | `packages/core/runner-host.ts` + `adapters/runners/{claude,opencode,codex,gemini,cursor,process,http,mock}` | Host spawns CLI runners; adapters only build the command and parse lines (HTTP streams SSE) |
 | `models.py` | `listModels()` on each runner | |
 | `pipeline.py` | `packages/core/pipeline` | Brief → research → build → checks → verify → fix → integration gate → merge → push |
 | `async_loop.py` | `packages/core/scheduler` | Builder and verifier pools, serialized merge queue, reboot recovery |

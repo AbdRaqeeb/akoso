@@ -4,8 +4,13 @@ import { getProject, loadProject, projectForPath, type ResolvedProject } from '@
 import { newRegistry, type Registry } from '@akoso/core';
 import { type Database, openDb } from '@akoso/db';
 import claudeRunner from '@akoso/runner-claude';
+import codexRunner from '@akoso/runner-codex';
+import cursorRunner from '@akoso/runner-cursor';
+import geminiRunner from '@akoso/runner-gemini';
+import httpRunner from '@akoso/runner-http';
 import mockRunner from '@akoso/runner-mock';
 import opencodeRunner from '@akoso/runner-opencode';
+import processRunner from '@akoso/runner-process';
 import { type AppError, appError, isAppError } from '@akoso/shared';
 import filesSource from '@akoso/source-files';
 import githubSource from '@akoso/source-github';
@@ -16,6 +21,11 @@ export function builtins(): Registry {
     const registry = newRegistry();
     registry.registerRunner(claudeRunner);
     registry.registerRunner(opencodeRunner);
+    registry.registerRunner(codexRunner);
+    registry.registerRunner(geminiRunner);
+    registry.registerRunner(cursorRunner);
+    registry.registerRunner(processRunner);
+    registry.registerRunner(httpRunner);
     registry.registerRunner(mockRunner);
     registry.registerSource(markdownSource);
     registry.registerSource(filesSource);

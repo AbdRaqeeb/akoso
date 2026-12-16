@@ -1,0 +1,14 @@
+{
+    "name": "@akoso/runner-gemini",
+    "version": "0.1.0",
+    "private": true,
+    "type": "module",
+    "description": "Runner adapter for the Gemini CLI",
+    "exports": {
+        ".": "./src/index.ts"
+    },
+    "dependencies": {
+        "@akoso/adapter-sdk": "workspace:*",
+        "@akoso/shared": "workspace:*"
+    }
+}
