@@ -5,7 +5,9 @@ sidebar_label: All pages
 
 Open the dashboard with `akoso ui` (default http://127.0.0.1:4500). The sidebar has every page; the counts next to **Needs you** and **Approvals** are things waiting for you. Under them, every project you can see, with a pulsing dot while an agent works on it and a count of its problems.
 
-At the bottom: how many runs are going right now, the **Live** dot (green while the page gets live updates), the theme switch (system, light, dark), **Help** (opens the page of these docs for the screen you're on; on a phone it's the **?** in the top bar) and your account with **Sign out**.
+At the bottom: how many runs are going right now, the **Live** dot (green while the page gets live updates), the theme switch (system, light, dark), **Help** (opens the page of these docs for the screen you're on; on a phone it's the **?** in the top bar) and your name. The sidebar's menu scrolls on its own, so these stay in view on short windows.
+
+Click your name for the account menu: **Profile** (change your name), **Change password** (needs your current one; your other signed-in browsers are signed out), **Settings**, **Help for this page**, the theme and **Sign out**. On a phone, tap the person icon in the top bar.
 
 | Page | Use it to |
 | --- | --- |

@@ -17,6 +17,7 @@ import type {
     ApiKeySummary,
     AuthAdmin,
     AuthUserSummary,
+    ChangePasswordInput,
     CreateApiKeyInput,
     CreatedApiKey,
     CreatedInvite,
@@ -27,6 +28,7 @@ import type {
     ResetTokenInfo,
     SetupInput,
     SetupStatus,
+    UpdateProfileInput,
 } from './types';
 
 const INVITE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
@@ -240,6 +242,55 @@ export function newAuthAdmin(options: NewAuthAdminOptions): AuthAdmin {
         repo.deleteApiKeysForUser(target.id);
         if (access.user(target.id)) throw appError('auth/conflict', `could not remove user ${emailOrId}`);
         return true;
+    }
+
+    async function updateProfile(userId: string, input: UpdateProfileInput): Promise<AuthUserSummary> {
+        const name = typeof input.name === 'string' ? input.name.trim() : '';
+        if (!name) throw appError('auth/invalid', 'name is required');
+        if (name.length > 100) throw appError('auth/invalid', 'name must be at most 100 characters');
+        if (!access.user(userId)) throw appError('auth/not-found', 'no such user');
+        try {
+            const ctx = await context();
+            await ctx.internalAdapter.updateUser(userId, { name });
+        } catch (error) {
+            asAppError(error);
+        }
+        const row = access.user(userId);
+        if (!row) throw appError('auth/not-found', 'no such user');
+        return summary(row);
+    }
+
+    /**
+     * Change your own password. The current one is always required, also over the
+     * loopback bypass or an API key. Signs out every other session of this user.
+     */
+    async function changePassword(userId: string, input: ChangePasswordInput, headers?: Headers): Promise<void> {
+        if (typeof input.currentPassword !== 'string' || !input.currentPassword) {
+            throw appError('auth/invalid', 'current password is required');
+        }
+        const next = checkPassword(input.newPassword);
+        if (next === input.currentPassword) {
+            throw appError('auth/invalid', 'the new password must be different from the current one');
+        }
+        const ctx = await context();
+        const accounts = await ctx.internalAdapter.findAccounts(userId);
+        const credential = accounts.find((a) => a.providerId === 'credential' && a.password);
+        if (!credential?.password) throw appError('auth/not-found', 'this user has no password to change');
+        const ok = await ctx.password.verify({ hash: credential.password, password: input.currentPassword });
+        if (!ok) throw appError('auth/forbidden', 'the current password is not right');
+        await ctx.internalAdapter.updatePassword(userId, await ctx.password.hash(next));
+
+        let keep: string | undefined;
+        if (headers) {
+            try {
+                keep = (await auth.api.getSession({ headers }))?.session?.token;
+            } catch {
+                keep = undefined;
+            }
+        }
+        const sessions = await ctx.internalAdapter.listSessions(userId);
+        const others = sessions.map((s) => s.token).filter((t) => t !== keep);
+        if (others.length) await ctx.internalAdapter.deleteSessions(others);
     }
 
     async function createInvite(input: CreateInviteInput): Promise<CreatedInvite> {
@@ -506,6 +557,8 @@ export function newAuthAdmin(options: NewAuthAdminOptions): AuthAdmin {
             return row ? summary(row) : null;
         },
         removeUser,
+        updateProfile,
+        changePassword,
         createInvite,
         pendingInvites,
         inviteInfo,

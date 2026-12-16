@@ -1,6 +1,6 @@
 /** Auth HTTP routes: better-auth at /api/auth/*, current user, logout and setup. */
 
-import { appError, logger } from '@akoso/shared';
+import { appError, isAppError, logger } from '@akoso/shared';
 import type { Context } from 'hono';
 import { deleteCookie } from 'hono/cookie';
 import { serverErrorResponse, successResponse } from '../lib/response';
@@ -19,6 +19,8 @@ export function authHttpService(server: Server) {
         router.all('/auth/*', (c) => server.auth.handler(c.req.raw));
 
         router.get('/me', me);
+        router.patch('/me', updateProfile);
+        router.post('/me/password', changePassword);
         router.get('/session', me);
         router.post('/logout', logout);
         router.get('/setup', setupStatus);
@@ -37,6 +39,57 @@ export function authHttpService(server: Server) {
             });
         } catch (error) {
             return serverErrorResponse(context, '[AuthHttpService][Me]', error);
+        }
+    }
+
+    async function readJson<T>(context: Context): Promise<T> {
+        try {
+            return (await context.req.json()) as T;
+        } catch {
+            throw appError('auth/invalid', 'the request body must be JSON');
+        }
+    }
+
+    /** Your own account: a legacy-token session has no real user to change. */
+    function realUser(context: Context) {
+        const user = currentUser(context);
+        if (!server.authAdmin.user(user.id)) {
+            throw appError('auth/invalid', 'finish setup first: there is no user account to change');
+        }
+        return user;
+    }
+
+    async function updateProfile(context: Context) {
+        try {
+            const user = realUser(context);
+            const body = await readJson<{ name?: unknown }>(context);
+            const updated = await server.authAdmin.updateProfile(user.id, {
+                name: typeof body.name === 'string' ? body.name : '',
+            });
+            logger.info({ user: user.id }, 'profile updated');
+            return successResponse(context, HttpStatusCode.Ok, 'Profile updated', updated);
+        } catch (error) {
+            return serverErrorResponse(context, '[AuthHttpService][UpdateProfile]', error);
+        }
+    }
+
+    async function changePassword(context: Context) {
+        try {
+            const user = realUser(context);
+            const body = await readJson<{ currentPassword?: unknown; newPassword?: unknown }>(context);
+            await server.authAdmin.changePassword(
+                user.id,
+                {
+                    currentPassword: typeof body.currentPassword === 'string' ? body.currentPassword : '',
+                    newPassword: typeof body.newPassword === 'string' ? body.newPassword : '',
+                },
+                context.req.raw.headers
+            );
+            logger.info({ user: user.id }, 'password changed');
+            return successResponse(context, HttpStatusCode.Ok, 'Password changed', { ok: true });
+        } catch (error) {
+            if (isAppError(error) && error.code === 'auth/forbidden') await Bun.sleep(1000); // slow down guessing
+            return serverErrorResponse(context, '[AuthHttpService][ChangePassword]', error);
         }
     }
 

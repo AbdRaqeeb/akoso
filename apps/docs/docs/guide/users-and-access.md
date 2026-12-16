@@ -26,6 +26,10 @@ akoso user remove sam@example.com
 
 There's no mail server in a local install, so invite and reset links are printed (and written to the log). Send the link yourself. Invites expire after 7 days. Admins can do the same from **Settings → Users**.
 
+## Your own account
+
+Click your name at the bottom of the sidebar (on a phone, the person icon in the top bar) to change your name or your password. Changing the password needs the current one, and signs you out everywhere except this browser. Forgot it? An admin runs `akoso user reset-password you@example.com` and sends you the link.
+
 ## Per-project roles
 
 | Role | Can |

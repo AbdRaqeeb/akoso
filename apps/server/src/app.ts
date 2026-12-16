@@ -4,6 +4,7 @@
  *   GET    /api/health
  *   ALL    /api/auth/*                                better-auth (login, logout, …)
  *   GET    /api/me /api/setup                         current user / first-run setup
+ *   PATCH  /api/me  POST /api/me/password             your name / your password
  *   POST   /api/setup /api/logout
  *   GET    /api/projects                              visible projects with issue counts
  *   DELETE /api/projects/:project                     owner/admin remove

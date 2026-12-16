@@ -28,10 +28,12 @@ import { useMemo, useState } from 'react';
 import { ApprovalCountBadge } from '@/components/approvals';
 import { paletteShortcutLabel, SearchPalette } from '@/components/search-palette';
 import { api } from '@/lib/api';
-import { RUN_ACTIVE } from '@/lib/format';
-import { useApprovals, useLiveUpdates, useMe, useProblems, useProjects, useRuns } from '@/lib/hooks';
+import { useApprovals, useLiveUpdates, useProblems, useProjects, useRuns } from '@/lib/hooks';
+import { needsYouCounts } from '@/lib/needs-you';
+import { runningCount as countRunning, runningProjects } from '@/lib/overview';
 import { toast } from '@/lib/toast';
 import { helpUrl } from '../lib/help';
+import { AccountDialog, AccountMenu } from './account';
 import { Mark } from './logo';
 import { Button, cx, Dialog, IconButton } from './ui';
 
@@ -131,12 +133,6 @@ function LiveDot({ live, compact = false }: { live: 'live' | 'polling'; compact?
     );
 }
 
-function initials(name: string): string {
-    const parts = name.trim().split(/\s+/).filter(Boolean);
-    if (!parts.length) return '?';
-    return (parts.length > 1 ? `${parts[0]?.[0] ?? ''}${parts[1]?.[0] ?? ''}` : (parts[0]?.[0] ?? '?')).toUpperCase();
-}
-
 export function Shell() {
     const live = useLiveUpdates();
     const location = useRouterState().location;
@@ -146,7 +142,6 @@ export function Shell() {
     const problemsQuery = useProblems();
     const approvalsQuery = useApprovals('pending');
     const runs = useRuns();
-    const me = useMe();
     const navigate = useNavigate();
     const client = useQueryClient();
     const [accountOpen, setAccountOpen] = useState(false);
@@ -169,29 +164,29 @@ export function Shell() {
     };
 
     const problems = useMemo(() => problemsQuery.data ?? [], [problemsQuery.data]);
-    const approvalCount = approvalsQuery.data?.length ?? 0;
-    const running = useMemo(() => {
-        const set = new Set<string>();
-        for (const run of runs.data ?? []) if (RUN_ACTIVE.has(run.state)) set.add(run.project);
-        return set;
-    }, [runs.data]);
-    const runningCount = (runs.data ?? []).filter((r) => RUN_ACTIVE.has(r.state)).length;
+    const needs = useMemo(
+        () => needsYouCounts(problemsQuery.data, approvalsQuery.data),
+        [problemsQuery.data, approvalsQuery.data]
+    );
+    const approvalCount = needs.approvals;
+    const running = useMemo(() => runningProjects(runs.data), [runs.data]);
+    const runningCount = useMemo(() => countRunning(runs.data), [runs.data]);
     const problemsFor = (name: string) => problems.filter((p) => p.project === name).length;
     const badgeFor = (entry: NavEntry) => {
-        if (entry.badge === 'needs') return { problems: problems.length, approvals: approvalCount };
-        if (entry.badge === 'approvals') return { problems: 0, approvals: approvalCount };
+        if (entry.badge === 'needs') return { problems: needs.problems, approvals: needs.approvals };
+        if (entry.badge === 'approvals') return { problems: 0, approvals: needs.approvals };
         return { problems: 0, approvals: 0 };
     };
 
     return (
         <div className='flex h-dvh'>
             {/* Sidebar (desktop) */}
-            <aside className='hidden w-[248px] shrink-0 flex-col overflow-y-auto border-r border-line bg-rail md:flex'>
-                <a href='/overview' className='flex items-center gap-2.5 px-5 pt-5 pb-4'>
+            <aside className='hidden h-dvh w-[248px] shrink-0 flex-col overflow-hidden border-r border-line bg-rail md:flex'>
+                <a href='/overview' className='flex shrink-0 items-center gap-2.5 px-5 pt-5 pb-4'>
                     <Mark />
                     <span className='text-[15px] font-semibold tracking-[-0.01em] text-ink'>Akoso</span>
                 </a>
-                <div className='px-3 pb-3'>
+                <div className='shrink-0 px-3 pb-3'>
                     <button
                         type='button'
                         onClick={() => setPaletteOpen(true)}
@@ -205,96 +200,101 @@ export function Shell() {
                         </kbd>
                     </button>
                 </div>
-                <nav className='shrink-0 space-y-0.5 px-3 pb-1' aria-label='Main'>
-                    {NAV.map((entry) => {
-                        const active = isActive(path, entry.to);
-                        const Icon = entry.icon;
-                        return (
-                            <Link
-                                key={entry.to}
-                                to={entry.to}
-                                aria-current={active ? 'page' : undefined}
-                                className={cx(
-                                    'flex h-9 items-center gap-2.5 rounded-lg px-2.5 text-sm',
-                                    active
-                                        ? 'bg-surface font-medium text-ink shadow-[0_1px_2px_oklch(0.2_0.02_260/0.08)]'
-                                        : 'text-ink-2 hover:bg-sunken hover:text-ink'
-                                )}
-                            >
-                                <Icon className='size-[18px]' />
-                                {entry.label}
-                                {(() => {
-                                    const counts = badgeFor(entry);
-                                    if (counts.problems === 0 && counts.approvals === 0) return null;
-                                    return (
-                                        <span className='ml-auto inline-flex items-center gap-1'>
-                                            {counts.problems > 0 && (
-                                                <span
-                                                    className='tnum rounded-md bg-wait-soft px-1.5 text-xs font-medium text-warn-ink'
-                                                    title={`${counts.problems} problem${counts.problems === 1 ? '' : 's'}`}
-                                                >
-                                                    {counts.problems}
-                                                </span>
-                                            )}
-                                            <ApprovalCountBadge count={counts.approvals} />
-                                        </span>
-                                    );
-                                })()}
-                            </Link>
-                        );
-                    })}
-                </nav>
-
-                <div className='mt-7 flex items-center px-5 pb-1.5'>
-                    <span className='text-xs font-medium text-ink-3'>Projects</span>
-                </div>
-                <div className='min-h-0 flex-1 space-y-0.5 overflow-y-auto px-3'>
-                    {(projects.data ?? []).map((project) => {
-                        const to = `/projects/${encodeURIComponent(project.name)}`;
-                        const active = path === to || path.startsWith(`${to}/`);
-                        const count = problemsFor(project.name);
-                        const busy = running.has(project.name);
-                        return (
-                            <Link
-                                key={project.name}
-                                to='/projects/$name'
-                                params={{ name: project.name }}
-                                aria-current={active ? 'page' : undefined}
-                                className={cx(
-                                    'flex h-9 items-center gap-2.5 rounded-lg px-2.5 text-sm',
-                                    active
-                                        ? 'bg-surface font-medium text-ink shadow-[0_1px_2px_oklch(0.2_0.02_260/0.08)]'
-                                        : 'text-ink-2 hover:bg-sunken hover:text-ink'
-                                )}
-                            >
-                                <span
+                {/* Only this part scrolls: the logo, search and footer stay in place on short windows. */}
+                <div className='min-h-0 flex-1 overflow-y-auto overscroll-contain pb-3'>
+                    <nav className='space-y-0.5 px-3 pb-1' aria-label='Main'>
+                        {NAV.map((entry) => {
+                            const active = isActive(path, entry.to);
+                            const Icon = entry.icon;
+                            return (
+                                <Link
+                                    key={entry.to}
+                                    to={entry.to}
+                                    aria-current={active ? 'page' : undefined}
                                     className={cx(
-                                        'size-2 shrink-0 rounded-full',
-                                        busy
-                                            ? 'bg-live [animation:sector-pulse_1.8s_ease-in-out_infinite]'
-                                            : project.exists
-                                              ? 'bg-line-strong'
-                                              : 'border border-dashed border-ink-3'
+                                        'flex h-9 items-center gap-2.5 rounded-lg px-2.5 text-sm',
+                                        active
+                                            ? 'bg-surface font-medium text-ink shadow-[0_1px_2px_oklch(0.2_0.02_260/0.08)]'
+                                            : 'text-ink-2 hover:bg-sunken hover:text-ink'
                                     )}
-                                    title={busy ? 'An agent is working' : project.exists ? 'Idle' : 'Folder is missing'}
-                                />
-                                <span className='truncate'>{project.name}</span>
-                                {count > 0 && (
-                                    <span className='tnum ml-auto rounded-md bg-wait-soft px-1.5 text-xs font-medium text-warn-ink'>
-                                        {count}
-                                    </span>
-                                )}
-                            </Link>
-                        );
-                    })}
-                    {projects.data?.length === 0 && (
-                        <p className='px-2.5 text-[13px] leading-5 text-ink-3'>
-                            None yet. Run <code className='font-mono text-xs'>akoso init</code> in a repo.
-                        </p>
-                    )}
+                                >
+                                    <Icon className='size-[18px]' />
+                                    {entry.label}
+                                    {(() => {
+                                        const counts = badgeFor(entry);
+                                        if (counts.problems === 0 && counts.approvals === 0) return null;
+                                        return (
+                                            <span className='ml-auto inline-flex items-center gap-1'>
+                                                {counts.problems > 0 && (
+                                                    <span
+                                                        className='tnum rounded-md bg-wait-soft px-1.5 text-xs font-medium text-warn-ink'
+                                                        title={`${counts.problems} problem${counts.problems === 1 ? '' : 's'}`}
+                                                    >
+                                                        {counts.problems}
+                                                    </span>
+                                                )}
+                                                <ApprovalCountBadge count={counts.approvals} />
+                                            </span>
+                                        );
+                                    })()}
+                                </Link>
+                            );
+                        })}
+                    </nav>
+
+                    <div className='mt-7 flex items-center px-5 pb-1.5'>
+                        <span className='text-xs font-medium text-ink-3'>Projects</span>
+                    </div>
+                    <div className='space-y-0.5 px-3'>
+                        {(projects.data ?? []).map((project) => {
+                            const to = `/projects/${encodeURIComponent(project.name)}`;
+                            const active = path === to || path.startsWith(`${to}/`);
+                            const count = problemsFor(project.name);
+                            const busy = running.has(project.name);
+                            return (
+                                <Link
+                                    key={project.name}
+                                    to='/projects/$name'
+                                    params={{ name: project.name }}
+                                    aria-current={active ? 'page' : undefined}
+                                    className={cx(
+                                        'flex h-9 items-center gap-2.5 rounded-lg px-2.5 text-sm',
+                                        active
+                                            ? 'bg-surface font-medium text-ink shadow-[0_1px_2px_oklch(0.2_0.02_260/0.08)]'
+                                            : 'text-ink-2 hover:bg-sunken hover:text-ink'
+                                    )}
+                                >
+                                    <span
+                                        className={cx(
+                                            'size-2 shrink-0 rounded-full',
+                                            busy
+                                                ? 'bg-live [animation:sector-pulse_1.8s_ease-in-out_infinite]'
+                                                : project.exists
+                                                  ? 'bg-line-strong'
+                                                  : 'border border-dashed border-ink-3'
+                                        )}
+                                        title={
+                                            busy ? 'An agent is working' : project.exists ? 'Idle' : 'Folder is missing'
+                                        }
+                                    />
+                                    <span className='truncate'>{project.name}</span>
+                                    {count > 0 && (
+                                        <span className='tnum ml-auto rounded-md bg-wait-soft px-1.5 text-xs font-medium text-warn-ink'>
+                                            {count}
+                                        </span>
+                                    )}
+                                </Link>
+                            );
+                        })}
+                        {projects.data?.length === 0 && (
+                            <p className='px-2.5 text-[13px] leading-5 text-ink-3'>
+                                None yet. Run <code className='font-mono text-xs'>akoso init</code> in a repo.
+                            </p>
+                        )}
+                    </div>
                 </div>
 
-                <div className='space-y-3 border-t border-line px-5 py-4'>
+                <div className='shrink-0 space-y-3 border-t border-line px-5 py-4'>
                     <div className='flex items-center justify-between text-[13px] text-ink-2'>
                         <span>{runningCount ? `${runningCount} running` : 'Nothing running'}</span>
                         <LiveDot live={live} />
@@ -305,37 +305,19 @@ export function Shell() {
                             href={help}
                             target='_blank'
                             rel='noreferrer'
-                            className='inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-[13px] text-ink-2 hover:bg-hover hover:text-ink'
+                            className='inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-[13px] text-ink-2 hover:bg-sunken hover:text-ink'
                         >
                             <HelpCircle className='size-4' />
                             Help
                         </a>
                     </div>
-                    <div className='border-t border-line pt-3'>
-                        <div className='flex items-center gap-2'>
-                            <span
-                                aria-hidden
-                                className='flex size-8 shrink-0 items-center justify-center rounded-full bg-accent-soft text-xs font-semibold text-accent'
-                            >
-                                {initials(me.data?.name || me.data?.email || '')}
-                            </span>
-                            <div className='min-w-0 flex-1'>
-                                <p className='truncate text-[13px] font-medium text-ink'>
-                                    {me.data?.name || 'Account'}
-                                </p>
-                                <p className='truncate text-xs text-ink-3'>{me.data?.email}</p>
-                            </div>
-                        </div>
-                        <Button
-                            size='sm'
-                            variant='ghost'
-                            icon={<LogOut className='size-3.5' />}
-                            busy={signingOut}
-                            onClick={() => void signOut()}
-                            className='mt-2 w-full justify-start px-2'
-                        >
-                            Sign out
-                        </Button>
+                    <div className='-mx-1.5 border-t border-line pt-2'>
+                        <AccountMenu
+                            theme={<ThemeSwitch />}
+                            help={help}
+                            signingOut={signingOut}
+                            onSignOut={() => void signOut()}
+                        />
                     </div>
                 </div>
             </aside>
@@ -363,7 +345,7 @@ export function Shell() {
                         target='_blank'
                         rel='noreferrer'
                         aria-label='Help for this page'
-                        className='inline-flex size-8 items-center justify-center rounded-md text-ink-2 hover:bg-hover'
+                        className='inline-flex size-8 items-center justify-center rounded-md text-ink-2 hover:bg-sunken'
                     >
                         <HelpCircle className='size-4' />
                     </a>
@@ -425,9 +407,9 @@ export function Shell() {
                 >
                     <MoreHorizontal className='size-5' />
                     <span className='max-w-full truncate'>More</span>
-                    {problems.length + approvalCount > 0 && (
+                    {needs.total > 0 && (
                         <span className='tnum absolute top-1.5 left-[calc(50%+6px)] min-w-[18px] rounded-full bg-wait px-1 text-center text-[11px] leading-[18px] font-semibold text-[oklch(0.25_0.05_80)]'>
-                            {problems.length + approvalCount}
+                            {needs.total}
                         </span>
                     )}
                 </button>
@@ -464,10 +446,15 @@ export function Shell() {
                     })}
                 </nav>
             </Dialog>
-            <Dialog
+            <AccountDialog
                 open={accountOpen}
                 onOpenChange={setAccountOpen}
-                title='Account'
+                extra={
+                    <div className='flex items-center justify-between gap-3 border-t border-line pt-4'>
+                        <span className='text-sm text-ink-2'>Theme</span>
+                        <ThemeSwitch />
+                    </div>
+                }
                 footer={
                     <Button
                         variant='danger'
@@ -478,24 +465,7 @@ export function Shell() {
                         Sign out
                     </Button>
                 }
-            >
-                <div className='flex items-center gap-3'>
-                    <span
-                        aria-hidden
-                        className='flex size-10 shrink-0 items-center justify-center rounded-full bg-accent-soft text-sm font-semibold text-accent'
-                    >
-                        {initials(me.data?.name || me.data?.email || '')}
-                    </span>
-                    <div className='min-w-0'>
-                        <p className='truncate text-sm font-medium text-ink'>{me.data?.name || 'Account'}</p>
-                        <p className='truncate text-[13px] text-ink-3'>{me.data?.email}</p>
-                    </div>
-                </div>
-                <div className='mt-4 flex items-center justify-between gap-3 border-t border-line pt-4'>
-                    <span className='text-sm text-ink-2'>Theme</span>
-                    <ThemeSwitch />
-                </div>
-            </Dialog>
+            />
             <SearchPalette open={paletteOpen} onOpenChange={setPaletteOpen} />
         </div>
     );

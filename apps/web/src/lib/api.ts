@@ -139,6 +139,9 @@ export const api = {
     setup: (input: { name: string; email: string; password: string; code?: string }) =>
         request<User>('POST', '/api/setup', input),
     me: () => request<User>('GET', '/api/me'),
+    updateMe: (input: { name: string }) => request<User>('PATCH', '/api/me', input),
+    changePassword: (input: { currentPassword: string; newPassword: string }) =>
+        request<{ ok: true }>('POST', '/api/me/password', input),
     signIn,
     logout: () => request<{ ok: true }>('POST', '/api/logout'),
     inviteInfo: (token: string) => request<InviteInfo>('GET', `/api/invites/${enc(token)}`),

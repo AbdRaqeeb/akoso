@@ -145,6 +145,15 @@ export interface ApiKeySummary {
     expiresAt: string | null;
 }
 
+export interface UpdateProfileInput {
+    name: string;
+}
+
+export interface ChangePasswordInput {
+    currentPassword: string;
+    newPassword: string;
+}
+
 export interface AuthAdmin {
     session(headers: Headers): Promise<AuthUserSummary | null>;
     verifyApiKey(key: string): Promise<AuthUserSummary | null>;
@@ -155,6 +164,10 @@ export interface AuthAdmin {
     user(id: string): AuthUserSummary | null;
     userByEmail(email: string): AuthUserSummary | null;
     removeUser(emailOrId: string): Promise<boolean>;
+    /** Change a user's display name. */
+    updateProfile(userId: string, input: UpdateProfileInput): Promise<AuthUserSummary>;
+    /** Change your own password; signs out the user's other sessions (all but the one in `headers`). */
+    changePassword(userId: string, input: ChangePasswordInput, headers?: Headers): Promise<void>;
 
     createInvite(input: CreateInviteInput): Promise<CreatedInvite>;
     pendingInvites(): PendingInvite[];
