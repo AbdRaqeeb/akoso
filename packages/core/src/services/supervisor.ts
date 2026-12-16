@@ -14,6 +14,7 @@ import type { Scheduler, SchedulerOptions } from '../types/scheduler';
 import type { Supervisor, SupervisorOptions } from '../types/supervisor';
 import { pruneRuns } from './maintenance';
 import { newScheduler } from './scheduler';
+import { telemetryFromSettings } from './telemetry';
 
 interface Entry {
     path: string;
@@ -47,6 +48,7 @@ export function newSupervisor(
     const once = opts.once ?? false;
     const clock = opts.now ?? (() => Date.now());
     const log = opts.log ?? (() => {});
+    const telemetry = opts.telemetry ?? telemetryFromSettings(loadSettings());
     const entries = new Map<string, Entry>();
     const pendingShutdowns = new Set<Promise<void>>();
     const retired = new WeakSet<Scheduler>();
@@ -228,6 +230,7 @@ export function newSupervisor(
             bus: opts.bus,
             runsRoot: opts.runsRoot,
             log: opts.log,
+            telemetry,
         });
         const schedulerOpts: SchedulerOptions = {
             intervalMs: intervalMs,

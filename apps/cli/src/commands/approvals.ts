@@ -1,13 +1,14 @@
 /** `akoso approvals` and `akoso approve|reject|revise <id> [--note]` (T26). */
 
 import { parseArgs } from 'node:util';
-import { getProject } from '@akoso/config';
+import { getProject, loadSettings } from '@akoso/config';
 import {
     type Approval,
     createRepositories,
     newApprovalDecisionService,
     newApprovalRepository,
     requesterAgentOf,
+    telemetryFromSettings,
 } from '@akoso/core';
 import { isAppError } from '@akoso/shared';
 import { builtins, usageError, withDatabase } from '../context';
@@ -122,6 +123,7 @@ function decideCommand(decision: Decision) {
                 repo,
                 registry,
                 bus: registry.bus,
+                telemetry: telemetryFromSettings(loadSettings()),
             });
             try {
                 const result = await service.decide(id, {

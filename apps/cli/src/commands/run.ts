@@ -1,5 +1,6 @@
 import { parseArgs } from 'node:util';
 import type { ResolvedProject } from '@akoso/config';
+import { loadSettings } from '@akoso/config';
 import {
     cleanTask,
     mergeTask,
@@ -8,6 +9,7 @@ import {
     type PipelineContext,
     type Run,
     runTask,
+    telemetryFromSettings,
 } from '@akoso/core';
 import type { Database } from '@akoso/db';
 import { humanDuration, isAppError } from '@akoso/shared';
@@ -23,6 +25,7 @@ function context(db: Database, project: ResolvedProject, signal?: AbortSignal): 
         bus: registry.bus,
         signal,
         log: (line) => output.log(`${new Date().toTimeString().slice(0, 8)} ${line}`),
+        telemetry: telemetryFromSettings(loadSettings()),
     };
 }
 

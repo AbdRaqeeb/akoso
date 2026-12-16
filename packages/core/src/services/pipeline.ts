@@ -71,6 +71,7 @@ import type {
 } from '../types/pipeline';
 import type { Run } from '../types/run';
 import type { SecretMasker } from '../types/secret';
+import type { TelemetryAttributes, TelemetrySpanContext, TelemetrySpanHandle } from '../types/telemetry';
 import { newAgentService } from './agent';
 import { newAgentSessionService } from './agent-session';
 import { newGoalServiceFromDb } from './goal';
@@ -126,11 +127,25 @@ export function isTransient(run: Pick<Run, 'data'>): boolean {
 const runsRootOf = (ctx: PipelineContext) => ctx.runsRoot ?? join(dataDir(), 'runs', ctx.project.project);
 export const worktreeFor = (project: ResolvedProject, key: string) => join(project.worktree_root, slug(key));
 
+function spanParent(span: TelemetrySpanHandle | undefined): TelemetrySpanContext | undefined {
+    return span?.traceId && span.spanId ? { traceId: span.traceId, spanId: span.spanId } : undefined;
+}
+
+function baseSpanAttributes(run: Pick<Run, 'project' | 'task' | 'id' | 'kind'>): TelemetryAttributes {
+    return {
+        'akoso.project': run.project,
+        'akoso.task': run.task,
+        'akoso.run.id': run.id,
+        'akoso.run.kind': run.kind,
+    };
+}
+
 /** Shared plumbing for one run: state changes, events, the issue's card. */
 export function newRunControl(
     ctx: PipelineContext,
     initialRun: Run,
-    masker: SecretMasker = newSecretMasker({})
+    masker: SecretMasker = newSecretMasker({}),
+    span?: TelemetrySpanHandle
 ): RunControl {
     const repo = createRepositories(ctx.db);
     const issues = newIssueService(repo, { bus: ctx.bus });
@@ -149,6 +164,7 @@ export function newRunControl(
             run = next;
         },
         dir,
+        ...(span ? { span } : {}),
         get data() {
             return run.data;
         },
@@ -307,56 +323,98 @@ interface ExecuteSessionSpec {
 
 async function executeSession(c: RunControl, spec: ExecuteSessionSpec) {
     const db = c.ctx.db;
-    const sessions = newAgentSessionService({
-        agentSessions: newAgentSessionRepository({ DB: db }),
+    const telemetry = c.ctx.telemetry;
+    const attributes: TelemetryAttributes = {
+        ...baseSpanAttributes(c.run),
+        'akoso.agent.role': spec.role,
+        'akoso.agent.name': spec.agentName,
+        'akoso.runner': spec.runner.id,
+        'akoso.round': Number(c.data.round ?? 1),
+        ...(spec.model ? { 'akoso.model': spec.model } : {}),
+    };
+    const span = telemetry?.startSpan({
+        name: 'akoso.session',
+        parent: spanParent(c.span),
+        attributes,
     });
-    const issueKey = c.run.kind === 'heartbeat' ? '' : c.run.task;
-    const outcome = await sessions.runWithResume({
-        project: c.run.project,
-        agent: spec.agentName,
-        issueKey,
-        maxAgeMin: sessionMaxAgeMin(c.ctx.project),
-        runner: spec.runner.id,
-        model: spec.model ?? '',
-        resume: spec.resume,
-        canResume: spec.runner.capabilities.resume,
-        fallbackSessionId: spec.fallbackSessionId,
-        fallbackUpdatedMs: spec.fallbackUpdatedMs,
-        nowMs: Date.now(),
-        signal: c.ctx.signal,
-        run: async (resumeSession) => {
-            const result = await runAgentSession(db, {
-                run: c.run,
-                role: spec.role,
-                agent: spec.agentName,
-                runner: spec.runner,
-                model: spec.model,
-                prompt: spec.prompt,
-                cwd: spec.cwd,
-                skills: spec.skills,
-                projectPath: c.ctx.project.repo,
-                artifactDir: c.dir,
-                extraDirs: [c.ctx.project.repo],
-                timeoutMs: spec.timeoutMs,
-                env: spec.env,
-                mcp: spec.mcp,
-                resumeSession,
-                signal: c.ctx.signal,
-                host: { envScript: c.ctx.project.isolation.env_script || undefined },
-                onEvent: c.ctx.log ? (e) => c.ctx.log?.(`${c.run.task} ${e.actor}: ${e.text}`) : undefined,
-            });
-            const waiting = runIsWaiting(db, c.run.id);
-            return {
-                // A question stops the process on purpose; its session is still usable.
-                result: waiting ? { ...result, ok: true, error: undefined } : result,
-                observedSessionId: runSessionId(db, c.run.id, spec.role),
-            };
-        },
-    });
-    // `akoso agent ask` pauses the run in the database from inside the agent
-    // process; leave it waiting instead of continuing the pipeline.
-    throwIfWaiting(db, c.run.id);
-    return outcome.result;
+    try {
+        const sessions = newAgentSessionService({
+            agentSessions: newAgentSessionRepository({ DB: db }),
+        });
+        const issueKey = c.run.kind === 'heartbeat' ? '' : c.run.task;
+        const outcome = await sessions.runWithResume({
+            project: c.run.project,
+            agent: spec.agentName,
+            issueKey,
+            maxAgeMin: sessionMaxAgeMin(c.ctx.project),
+            runner: spec.runner.id,
+            model: spec.model ?? '',
+            resume: spec.resume,
+            canResume: spec.runner.capabilities.resume,
+            fallbackSessionId: spec.fallbackSessionId,
+            fallbackUpdatedMs: spec.fallbackUpdatedMs,
+            nowMs: Date.now(),
+            signal: c.ctx.signal,
+            run: async (resumeSession) => {
+                const result = await runAgentSession(db, {
+                    run: c.run,
+                    role: spec.role,
+                    agent: spec.agentName,
+                    runner: spec.runner,
+                    model: spec.model,
+                    prompt: spec.prompt,
+                    cwd: spec.cwd,
+                    skills: spec.skills,
+                    projectPath: c.ctx.project.repo,
+                    artifactDir: c.dir,
+                    extraDirs: [c.ctx.project.repo],
+                    timeoutMs: spec.timeoutMs,
+                    env: spec.env,
+                    mcp: spec.mcp,
+                    resumeSession,
+                    signal: c.ctx.signal,
+                    host: { envScript: c.ctx.project.isolation.env_script || undefined },
+                    onEvent: c.ctx.log ? (e) => c.ctx.log?.(`${c.run.task} ${e.actor}: ${e.text}`) : undefined,
+                });
+                const waiting = runIsWaiting(db, c.run.id);
+                return {
+                    // A question stops the process on purpose; its session is still usable.
+                    result: waiting ? { ...result, ok: true, error: undefined } : result,
+                    observedSessionId: runSessionId(db, c.run.id, spec.role),
+                };
+            },
+        });
+        // `akoso agent ask` pauses the run in the database from inside the agent
+        // process; leave it waiting instead of continuing the pipeline.
+        throwIfWaiting(db, c.run.id);
+        const result = outcome.result;
+        const model = spec.model || result.usage.model;
+        const usageAttributes: TelemetryAttributes = {
+            ...attributes,
+            ...(model ? { 'akoso.model': model } : {}),
+        };
+        span?.setAttributes({
+            ...usageAttributes,
+            'akoso.outcome': result.ok ? 'ok' : 'error',
+            'akoso.exit_code': result.exitCode,
+            ...(result.error?.kind ? { 'akoso.error.kind': result.error.kind } : {}),
+            'akoso.session.attempts': outcome.attempts,
+            'akoso.session.resumed': outcome.resumed,
+            'akoso.session.fell_back': outcome.fellBack,
+        });
+        span?.setStatus(
+            result.ok ? 'ok' : 'error',
+            result.ok ? undefined : c.maskText(result.error?.message ?? `exit ${result.exitCode}`).slice(0, 300)
+        );
+        if (telemetry?.enabled) telemetry.recordUsage(result.usage, usageAttributes);
+        return result;
+    } catch (error) {
+        span?.setAttributes({ 'akoso.outcome': 'error' });
+        span?.setStatus('error', c.maskText(error instanceof Error ? error.message : String(error)).slice(0, 300));
+        throw error;
+    } finally {
+        span?.end();
+    }
 }
 
 async function session(
@@ -421,16 +479,48 @@ async function runChecks(c: RunControl, worktree: string, includeE2e: boolean, a
     c.state('checking', 'checks');
     for (const [i, command] of commands.entries()) {
         const log = join(c.dir, 'checks', `${i + 1}-${slug(command)}.log`);
-        c.event(actor, 'log', `$ ${command}`);
-        const { code, durationS } = await execute(
-            c.ctx.project,
-            worktree,
-            command,
-            log,
-            c.ctx.project.commands.check_timeout_min,
-            c.ctx.signal,
-            c.maskText
-        );
+        const span = c.ctx.telemetry?.startSpan({
+            name: 'akoso.check',
+            parent: spanParent(c.span),
+            attributes: {
+                ...baseSpanAttributes(c.run),
+                'akoso.check.index': i + 1,
+                'akoso.check.count': commands.length,
+                'akoso.check.command': c.maskText(command).slice(0, 200),
+            },
+        });
+        let code = -1;
+        let durationS = 0;
+        try {
+            c.event(actor, 'log', `$ ${command}`);
+            const done = await execute(
+                c.ctx.project,
+                worktree,
+                command,
+                log,
+                c.ctx.project.commands.check_timeout_min,
+                c.ctx.signal,
+                c.maskText
+            );
+            code = done.code;
+            durationS = done.durationS;
+        } catch (error) {
+            span?.setAttributes({ 'akoso.check.state': 'error' });
+            span?.setStatus('error', c.maskText(error instanceof Error ? error.message : String(error)).slice(0, 300));
+            throw error;
+        } finally {
+            if (!span?.ended) {
+                const state = code === 0 ? 'pass' : 'fail';
+                span?.setAttributes({
+                    'akoso.check.state': state,
+                    'akoso.check.exit_code': code,
+                    'akoso.check.duration_s': durationS,
+                });
+                if (code !== 0) span?.setStatus('error');
+                else span?.setStatus('ok');
+                span?.end();
+            }
+        }
         const state = code === 0 ? 'pass' : 'fail';
         checks[command] = { state, exit: code, durationS, log };
         c.save({ checks });
@@ -438,6 +528,32 @@ async function runChecks(c: RunControl, worktree: string, includeE2e: boolean, a
         if (code !== 0) return false;
     }
     return true;
+}
+
+async function tracedIntegrationGate(c: RunControl, worktree: string): Promise<{ ok: boolean; detail: string }> {
+    const span = c.ctx.telemetry?.startSpan({
+        name: 'akoso.integration',
+        parent: spanParent(c.span),
+        attributes: baseSpanAttributes(c.run),
+    });
+    try {
+        const gate = await integrationGate(
+            c.ctx.project,
+            worktree,
+            join(c.dir, 'pre-merge'),
+            (t) => c.event('integration', 'log', t),
+            c.ctx.signal,
+            c.maskText
+        );
+        span?.setAttributes({ 'akoso.integration.ok': gate.ok });
+        span?.setStatus(gate.ok ? 'ok' : 'error');
+        return gate;
+    } catch (error) {
+        span?.setStatus('error', c.maskText(error instanceof Error ? error.message : String(error)).slice(0, 300));
+        throw error;
+    } finally {
+        span?.end();
+    }
 }
 
 async function research(
@@ -797,7 +913,18 @@ export async function runTask(ctx: PipelineContext, key: string, opts: RunTaskOp
         db.run('UPDATE runs SET artifact_dir = ? WHERE id = ?', [artifactDir, runId]);
     }
     const masker = newSecretMasker(await newSecretServiceFromDb({ DB: db }).resolveValues(project.project));
-    const c = newRunControl(ctx, runs.get(runId) as Run, masker);
+    const runSpan = ctx.telemetry?.startSpan({
+        name: 'akoso.run',
+        attributes: {
+            'akoso.project': project.project,
+            'akoso.task': key,
+            'akoso.run.id': runId,
+            'akoso.run.kind': 'task',
+            'akoso.run.operation': 'run',
+            'akoso.resume': Boolean(opts.resume),
+        },
+    });
+    const c = newRunControl(ctx, runs.get(runId) as Run, masker, runSpan);
     void ctx.bus?.emit({ type: 'run.started', project: project.project, task: key, runId });
     c.event('akoso', 'start', `${project.project} · ${key}${opts.resume ? ' (resumed)' : ''}`);
 
@@ -1002,14 +1129,7 @@ export async function runTask(ctx: PipelineContext, key: string, opts: RunTaskOp
             c.event('akoso', 'log', 'checks not re-run: the tree has not changed since they passed');
         }
 
-        const gate = await integrationGate(
-            project,
-            worktree,
-            join(c.dir, 'pre-merge'),
-            (t) => c.event('integration', 'log', t),
-            ctx.signal,
-            c.maskText
-        );
+        const gate = await tracedIntegrationGate(c, worktree);
         if (!gate.ok) {
             c.state('needs-human', 'integration check failed', { issues: gate.detail }, true);
             c.say(gate.detail.slice(0, 3000));
@@ -1022,7 +1142,12 @@ export async function runTask(ctx: PipelineContext, key: string, opts: RunTaskOp
         finalStatus = 'in_review';
         if (opts.autoMerge ?? project.limits.auto_merge) {
             issues.release(project.project, key, owner, undefined, ctx.actor);
-            return await mergeTask(ctx, key, { autoFix: true });
+            const merged = await mergeTask(ctx, key, {
+                autoFix: true,
+                ...(spanParent(runSpan) ? { parent: spanParent(runSpan) } : {}),
+            });
+            c.run = merged;
+            return merged;
         }
         const decision = ensureMergeApproval(ctx, c.run, key, issues.require(project.project, key));
         c.run = decision;
@@ -1052,6 +1177,20 @@ export async function runTask(ctx: PipelineContext, key: string, opts: RunTaskOp
     } finally {
         const now = issues.get(project.project, key);
         if (now?.lockedBy === owner) issues.release(project.project, key, owner, finalStatus, ctx.actor);
+        if (runSpan) {
+            const state = c.run.state;
+            const failed = ['failed', 'needs-human', 'stopped'].includes(state);
+            runSpan.setAttributes({
+                'akoso.run.state': state,
+                'akoso.run.outcome': state,
+                ...(typeof c.run.data.verdict === 'string' ? { 'akoso.verdict': c.run.data.verdict } : {}),
+                ...(c.run.data.round !== undefined ? { 'akoso.round': Number(c.run.data.round) } : {}),
+                ...(typeof c.run.data.error_kind === 'string' ? { 'akoso.error.kind': c.run.data.error_kind } : {}),
+            });
+            runSpan.setStatus(failed ? 'error' : 'ok');
+            runSpan.end();
+        }
+        await ctx.telemetry?.flush();
     }
 }
 
@@ -1077,6 +1216,8 @@ export async function verifyTask(ctx: PipelineContext, key: string, opts: Verify
     if (!issues.checkout(project.project, key, owner, undefined, ctx.actor)) {
         throw pipelineError(`${key} is checked out by ${issues.require(project.project, key).lockedBy}`);
     }
+    let verifySpan: TelemetrySpanHandle | undefined;
+    let control: RunControl | undefined;
     try {
         if (!latest.artifactDir) {
             const dir = join(runsRootOf(ctx), slug(key), String(latest.id));
@@ -1084,7 +1225,17 @@ export async function verifyTask(ctx: PipelineContext, key: string, opts: Verify
             db.run('UPDATE runs SET artifact_dir = ? WHERE id = ?', [dir, latest.id]);
         }
         const masker = newSecretMasker(await newSecretServiceFromDb({ DB: db }).resolveValues(project.project));
-        const c = newRunControl(ctx, runs.get(latest.id) as Run, masker);
+        const runRow = runs.get(latest.id) as Run;
+        verifySpan = ctx.telemetry?.startSpan({
+            name: 'akoso.verify',
+            attributes: {
+                ...baseSpanAttributes(runRow),
+                'akoso.run.operation': 'verify',
+                'akoso.round': Number(runRow.data.round ?? 1) || 1,
+            },
+        });
+        const c = newRunControl(ctx, runRow, masker, verifySpan);
+        control = c;
         const round = Number(c.data.round ?? 1) || 1;
         const baseSha = String(c.data.base_sha ?? '');
         const fixRounds = project.limits.fix_rounds;
@@ -1115,14 +1266,7 @@ export async function verifyTask(ctx: PipelineContext, key: string, opts: Verify
                 }
             }
             if (verdict === 'PASS') {
-                const gate = await integrationGate(
-                    project,
-                    worktree,
-                    join(c.dir, 'pre-merge'),
-                    (t) => c.event('integration', 'log', t),
-                    ctx.signal,
-                    c.maskText
-                );
+                const gate = await tracedIntegrationGate(c, worktree);
                 if (!gate.ok) {
                     verdict = 'FAIL';
                     issuesText = gate.detail;
@@ -1172,6 +1316,18 @@ export async function verifyTask(ctx: PipelineContext, key: string, opts: Verify
     } finally {
         const now = issues.get(project.project, key);
         if (now?.lockedBy === owner) issues.release(project.project, key, owner, undefined, ctx.actor);
+        if (verifySpan) {
+            const state = control?.run.state ?? 'failed';
+            const failed = ['failed', 'needs-human', 'stopped'].includes(state);
+            verifySpan.setAttributes({
+                'akoso.run.state': state,
+                'akoso.run.outcome': state,
+                ...(typeof control?.run.data.verdict === 'string' ? { 'akoso.verdict': control.run.data.verdict } : {}),
+            });
+            verifySpan.setStatus(failed ? 'error' : 'ok');
+            verifySpan.end();
+        }
+        await ctx.telemetry?.flush();
     }
 }
 
@@ -1268,96 +1424,129 @@ export async function mergeTask(ctx: PipelineContext, key: string, opts: MergeOp
     if (!clean) throw pipelineError(`the main checkout is not clean:\n${status}\nCommit or stash first.`);
 
     const masker = newSecretMasker(await newSecretServiceFromDb({ DB: db }).resolveValues(project.project));
-    const c = newRunControl(ctx, latest, masker);
-    return withMergeLock(runsRootOf(ctx), key, async () => {
-        c.state('merging', 'squash merge');
-        c.event('akoso', 'log', `merging ${branch}`);
-        const issue = c.issues.require(project.project, key);
-        try {
-            const sha = squashMerge(project.repo, branch, project.base_branch, commitMessage(issue));
-            c.issues.setStatus(project.project, key, 'done', ctx.actor);
-            // Write back to where the task came from (tick the plan, close the GitHub issue).
-            let ticked = false;
-            const source =
-                project.tasks.source && project.tasks.source !== 'native'
-                    ? ctx.registry.sources.get(project.tasks.source)
-                    : undefined;
-            if (source) {
-                try {
-                    ticked = await writeBackDone(db, c.issues.require(project.project, key), source, {
-                        repo: project.repo,
-                        options: { ...project.tasks },
-                    });
-                } catch (error) {
-                    c.event(
-                        'akoso',
-                        'warn',
-                        `could not mark ${key} done at its source: ${String(error).slice(0, 200)}`
-                    );
+    const mergeSpan = ctx.telemetry?.startSpan({
+        name: 'akoso.merge',
+        parent: opts.parent,
+        attributes: {
+            ...baseSpanAttributes(latest),
+            'akoso.run.operation': 'merge',
+            'akoso.requested_state': latest.state,
+        },
+    });
+    const c = newRunControl(ctx, latest, masker, mergeSpan);
+    try {
+        return await withMergeLock(runsRootOf(ctx), key, async () => {
+            c.state('merging', 'squash merge');
+            c.event('akoso', 'log', `merging ${branch}`);
+            const issue = c.issues.require(project.project, key);
+            try {
+                const sha = squashMerge(project.repo, branch, project.base_branch, commitMessage(issue));
+                c.issues.setStatus(project.project, key, 'done', ctx.actor);
+                // Write back to where the task came from (tick the plan, close the GitHub issue).
+                let ticked = false;
+                const source =
+                    project.tasks.source && project.tasks.source !== 'native'
+                        ? ctx.registry.sources.get(project.tasks.source)
+                        : undefined;
+                if (source) {
+                    try {
+                        ticked = await writeBackDone(db, c.issues.require(project.project, key), source, {
+                            repo: project.repo,
+                            options: { ...project.tasks },
+                        });
+                    } catch (error) {
+                        c.event(
+                            'akoso',
+                            'warn',
+                            `could not mark ${key} done at its source: ${String(error).slice(0, 200)}`
+                        );
+                    }
                 }
-            }
-            if (ticked && project.tasks.file && !isClean(project.repo).clean) {
-                git(project.repo, 'add', '--', project.tasks.file);
-                git(project.repo, 'commit', '-m', `chore: mark ${key} done`);
-            }
-            let pushed = false;
-            if (project.push.enabled) {
-                const result = await pushFastForward(project.repo, {
-                    remote: project.push.remote,
-                    branch: project.push.branch || project.base_branch,
-                    noVerify: project.push.no_verify,
+                if (ticked && project.tasks.file && !isClean(project.repo).clean) {
+                    git(project.repo, 'add', '--', project.tasks.file);
+                    git(project.repo, 'commit', '-m', `chore: mark ${key} done`);
+                }
+                let pushed = false;
+                if (project.push.enabled) {
+                    const result = await pushFastForward(project.repo, {
+                        remote: project.push.remote,
+                        branch: project.push.branch || project.base_branch,
+                        noVerify: project.push.no_verify,
+                    });
+                    pushed = result.pushed;
+                    const pushState = recordPushState(runsRootOf(ctx), result);
+                    c.save({ push: pushState });
+                    if (!result.ok) c.event('push', 'warn', `push failed: ${String(result.error ?? '').slice(0, 200)}`);
+                }
+                c.state('merged', 'merged', { error: null, merge: { sha, ticked, pushed, at: nowIso() } }, true);
+                c.event('akoso', 'done', `merged as ${sha.slice(0, 8)}`);
+                c.say(
+                    `Merged into \`${project.base_branch}\` as \`${sha.slice(0, 8)}\`${pushed ? ' and pushed' : ''}.`
+                );
+                // A direct merge settles any pending merge approval for the task.
+                const mergeApprovals = newApprovalRepository({ DB: db });
+                for (const approval of mergeApprovals.list({
+                    project: project.project,
+                    kind: 'merge',
+                    status: 'pending',
+                    subject: `issue:${key}`,
+                    limit: 100,
+                })) {
+                    mergeApprovals.decide(approval.id, {
+                        status: 'approved',
+                        decidedBy: ctx.actor ?? null,
+                        note: 'merged directly',
+                    });
+                }
+                void ctx.bus?.emit({ type: 'merge.completed', project: project.project, task: key, commit: sha });
+                removeWorktree(project.repo, worktreeFor(project, key), branch);
+                mergeSpan?.setAttributes({
+                    'akoso.merge.state': 'merged',
+                    'akoso.merge.commit': sha,
+                    'akoso.merge.ticked': ticked,
+                    'akoso.merge.pushed': pushed,
                 });
-                pushed = result.pushed;
-                const pushState = recordPushState(runsRootOf(ctx), result);
-                c.save({ push: pushState });
-                if (!result.ok) c.event('push', 'warn', `push failed: ${String(result.error ?? '').slice(0, 200)}`);
-            }
-            c.state('merged', 'merged', { error: null, merge: { sha, ticked, pushed, at: nowIso() } }, true);
-            c.event('akoso', 'done', `merged as ${sha.slice(0, 8)}`);
-            c.say(`Merged into \`${project.base_branch}\` as \`${sha.slice(0, 8)}\`${pushed ? ' and pushed' : ''}.`);
-            // A direct merge settles any pending merge approval for the task.
-            const mergeApprovals = newApprovalRepository({ DB: db });
-            for (const approval of mergeApprovals.list({
-                project: project.project,
-                kind: 'merge',
-                status: 'pending',
-                subject: `issue:${key}`,
-                limit: 100,
-            })) {
-                mergeApprovals.decide(approval.id, {
-                    status: 'approved',
-                    decidedBy: ctx.actor ?? null,
-                    note: 'merged directly',
+                return c.run;
+            } catch (error) {
+                if (!isAppError(error, 'git/failed')) throw error;
+                const conflict = /squash merge failed/.test(error.message);
+                const failures = Number(c.data.merge_failures ?? 0) + 1;
+                mergeSpan?.setAttributes({
+                    'akoso.merge.conflict': conflict,
+                    'akoso.merge.failures': failures,
                 });
-            }
-            void ctx.bus?.emit({ type: 'merge.completed', project: project.project, task: key, commit: sha });
-            removeWorktree(project.repo, worktreeFor(project, key), branch);
-            return c.run;
-        } catch (error) {
-            if (!isAppError(error, 'git/failed')) throw error;
-            const conflict = /squash merge failed/.test(error.message);
-            const failures = Number(c.data.merge_failures ?? 0) + 1;
-            if (opts.autoFix && conflict && failures <= 1) {
-                const text = `The squash merge into \`${project.base_branch}\` conflicts. In the worktree, run \`git merge ${project.base_branch}\`, resolve every conflict, keep the acceptance criteria and tests green, and commit.\n\n${error.message.slice(-2000)}`;
-                c.state('fixing', 'merge conflict', {
-                    verdict: 'FAIL',
-                    issues: text,
-                    error: error.message.slice(-3000),
-                    merge_failures: failures,
-                });
-                c.event('akoso', 'warn', 'merge conflict: sending back to the builder');
+                if (opts.autoFix && conflict && failures <= 1) {
+                    const text = `The squash merge into \`${project.base_branch}\` conflicts. In the worktree, run \`git merge ${project.base_branch}\`, resolve every conflict, keep the acceptance criteria and tests green, and commit.\n\n${error.message.slice(-2000)}`;
+                    c.state('fixing', 'merge conflict', {
+                        verdict: 'FAIL',
+                        issues: text,
+                        error: error.message.slice(-3000),
+                        merge_failures: failures,
+                    });
+                    c.event('akoso', 'warn', 'merge conflict: sending back to the builder');
+                    mergeSpan?.setAttributes({ 'akoso.merge.state': 'conflict' });
+                    return c.run;
+                }
+                c.state(
+                    'needs-human',
+                    conflict ? 'merge conflict' : 'merge failed',
+                    { error: error.message.slice(-3000), merge_failures: failures },
+                    true
+                );
+                c.say(`The merge failed and needs a person.\n\n\`\`\`\n${error.message.slice(-1500)}\n\`\`\``);
+                mergeSpan?.setAttributes({ 'akoso.merge.state': conflict ? 'conflict' : 'failed' });
                 return c.run;
             }
-            c.state(
-                'needs-human',
-                conflict ? 'merge conflict' : 'merge failed',
-                { error: error.message.slice(-3000), merge_failures: failures },
-                true
-            );
-            c.say(`The merge failed and needs a person.\n\n\`\`\`\n${error.message.slice(-1500)}\n\`\`\``);
-            return c.run;
+        });
+    } finally {
+        if (mergeSpan) {
+            const state = c.run.state;
+            mergeSpan.setAttributes({ 'akoso.run.state': state, 'akoso.run.outcome': state });
+            mergeSpan.setStatus(state === 'merged' ? 'ok' : 'error');
+            mergeSpan.end();
         }
-    });
+        await ctx.telemetry?.flush();
+    }
 }
 
 /** Remove a task's worktree and branch, and close its last run as stopped. */

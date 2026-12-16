@@ -70,6 +70,7 @@ export function defaultSettings(): Settings {
         auth: { local_bypass: true },
         defaults: { worktree_root: join(dataDir(), 'worktrees'), fix_rounds: 2, auto_merge: false },
         retention: { runs_days: 30, keep_last_per_task: 3 },
+        telemetry: { otlp_endpoint: '' },
         plugins: [],
     };
 }

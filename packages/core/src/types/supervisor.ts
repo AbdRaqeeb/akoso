@@ -4,6 +4,7 @@ import type { PruneOptions, PruneReport } from './maintenance';
 import type { PipelineContext } from './pipeline';
 import type { Registry } from './registry';
 import type { Scheduler, SchedulerOptions } from './scheduler';
+import type { Telemetry } from './telemetry';
 
 export interface SupervisorOptions {
     db: Database;
@@ -32,6 +33,8 @@ export interface SupervisorOptions {
     pruneDisabled?: boolean;
     /** Test hook: build the Scheduler for one project. */
     createScheduler?: (name: string, load: () => PipelineContext, opts: SchedulerOptions) => Scheduler;
+    /** OTLP exporter handed to pipeline lanes; defaults from settings.json. */
+    telemetry?: Telemetry;
 }
 
 export interface Supervisor {

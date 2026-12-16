@@ -5,6 +5,7 @@ import type { EventBus } from './events';
 import type { IssueService } from './issue';
 import type { Registry } from './registry';
 import type { Run, RunService } from './run';
+import type { Telemetry, TelemetrySpanContext, TelemetrySpanHandle } from './telemetry';
 
 export type RunState =
     | 'queued'
@@ -35,6 +36,8 @@ export interface PipelineContext {
     log?: (line: string) => void;
     /** Signed-in user id responsible for this action (attribution). */
     actor?: string;
+    /** OTLP telemetry exporter; omitted or disabled means no spans/metrics are sent. */
+    telemetry?: Telemetry;
 }
 
 export interface RunTaskOptions {
@@ -66,6 +69,8 @@ export interface MergeOptions {
     force?: boolean;
     /** On a conflict, send the task back to the builder once (the scheduler picks it up). */
     autoFix?: boolean;
+    /** Parent telemetry span (used when an auto-merge runs inside a run trace). */
+    parent?: TelemetrySpanContext;
 }
 
 export interface RunControl {
@@ -75,6 +80,8 @@ export interface RunControl {
     run: Run;
     readonly dir: string;
     readonly data: Record<string, unknown>;
+    /** Root span of the current operation (run/verify/merge), when telemetry is enabled. */
+    readonly span?: TelemetrySpanHandle;
     /** Replace secret values in text (project secrets resolved for this run). */
     maskText(text: string): string;
     event(actor: string, kind: import('./run').EventKind, text: string): void;

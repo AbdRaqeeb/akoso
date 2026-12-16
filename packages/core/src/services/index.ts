@@ -54,6 +54,7 @@ export * from './sessions';
 export * from './skills';
 export * from './supervisor';
 export * from './sync';
+export * from './telemetry';
 export * from './template';
 
 export interface ServiceDependencies {

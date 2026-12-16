@@ -85,6 +85,11 @@ export interface RetentionSettings {
     keep_last_per_task: number;
 }
 
+/** OpenTelemetry export (T39). Empty endpoint disables it. */
+export interface TelemetrySettings {
+    otlp_endpoint: string;
+}
+
 /** Install-wide settings in `<config dir>/settings.json`. */
 export interface Settings {
     version: number;
@@ -105,5 +110,6 @@ export interface Settings {
     defaults: { worktree_root: string; fix_rounds: number; auto_merge: boolean };
     /** Automatic and manual pruning of old run artifacts. */
     retention: RetentionSettings;
+    telemetry: TelemetrySettings;
     plugins: { use: string; options?: Record<string, unknown> }[];
 }

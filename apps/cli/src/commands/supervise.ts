@@ -2,8 +2,14 @@ import { output } from '../output';
 /** Autopilot controls, the foreground supervisor and manual verification. */
 
 import { parseArgs } from 'node:util';
-import { commitConfig, setConfigKey } from '@akoso/config';
-import { acquireServiceLock, newConfigHistoryService, newSupervisor, verifyTask } from '@akoso/core';
+import { commitConfig, loadSettings, setConfigKey } from '@akoso/config';
+import {
+    acquireServiceLock,
+    newConfigHistoryService,
+    newSupervisor,
+    telemetryFromSettings,
+    verifyTask,
+} from '@akoso/core';
 import { isAppError, setProcessTitle } from '@akoso/shared';
 import { builtins, resolveProject, usageError, withDatabase } from '../context';
 
@@ -45,6 +51,7 @@ export async function supervise(argv: string[]): Promise<number> {
             bus: registry.bus,
             once: values.once,
             log: (line) => output.log(`${new Date().toTimeString().slice(0, 8)} ${line}`),
+            telemetry: telemetryFromSettings(loadSettings()),
         });
         const lock = acquireServiceLock('supervisor');
         const stop = () => supervisor.stop();
@@ -78,15 +85,25 @@ export async function verify(argv: string[]): Promise<number> {
         const registry = builtins();
         const mock = values.mock || process.env.AKOSO_MOCK === '1';
         try {
-            const result = await verifyTask({ db, registry, project, bus: registry.bus }, key, {
-                overrides: mock
-                    ? {
-                          builder: { runner: 'mock' },
-                          verifier: { runner: 'mock' },
-                          researcher: { runner: 'mock' },
-                      }
-                    : undefined,
-            });
+            const result = await verifyTask(
+                {
+                    db,
+                    registry,
+                    project,
+                    bus: registry.bus,
+                    telemetry: telemetryFromSettings(loadSettings()),
+                },
+                key,
+                {
+                    overrides: mock
+                        ? {
+                              builder: { runner: 'mock' },
+                              verifier: { runner: 'mock' },
+                              researcher: { runner: 'mock' },
+                          }
+                        : undefined,
+                }
+            );
             output.log(`${result.task}: ${result.state}${result.step ? ` (${result.step})` : ''}`);
             if (result.data.error) output.log(String(result.data.error).slice(0, 800));
             else if (result.data.issues) output.log(String(result.data.issues).slice(0, 800));

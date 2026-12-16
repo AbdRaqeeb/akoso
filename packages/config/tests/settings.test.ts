@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
-import { defaultSettings, loadSettings, saveSettings, updateSettings } from '../src';
+import { defaultSettings, loadSettings, saveSettings, updateSettings, validateTelemetryEndpoint } from '../src';
 import { sandbox } from './helpers';
 
 let box: ReturnType<typeof sandbox>;
@@ -40,5 +40,26 @@ describe('settings defaults', () => {
             retention: { runs_days: 14, keep_last_per_task: 5 },
         });
         expect(loadSettings().retention).toEqual({ runs_days: 14, keep_last_per_task: 5 });
+    });
+
+    test('telemetry defaults off, accepts an http(s) endpoint and validates updates', () => {
+        expect(defaultSettings().telemetry).toEqual({ otlp_endpoint: '' });
+        expect(loadSettings().telemetry).toEqual({ otlp_endpoint: '' });
+
+        const updated = updateSettings({ telemetry: { otlp_endpoint: '  http://127.0.0.1:4318  ' } });
+        expect(updated.telemetry).toEqual({ otlp_endpoint: 'http://127.0.0.1:4318' });
+        expect(loadSettings().retention).toEqual({ runs_days: 30, keep_last_per_task: 3 });
+
+        saveSettings({ ...loadSettings(), telemetry: { otlp_endpoint: 'https://otel.example.test' } });
+        expect(loadSettings().telemetry.otlp_endpoint).toBe('https://otel.example.test');
+
+        // An empty endpoint turns telemetry off again.
+        expect(updateSettings({ telemetry: { otlp_endpoint: '' } }).telemetry.otlp_endpoint).toBe('');
+
+        for (const bad of ['not a url', 'ftp://otel.example', 'http://user:pass@otel.example', 42]) {
+            expect(() => validateTelemetryEndpoint(bad)).toThrow();
+            expect(() => updateSettings({ telemetry: { otlp_endpoint: bad } })).toThrow();
+        }
+        expect(loadSettings().telemetry.otlp_endpoint).toBe('');
     });
 });

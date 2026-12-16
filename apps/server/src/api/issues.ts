@@ -355,6 +355,7 @@ export function issuesHttpService(server: Server) {
                 bus: server.bus,
                 runsRoot: projectRunsRoot(server, name),
                 actor: actor ?? undefined,
+                telemetry: server.telemetry,
             };
             void (async () => {
                 try {

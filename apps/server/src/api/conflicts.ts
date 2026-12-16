@@ -142,6 +142,7 @@ export function conflictsHttpService(server: Server) {
             runsRoot: projectRunsRoot(server, project.project),
             actor: actor ?? undefined,
             signal: controller.signal,
+            telemetry: server.telemetry,
         };
         void (async () => {
             try {

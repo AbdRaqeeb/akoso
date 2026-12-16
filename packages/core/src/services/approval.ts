@@ -34,6 +34,7 @@ import type {
 import type { Issue } from '../types/issue';
 import type { Registry } from '../types/registry';
 import type { Repository } from '../types/repository';
+import type { Telemetry } from '../types/telemetry';
 import { newAgentService } from './agent';
 import { newConfigHistoryService } from './config-history';
 import { newIssueService } from './issue';
@@ -266,6 +267,8 @@ export interface ApprovalDecisionServiceInput {
     bus?: import('../types/events').EventBus;
     /** Per-project runs root; defaults to `<data>/runs/<project>`. */
     runsRoot?: string | ((project: string) => string);
+    /** OTLP exporter passed into merge workflows. */
+    telemetry?: Telemetry;
     /** Clock for decision timestamps (tests). */
     now?: () => number | Date;
 }
@@ -441,6 +444,7 @@ export function newApprovalDecisionService(input: ApprovalDecisionServiceInput):
                     bus,
                     runsRoot: runsRootFor(projectName),
                     actor: decidedBy ?? undefined,
+                    ...(input.telemetry ? { telemetry: input.telemetry } : {}),
                 },
                 key,
                 { autoFix: true }
@@ -587,6 +591,7 @@ export function newApprovalDecisionServiceFromDb(options: {
     registry: Registry;
     bus?: import('../types/events').EventBus;
     runsRoot?: string | ((project: string) => string);
+    telemetry?: Telemetry;
 }): ApprovalDecisionService {
     return newApprovalDecisionService({
         db: options.DB,
@@ -594,5 +599,6 @@ export function newApprovalDecisionServiceFromDb(options: {
         registry: options.registry,
         bus: options.bus,
         runsRoot: options.runsRoot,
+        telemetry: options.telemetry,
     });
 }

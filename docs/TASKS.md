@@ -22,9 +22,9 @@ Rules for every task:
 
 ## State when this was written
 
-- T1–T38 and T7b are done and on `main`: Phases 0–5 complete; Phase 6 has plugin API v2
-  and per-agent MCP configs with secret references.
-- Next is T39 (OpenTelemetry), then T40 release 1.0.
+- T1–T39 and T7b are done and on `main`: Phases 0–5 complete; Phase 6 has plugin API v2,
+  per-agent MCP configs with secret references and opt-in OTLP telemetry.
+- Next is T40 (Release 1.0): docs, version 1.0.0, release builds/CI, final checks.
 
 ---
 
@@ -889,7 +889,7 @@ Named agents get `mcp: { <name>: { command, args, env } }`. It is written to the
 runner's MCP config for that run (claude `--mcp-config`, opencode config). The akoso
 MCP server from T17 is always included. Secrets (T32) can be referenced as `${secret:NAME}`.
 
-## T39. OpenTelemetry (P6.3)
+## T39. OpenTelemetry (P6.3) — DONE
 
 Opt-in (`telemetry.otlp_endpoint` in config, off by default): export traces for runs,
 sessions, checks and merges, and metrics for tokens and cost, with OTLP over HTTP

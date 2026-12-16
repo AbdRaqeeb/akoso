@@ -1,5 +1,13 @@
 import type { AuthAdmin, AuthBundle } from '@akoso/auth';
-import type { AccessService, ChatService, createRepositories, createServices, EventBus, Registry } from '@akoso/core';
+import type {
+    AccessService,
+    ChatService,
+    createRepositories,
+    createServices,
+    EventBus,
+    Registry,
+    Telemetry,
+} from '@akoso/core';
 import type { Database } from '@akoso/db';
 import type { Hono } from 'hono';
 import type { ChangeFeed } from '../changes';
@@ -20,6 +28,7 @@ export interface Server {
     feed: ChangeFeed;
     bus: EventBus;
     registry: Registry;
+    telemetry: Telemetry;
     config: unknown;
     /** Project run root: `<runsRoot>/<project>/<task>/<run id>`. Default `<data>/runs`. */
     runsRoot?: string;

@@ -30,6 +30,7 @@ export function approvalsHttpService(server: Server) {
         registry: server.registry,
         bus: server.bus,
         runsRoot: (project) => projectRunsRoot(server, project),
+        telemetry: server.telemetry,
     });
 
     function registerApprovalRoutes(router: Router) {

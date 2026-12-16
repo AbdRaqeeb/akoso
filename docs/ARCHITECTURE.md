@@ -178,3 +178,21 @@ Issue status drives the board columns: backlog, todo, in progress, in review,
 done, with blocked shown as its own lane. Run states map onto them (building,
 checking and fixing are in progress; verifying and passed are in review;
 merged is done; needs-human is blocked), so cards move by themselves as agents work.
+
+## Telemetry
+
+OpenTelemetry export is opt-in through `telemetry.otlp_endpoint` in global
+`settings.json` (empty means disabled). `packages/core/src/services/telemetry.ts`
+is a small OTLP/HTTP JSON exporter without the SDK: it buffers spans and metrics,
+flushes in the background and at the end of run/verify/merge operations, posts
+to `<endpoint>/v1/traces` and `/v1/metrics`, and only logs export failures.
+`PipelineContext.telemetry` is threaded through the server, CLI, supervisor and
+scheduler. Pipeline spans are `akoso.run`, `akoso.verify`, `akoso.merge` with
+child `akoso.session`, `akoso.check` and `akoso.integration` spans; usage emits
+`akoso.tokens.input`, `akoso.tokens.output`, `akoso.tokens.cache` and
+`akoso.cost.usd` metrics. Export attributes are metadata only (project, task,
+run id, role, agent, runner, model, state, counters), never prompts, output
+text or secret values; status messages are masked and the client can mask
+attribute strings too. Source layout: `types/telemetry.ts` holds the contracts
+and `services/telemetry.ts` the closure-based factory (`newTelemetry`,
+`telemetryFromSettings`).

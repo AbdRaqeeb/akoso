@@ -65,6 +65,7 @@ function pipelineContext(
         runsRoot: projectRunsRoot(server, project.project),
         actor: actor ?? undefined,
         signal,
+        telemetry: server.telemetry,
     };
 }
 

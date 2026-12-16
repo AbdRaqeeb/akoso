@@ -78,6 +78,8 @@ import {
     newChatService,
     newEventBus,
     newRegistry,
+    newTelemetry,
+    type Telemetry,
 } from '@akoso/core';
 import type { Database } from '@akoso/db';
 import { dataDir, isAppError, logger } from '@akoso/shared';
@@ -111,6 +113,8 @@ export interface ApplicationOptions {
     token?: () => string;
     /** Settings for auth; defaults to the user's settings file. */
     config?: AuthConfig;
+    /** OTLP exporter; defaults to telemetry from settings.json (disabled when endpoint is empty). */
+    telemetry?: Telemetry;
     email?: EmailService;
     secret?: string;
     secretFile?: string;
@@ -156,7 +160,14 @@ export function createApplication(opts: ApplicationOptions): Server {
         chatRoot: opts.chatRoot,
         onChange: () => feed.check(true),
     });
-    const config = opts.config ?? loadSettings();
+    const settings = loadSettings();
+    const telemetry =
+        opts.telemetry ??
+        newTelemetry({
+            endpoint: settings.telemetry.otlp_endpoint,
+            serviceVersion: opts.version,
+        });
+    const config = opts.config ?? settings;
     const auth = newAuth({
         db,
         config,
@@ -191,6 +202,7 @@ export function createApplication(opts: ApplicationOptions): Server {
         feed,
         bus,
         registry,
+        telemetry,
         config,
         runsRoot: opts.runsRoot,
         previewsRoot: opts.previewsRoot,
