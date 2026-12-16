@@ -28,6 +28,7 @@ export function defaultProject(): ProjectConfig {
             builder: agent({ timeout_min: 60 }),
             verifier: agent({ runner: 'opencode', timeout_min: 40 }),
             researcher: agent({ timeout_min: 40 }),
+            lead: agent({ timeout_min: 30 }),
         },
         limits: {
             fix_rounds: 2,

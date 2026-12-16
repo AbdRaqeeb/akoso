@@ -14,7 +14,7 @@ import { configError } from './registry';
 import type { AgentSpec, ProjectConfig } from './types';
 
 export const AGENTS_DIR = '.akoso/agents';
-export const DEFAULT_AGENT_NAMES = ['builder', 'verifier', 'researcher'] as const;
+export const DEFAULT_AGENT_NAMES = ['builder', 'verifier', 'researcher', 'lead'] as const;
 export type DefaultAgentName = (typeof DEFAULT_AGENT_NAMES)[number];
 
 const NAME = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
@@ -50,6 +50,7 @@ const DEFAULT_BODIES: Record<DefaultAgentName, string> = {
         "Review the change against the task's acceptance criteria. Look for missing tests, edge cases, security problems and unrelated edits. Do not change implementation code.",
     researcher:
         'Answer the question with current, cited sources. Compare realistic options, state trade-offs and recommend one.',
+    lead: 'Plan in the main checkout without changing anything. You are read-only: never edit files, commit, create worktrees or run destructive commands. Inspect the repository, docs, goals and existing issues, then reply with one JSON plan whose tasks have clear titles, acceptance criteria, suggested assignees and blockers.',
 };
 
 function unquote(value: string): string {
@@ -287,7 +288,7 @@ export function defaultAgentFile(name: DefaultAgentName, spec?: AgentSpec): stri
 }
 
 /**
- * Write the default team files (builder, verifier, researcher) for missing
+ * Write the default team files (builder, verifier, researcher, lead) for missing
  * files only, using the project's current config values so files and config
  * agree on the first write. Existing files are never overwritten.
  */

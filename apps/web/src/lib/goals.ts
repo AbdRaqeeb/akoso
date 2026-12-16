@@ -1,6 +1,6 @@
 /** Pure goal-tree helpers shared by the goals page and the issue sheet. */
 
-import type { GoalNode, GoalProgress, GoalStatus } from './types';
+import type { GoalNode, GoalProgress, GoalStatus, Issue } from './types';
 
 export const GOAL_STATUS_LABEL: Record<GoalStatus, string> = {
     active: 'Active',
@@ -43,4 +43,11 @@ export function goalProjectNames(nodes: GoalNode[]): string[] {
         if (goal.project !== null) names.add(goal.project);
     }
     return [...names];
+}
+
+/** Draft issues linked to a goal that would be moved to todo by Approve plan. */
+export function draftCountForGoal(issues: Pick<Issue, 'goalId' | 'status' | 'labels'>[], goalId: number): number {
+    return issues.filter(
+        (issue) => issue.goalId === goalId && issue.status === 'backlog' && issue.labels.includes('draft')
+    ).length;
 }

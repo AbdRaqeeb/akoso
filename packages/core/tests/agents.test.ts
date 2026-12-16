@@ -77,7 +77,7 @@ describe('agent sync service', () => {
     test('syncs default files, preserves paused across edits, and removes deleted agents', () => {
         const agents = service();
         const initial = agents.list(scope());
-        expect(initial.map((a) => a.name)).toEqual(['builder', 'researcher', 'verifier']);
+        expect(initial.map((a) => a.name)).toEqual(['builder', 'lead', 'researcher', 'verifier']);
         expect(initial.find((a) => a.name === 'builder')).toMatchObject({
             role: 'builder',
             runner: 'claude',

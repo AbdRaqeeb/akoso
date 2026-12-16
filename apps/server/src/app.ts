@@ -87,6 +87,8 @@ export function createApplication(opts: ApplicationOptions): Server {
     const services = createServices(repo, {
         bus,
         registry,
+        db,
+        runsRoot: opts.runsRoot,
         projects: () => listProjects(db).map((p) => ({ name: p.name, path: p.path })),
     });
     const chat = newChatService({

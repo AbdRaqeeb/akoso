@@ -9,6 +9,7 @@ function roleTone(role: string): Tone {
     if (role === 'builder') return 'live';
     if (role === 'verifier') return 'merge';
     if (role === 'researcher') return 'done';
+    if (role === 'lead') return 'merge';
     return 'idle';
 }
 

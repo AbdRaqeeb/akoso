@@ -46,6 +46,10 @@ export const goalPatchSchema = z.object({
     ownerAgent: z.string().trim().min(1).nullable().optional(),
 });
 
+export const goalPlanSchema = z.object({
+    project: z.string().trim().min(1, 'project must not be empty').optional(),
+});
+
 export const runActionSchema = z.object({
     action: z.enum(['run', 'resume', 'verify', 'merge', 'clean']),
     note: z.string().optional(),

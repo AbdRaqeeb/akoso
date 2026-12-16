@@ -2,6 +2,7 @@ import type {
     ActivityEvent,
     Agent,
     ApiKeySummary,
+    ApprovePlanResult,
     ChatSendResult,
     ChatView,
     Comment,
@@ -23,6 +24,7 @@ import type {
     NewIssueInput,
     PasswordResetLink,
     PendingInvite,
+    PlanStartResult,
     PreviewAction,
     PreviewState,
     Problem,
@@ -148,6 +150,9 @@ export const api = {
     createGoal: (input: NewGoalInput) => request<Goal>('POST', '/api/goals', input),
     updateGoal: (id: number, patch: Partial<NewGoalInput>) => request<Goal>('PATCH', `/api/goals/${id}`, patch),
     deleteGoal: (id: number) => request<{ removed: true }>('DELETE', `/api/goals/${id}`),
+    planGoal: (id: number, input: { project?: string } = {}) =>
+        request<PlanStartResult>('POST', `/api/goals/${id}/plan`, input),
+    approvePlan: (id: number) => request<ApprovePlanResult>('POST', `/api/goals/${id}/approve`, {}),
     issues: (project?: string) => request<Issue[]>('GET', `/api/issues${project ? `?project=${enc(project)}` : ''}`),
     issue: (project: string, key: string) => request<IssueDetail>('GET', issuePath(project, key)),
     create: (project: string, input: NewIssueInput) =>

@@ -1,13 +1,23 @@
 /** Goals page: the mission → project goals tree with issue progress, status and owner. */
 
 import { Link } from '@tanstack/react-router';
-import { ChevronDown, ChevronRight, Plus, Target } from 'lucide-react';
+import { CheckCheck, ChevronDown, ChevronRight, Plus, Sparkles, Target } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { Badge, Button, Dialog, Empty, Field, Input, Select, Skeleton, Textarea } from '@/components/ui';
-import { GOAL_STATUS_LABEL, GOAL_STATUS_TONE, goalProjectNames, progressLabel } from '@/lib/goals';
-import { useCreateGoal, useGoals, useMe, useProjectPermissionsMap, useProjects, useUpdateGoal } from '@/lib/hooks';
+import { draftCountForGoal, GOAL_STATUS_LABEL, GOAL_STATUS_TONE, goalProjectNames, progressLabel } from '@/lib/goals';
+import {
+    useApprovePlan,
+    useCreateGoal,
+    useGoals,
+    useIssues,
+    useMe,
+    usePlanGoal,
+    useProjectPermissionsMap,
+    useProjects,
+    useUpdateGoal,
+} from '@/lib/hooks';
 import { isInstanceAdmin } from '@/lib/permissions';
-import type { GoalNode, GoalStatus } from '@/lib/types';
+import type { GoalNode, GoalStatus, Issue } from '@/lib/types';
 
 const MISSION = '__mission__';
 
@@ -170,19 +180,33 @@ function GoalBranch({
     collapsed,
     toggle,
     canEdit,
+    canPlan,
     onStatus,
+    onPlan,
+    onApprove,
+    planIssues,
+    planningId,
+    approvingId,
 }: {
     node: GoalNode;
     depth: number;
     collapsed: Set<number>;
     toggle: (id: number) => void;
     canEdit: (node: GoalNode) => boolean;
+    canPlan: (node: GoalNode) => boolean;
     onStatus: (id: number, status: GoalStatus) => void;
+    onPlan: (node: GoalNode) => void;
+    onApprove: (node: GoalNode) => void;
+    planIssues: Issue[];
+    planningId: number | null;
+    approvingId: number | null;
 }) {
     const isCollapsed = collapsed.has(node.id);
     const hasChildren = node.children.length > 0;
     const tone = GOAL_STATUS_TONE[node.status];
     const editable = canEdit(node);
+    const planAllowed = canPlan(node);
+    const draftCount = draftCountForGoal(planIssues, node.id);
     return (
         <li className='min-w-0'>
             <div className='rounded-2xl border border-line bg-surface p-3.5 sm:p-4'>
@@ -254,6 +278,36 @@ function GoalBranch({
                         </Select>
                     )}
                 </div>
+                {(planAllowed || draftCount > 0) && (
+                    <div className='mt-3 flex flex-wrap items-center gap-2 pl-9'>
+                        {draftCount > 0 && (
+                            <Badge tone='wait'>
+                                {draftCount} draft{draftCount === 1 ? '' : 's'}
+                            </Badge>
+                        )}
+                        {planAllowed && (
+                            <Button
+                                size='sm'
+                                busy={planningId === node.id}
+                                icon={<Sparkles className='size-3.5' />}
+                                onClick={() => onPlan(node)}
+                            >
+                                Plan with lead
+                            </Button>
+                        )}
+                        {planAllowed && draftCount > 0 && (
+                            <Button
+                                size='sm'
+                                variant='primary'
+                                busy={approvingId === node.id}
+                                icon={<CheckCheck className='size-3.5' />}
+                                onClick={() => onApprove(node)}
+                            >
+                                Approve plan
+                            </Button>
+                        )}
+                    </div>
+                )}
             </div>
             {hasChildren && !isCollapsed && (
                 <ul
@@ -269,7 +323,13 @@ function GoalBranch({
                             collapsed={collapsed}
                             toggle={toggle}
                             canEdit={canEdit}
+                            canPlan={canPlan}
                             onStatus={onStatus}
+                            onPlan={onPlan}
+                            onApprove={onApprove}
+                            planIssues={planIssues}
+                            planningId={planningId}
+                            approvingId={approvingId}
                         />
                     ))}
                 </ul>
@@ -278,13 +338,69 @@ function GoalBranch({
     );
 }
 
+function PlanGoalDialog({
+    goal,
+    projects,
+    busy,
+    onOpenChange,
+    onConfirm,
+}: {
+    goal: GoalNode | null;
+    projects: string[];
+    busy: boolean;
+    onOpenChange: (open: boolean) => void;
+    onConfirm: (project: string) => void;
+}) {
+    const [project, setProject] = useState(projects[0] ?? '');
+    return (
+        <Dialog
+            open={goal !== null}
+            onOpenChange={onOpenChange}
+            title={goal ? `Plan goal #${goal.id} with the lead` : 'Plan with the lead'}
+            description='The mission spans several projects. Choose which project the lead should plan in.'
+            footer={
+                <>
+                    <Button variant='ghost' onClick={() => onOpenChange(false)}>
+                        Cancel
+                    </Button>
+                    <Button
+                        variant='primary'
+                        busy={busy}
+                        disabled={!project}
+                        icon={<Sparkles className='size-3.5' />}
+                        onClick={() => project && onConfirm(project)}
+                    >
+                        Plan with lead
+                    </Button>
+                </>
+            }
+        >
+            <Field label='Project'>
+                <Select value={project} onChange={setProject} aria-label='Plan project'>
+                    {projects.map((name) => (
+                        <option key={name} value={name}>
+                            {name}
+                        </option>
+                    ))}
+                </Select>
+            </Field>
+        </Dialog>
+    );
+}
+
 export function GoalsPage() {
     const goals = useGoals();
     const projects = useProjects();
     const me = useMe();
+    const issues = useIssues();
     const update = useUpdateGoal();
+    const planGoal = usePlanGoal();
+    const approvePlan = useApprovePlan();
     const [collapsed, setCollapsed] = useState<Set<number>>(new Set());
     const [creating, setCreating] = useState(false);
+    const [planningId, setPlanningId] = useState<number | null>(null);
+    const [approvingId, setApprovingId] = useState<number | null>(null);
+    const [missionTarget, setMissionTarget] = useState<GoalNode | null>(null);
     const nodes = goals.data ?? [];
     const projectNames = useMemo(() => {
         const names = new Set<string>(goalProjectNames(nodes));
@@ -304,7 +420,30 @@ export function GoalsPage() {
         });
     };
     const canEdit = (node: GoalNode) => (node.project === null ? admin : access.can(node.project, 'edit_issue'));
+    const canPlan = (node: GoalNode) =>
+        node.project === null ? admin : access.can(node.project, 'edit_issue') && access.can(node.project, 'run');
     const onStatus = (id: number, status: GoalStatus) => update.mutate({ id, patch: { status } });
+    const runPlan = (node: GoalNode, project?: string) => {
+        setPlanningId(node.id);
+        planGoal.mutate(
+            { id: node.id, project },
+            {
+                onSuccess: () => setMissionTarget(null),
+                onSettled: () => setPlanningId(null),
+            }
+        );
+    };
+    const onPlan = (node: GoalNode) => {
+        if (node.project === null && projectNames.length > 1) {
+            setMissionTarget(node);
+            return;
+        }
+        runPlan(node, node.project === null ? projectNames[0] : undefined);
+    };
+    const onApprove = (node: GoalNode) => {
+        setApprovingId(node.id);
+        approvePlan.mutate(node.id, { onSettled: () => setApprovingId(null) });
+    };
 
     return (
         <div className='mx-auto w-full max-w-4xl px-4 py-6 md:px-6 md:py-8'>
@@ -347,12 +486,30 @@ export function GoalsPage() {
                             collapsed={collapsed}
                             toggle={toggle}
                             canEdit={canEdit}
+                            canPlan={canPlan}
                             onStatus={onStatus}
+                            onPlan={onPlan}
+                            onApprove={onApprove}
+                            planIssues={issues.data ?? []}
+                            planningId={planningId}
+                            approvingId={approvingId}
                         />
                     ))}
                 </ul>
             )}
 
+            <PlanGoalDialog
+                key={missionTarget ? `plan-${missionTarget.id}` : 'plan-closed'}
+                goal={missionTarget}
+                projects={projectNames}
+                busy={planningId === missionTarget?.id}
+                onOpenChange={(open) => {
+                    if (!open) setMissionTarget(null);
+                }}
+                onConfirm={(project) => {
+                    if (missionTarget) runPlan(missionTarget, project);
+                }}
+            />
             <NewGoalDialog
                 key={creating ? 'open' : 'closed'}
                 open={creating}

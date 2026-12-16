@@ -3,6 +3,7 @@ import type { Repository } from '../types/repository';
 import { newAccessRepository } from './access';
 import { newActivityRepository } from './activity';
 import { newAgentRepository } from './agent';
+import { newApprovalRepository } from './approval';
 import { newChatRepository } from './chat';
 import { newCommentRepository } from './comment';
 import { newCostRepository } from './cost';
@@ -14,6 +15,7 @@ import { newRunRepository } from './run';
 export { newAccessRepository } from './access';
 export { newActivityRepository } from './activity';
 export { newAgentRepository } from './agent';
+export { newApprovalRepository } from './approval';
 export { newChatRepository } from './chat';
 export { newCommentRepository } from './comment';
 export { newCostRepository } from './cost';
@@ -28,6 +30,7 @@ export function createRepositories(DB: Database): Repository {
     return {
         access: newAccessRepository({ DB }),
         agents: newAgentRepository({ DB }),
+        approvals: newApprovalRepository({ DB }),
         goals: newGoalRepository({ DB }),
         issue: newIssueRepository({ DB }),
         run: newRunRepository({ DB }),

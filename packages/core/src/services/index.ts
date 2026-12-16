@@ -5,15 +5,18 @@ import type { Repository } from '../types/repository';
 import type { Services } from '../types/service';
 import { newAccessService } from './access';
 import { newAgentService } from './agent';
+import { newApprovalService } from './approval';
 import { newCostService } from './cost';
 import { newGoalService } from './goal';
 import { newIssueService } from './issue';
+import { newPlanService } from './plan';
 import { newRunService } from './run';
 import { newSessionService } from './sessions';
 
 export * from './access';
 export * from './agent';
 export * from './agent-tools';
+export * from './approval';
 export * from './chat';
 export * from './conflict';
 export * from './cost';
@@ -22,6 +25,7 @@ export * from './goal';
 export * from './issue';
 export * from './maintenance';
 export * from './pipeline';
+export * from './plan';
 export * from './preview';
 export * from './push-state';
 export * from './questions';
@@ -34,6 +38,10 @@ export * from './sync';
 export interface ServiceDependencies {
     bus?: EventBus;
     registry?: Registry;
+    /** Database handle, needed for services that run agent sessions (plan). */
+    db?: import('@akoso/db').Database;
+    /** Root for plan run artifacts; defaults to `<data>/runs`. */
+    runsRoot?: string;
     /** Registered projects for matching external sessions by cwd. */
     projects?: () => { name: string; path: string }[];
 }
@@ -44,9 +52,17 @@ export function createServices(repo: Repository, deps: ServiceDependencies): Ser
     return {
         access,
         agents: newAgentService({ agents: repo.agents }),
+        approvals: newApprovalService({ approvals: repo.approvals, bus: deps.bus }),
         cost: newCostService(repo),
         goals: newGoalService(repo),
         issue: newIssueService(repo, deps),
+        plan: newPlanService({
+            db: deps.db as import('@akoso/db').Database,
+            repo,
+            registry: deps.registry ?? newRegistry(),
+            bus: deps.bus,
+            runsRoot: deps.runsRoot,
+        }),
         run: newRunService(repo),
         sessions: newSessionService({
             registry: deps.registry ?? newRegistry(),

@@ -6,6 +6,7 @@
  * - verifier: writes verify.md (PASS, or FAIL on the first round when
  *   AKOSO_MOCK_FAIL_FIRST=1)
  * - researcher: writes AKOSO_RESEARCH_OUTPUT, or docs/research/mock-research.md
+ * - lead (or AKOSO_MOCK_PLAN=1): replies with a deterministic JSON plan
  * - AKOSO_MOCK_DELAY (seconds) slows every step, to watch the board move
  * - AKOSO_MOCK_ASK=1 makes the first builder turn ask a question and wait;
  *   the resumed turn (with resumeSession) finishes normally with the same session id
@@ -69,7 +70,45 @@ async function work(
         };
     }
 
-    if (req.role === 'builder') {
+    const wantsPlan = req.role === 'lead' || process.env.AKOSO_MOCK_PLAN === '1';
+    if (wantsPlan) {
+        finalText = JSON.stringify(
+            {
+                summary: 'Mock plan: survey, build, verify',
+                tasks: [
+                    {
+                        title: 'Survey the existing code',
+                        body: 'Read the repository, docs and existing issues. Record constraints and risks.',
+                        acceptance: ['Constraints and risks are written down'],
+                        labels: ['research'],
+                        assignee: 'researcher',
+                        priority: 1,
+                        blockedBy: [],
+                    },
+                    {
+                        title: 'Implement the change',
+                        body: 'Make the smallest change that satisfies the goal and add tests.',
+                        acceptance: ['The goal behaviour works', 'Tests cover the new behaviour'],
+                        labels: ['feature'],
+                        assignee: 'builder',
+                        priority: 2,
+                        blockedBy: ['Survey the existing code'],
+                    },
+                    {
+                        title: 'Verify and document',
+                        body: 'Verify the change against the acceptance criteria and document how to use it.',
+                        acceptance: ['Checks pass', 'Docs mention the change'],
+                        labels: ['docs'],
+                        assignee: 'verifier',
+                        priority: 2,
+                        blockedBy: ['Implement the change'],
+                    },
+                ],
+            },
+            null,
+            2
+        );
+    } else if (req.role === 'builder') {
         const rel = join('akoso-mock', `${slug(req.task)}.md`);
         mkdirSync(join(req.cwd, 'akoso-mock'), { recursive: true });
         appendFileSync(

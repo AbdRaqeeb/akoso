@@ -10,7 +10,7 @@ import { isInstanceAdmin } from '@/lib/permissions';
 import { toast } from '@/lib/toast';
 import type { ApiKeySummary, Settings, User } from '@/lib/types';
 
-const ROLES = ['builder', 'verifier', 'researcher'] as const;
+const ROLES = ['builder', 'verifier', 'researcher', 'lead'] as const;
 
 function expiryLabel(iso: string): string {
     const date = new Date(iso);

@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { flattenGoalTree, goalProjectNames, linkableGoals, progressLabel } from '../src/lib/goals';
+import { draftCountForGoal, flattenGoalTree, goalProjectNames, linkableGoals, progressLabel } from '../src/lib/goals';
 import type { GoalNode } from '../src/lib/types';
 
 const goal = (id: number, project: string | null, children: GoalNode[] = []): GoalNode => ({
@@ -41,4 +41,18 @@ describe('web goal helpers', () => {
         expect(progressLabel({ done: 0, total: 0, percent: 0 })).toBe('0/0 · 0%');
         expect(progressLabel({ done: 2, total: 3, percent: 67 })).toBe('2/3 · 67%');
     });
+});
+
+test('counts draft backlog issues linked to a goal', () => {
+    const base = { project: 'alpha', id: 1 } as const;
+    const issues = [
+        { ...base, goalId: 2, status: 'backlog', labels: ['draft', 'feature'] },
+        { ...base, id: 2, goalId: 2, status: 'todo', labels: ['draft'] },
+        { ...base, id: 3, goalId: 2, status: 'backlog', labels: ['bug'] },
+        { ...base, id: 4, goalId: 3, status: 'backlog', labels: ['draft'] },
+    ] as Parameters<typeof draftCountForGoal>[0];
+    expect(draftCountForGoal(issues, 2)).toBe(1);
+    expect(draftCountForGoal(issues, 3)).toBe(1);
+    expect(draftCountForGoal(issues, 9)).toBe(0);
+    expect(draftCountForGoal([], 2)).toBe(0);
 });

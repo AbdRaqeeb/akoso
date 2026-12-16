@@ -99,7 +99,7 @@ describe('agents API', () => {
             paused: boolean;
             source: string;
         }[];
-        expect(agents.map((a) => a.name)).toEqual(['builder', 'researcher', 'reviewer']);
+        expect(agents.map((a) => a.name)).toEqual(['builder', 'lead', 'researcher', 'reviewer']);
         expect(agents.find((a) => a.name === 'builder')).toMatchObject({
             role: 'builder',
             runner: 'mock',

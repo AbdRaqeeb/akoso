@@ -185,6 +185,38 @@ export function useDeleteGoal() {
     });
 }
 
+export function usePlanGoal() {
+    const client = useQueryClient();
+    return useMutation({
+        mutationFn: ({ id, project }: { id: number; project?: string }) => api.planGoal(id, project ? { project } : {}),
+        onSuccess: (_result, { id, project }) => {
+            toast(`Lead is planning goal #${id}${project ? ` in ${project}` : ''}…`);
+            void client.invalidateQueries({ queryKey: keys.goals });
+            void client.invalidateQueries({ queryKey: keys.goal(id) });
+            void client.invalidateQueries({ queryKey: keys.issues });
+            void client.invalidateQueries({ queryKey: keys.projects });
+        },
+        onError: (error) => toast(error.message, true),
+    });
+}
+
+export function useApprovePlan() {
+    const client = useQueryClient();
+    return useMutation({
+        mutationFn: (id: number) => api.approvePlan(id),
+        onSuccess: (result, id) => {
+            toast(
+                `Approved plan: ${result.issues.length} issue${result.issues.length === 1 ? '' : 's'} moved to To do`
+            );
+            void client.invalidateQueries({ queryKey: keys.goals });
+            void client.invalidateQueries({ queryKey: keys.goal(id) });
+            void client.invalidateQueries({ queryKey: keys.issues });
+            void client.invalidateQueries({ queryKey: keys.projects });
+        },
+        onError: (error) => toast(error.message, true),
+    });
+}
+
 /** Every issue across projects; the board filters client-side so switching projects is instant. */
 export const useIssues = () => useQuery({ queryKey: keys.issues, queryFn: () => api.issues() });
 

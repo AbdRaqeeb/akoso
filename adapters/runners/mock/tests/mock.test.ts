@@ -67,3 +67,32 @@ test('verifier writes a PASS verdict', async () => {
     expect(result.finalText).toBe('verdict PASS');
     expect(readFileSync(join(dir, '.run', 'verify.md'), 'utf8')).toContain('Verdict: PASS');
 });
+
+test('lead replies with a deterministic JSON plan; AKOSO_MOCK_PLAN forces plan mode', async () => {
+    if (mock.mode !== 'custom') throw new Error('expected custom runner');
+    const result = await mock.start(req('lead')).result;
+    expect(result.ok).toBe(true);
+    const plan = JSON.parse(result.finalText) as {
+        summary: string;
+        tasks: { title: string; acceptance: string[]; assignee: string; blockedBy: string[] }[];
+    };
+    expect(plan.summary).toContain('Mock plan');
+    expect(plan.tasks).toHaveLength(3);
+    expect(plan.tasks[0]).toMatchObject({ title: 'Survey the existing code', assignee: 'researcher', blockedBy: [] });
+    expect(plan.tasks[1]?.blockedBy).toEqual(['Survey the existing code']);
+    expect(plan.tasks[2]?.acceptance.length).toBeGreaterThan(0);
+    // Planning is read-only: the mock wrote nothing to the worktree.
+    const status = await new Response(Bun.spawn(['git', '-C', dir, 'status', '--porcelain']).stdout).text();
+    expect(status.trim()).toBe('');
+
+    process.env.AKOSO_MOCK_PLAN = '1';
+    try {
+        const forced = await mock.start(req('researcher')).result;
+        expect(JSON.parse(forced.finalText).tasks).toHaveLength(3);
+        expect(() => readFileSync(join(dir, 'docs', 'research', 'mock-research.md'), 'utf8')).toThrow();
+    } catch (error) {
+        if (!(error instanceof Error) || !/ENOENT/.test(error.message)) throw error;
+    } finally {
+        delete process.env.AKOSO_MOCK_PLAN;
+    }
+});

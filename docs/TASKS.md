@@ -22,9 +22,9 @@ Rules for every task:
 
 ## State when this was written
 
-- T1–T21 and T7b are done and on `main`: Phase 0 and Phase 1 are complete; Phase 2 has
-  goals (table/service, goal-chain briefs, CLI, API, goals tree page with progress).
-- Next is T22 (lead agent plan), then T23–T24 (heartbeats, routines) in order.
+- T1–T22 and T7b are done and on `main`: Phase 0/1 complete; Phase 2 has goals and the
+  lead agent plan workflow (`akoso plan`, draft issues, plan approvals, goal-page buttons).
+- Next are T23–T24 (heartbeats, routines), then Phase 3 (T25–T28) and onwards.
 
 ---
 
@@ -722,7 +722,7 @@ resumes and finishes with the same session id.
 - CLI: `akoso goal new|list|show|link KEY GOAL`.
 - API, plus web: a goals page (a tree with progress = done/total issues).
 
-## T22. Lead agent (P2.2)
+## T22. Lead agent (P2.2) — DONE
 
 - A `lead` agent role (named agent with `role: lead`). `akoso plan <goal>` (and a
   button on the goal) runs the lead in the main checkout, read-only. It writes a plan as

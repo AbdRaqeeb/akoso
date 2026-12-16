@@ -27,6 +27,7 @@ describe('repositories and services', () => {
             'access',
             'activity',
             'agents',
+            'approvals',
             'chat',
             'comment',
             'cost',

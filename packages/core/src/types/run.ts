@@ -51,6 +51,7 @@ export interface RunCreate {
 export interface RunUpdate {
     state?: string;
     step?: string | null;
+    artifactDir?: string;
     data?: Record<string, unknown>;
     finished?: boolean;
 }

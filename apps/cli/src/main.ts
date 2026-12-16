@@ -23,6 +23,7 @@ import { issue } from './commands/issue';
 import { key } from './commands/keys';
 import { backup, prune, restore } from './commands/maintenance';
 import { mcp } from './commands/mcp';
+import { plan } from './commands/plan';
 import { add, init, projects, remove, rename, track } from './commands/projects';
 import { clean, merge, run, runs } from './commands/run';
 import { pause, start, supervise, verify } from './commands/supervise';
@@ -48,6 +49,7 @@ const COMMANDS: Record<string, Command> = {
     },
     issue: { run: issue, help: 'issue <command>             Create, list, edit, close, comment on issues' },
     goal: { run: goal, help: 'goal new|list|show|link      Mission and project goals with issue progress' },
+    plan: { run: plan, help: 'plan <goal> [-p project]     Run the lead read-only and draft a plan for a goal' },
     comment: {
         run: comment,
         help: 'comment KEY "text"           Post a human reply on a task thread (resumes a waiting run)',

@@ -90,9 +90,39 @@ export interface GoalNode extends Goal {
     children: GoalNode[];
 }
 
+export type ApprovalStatus = 'pending' | 'approved' | 'rejected' | 'revision';
+
+export interface Approval {
+    id: number;
+    project: string | null;
+    kind: string;
+    status: ApprovalStatus;
+    subject: string;
+    payload: Record<string, unknown>;
+    requestedBy: string | null;
+    decidedBy: string | null;
+    note: string | null;
+    createdAt: string;
+    decidedAt: string | null;
+}
+
 export interface GoalDetail extends Goal {
     progress: GoalProgress;
     chain: Goal[];
+    issues: Issue[];
+    plan?: { pendingApproval: Approval | null; drafts: Issue[] };
+}
+
+export interface PlanStartResult {
+    goalId: number;
+    project: string;
+    started: boolean;
+}
+
+export interface ApprovePlanResult {
+    goalId: number;
+    approvalId: number | null;
+    approval: Approval | null;
     issues: Issue[];
 }
 

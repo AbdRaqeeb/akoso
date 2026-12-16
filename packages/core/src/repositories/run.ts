@@ -117,10 +117,11 @@ export function newRunRepository({ DB }: RunStore): RunRepository {
             const data = patch.data ? { ...run.data, ...patch.data } : run.data;
             const now = nowIso();
             db.run(
-                'UPDATE runs SET state = ?, step = ?, data = ?, updated_at = ?, finished_at = COALESCE(?, finished_at) WHERE id = ?',
+                'UPDATE runs SET state = ?, step = ?, artifact_dir = ?, data = ?, updated_at = ?, finished_at = COALESCE(?, finished_at) WHERE id = ?',
                 [
                     patch.state ?? run.state,
                     patch.step === undefined ? run.step : patch.step,
+                    patch.artifactDir ?? run.artifactDir,
                     JSON.stringify(data),
                     now,
                     patch.finished ? now : null,

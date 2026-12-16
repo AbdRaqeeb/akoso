@@ -120,7 +120,7 @@ describe('init and config fallback', () => {
         const repo = makeRepo(box.root, 'fresh');
         initProject(db, repo);
         const files = readAgentFiles(repo);
-        expect(files.map((f) => f.name)).toEqual(['builder', 'researcher', 'verifier']);
+        expect(files.map((f) => f.name)).toEqual(['builder', 'lead', 'researcher', 'verifier']);
         const defaults = defaultProject().agents;
         for (const file of files) {
             expect(file).toMatchObject({

@@ -226,3 +226,79 @@ The work order is at \`${v.BRIEF}\`. Apply the answer, finish the task, run ${v.
 
 AKOSO_DONE
 `;
+
+export interface LeadValues {
+    AGENTS: string | number;
+    CHAIN: string | number;
+    GOAL: string | number;
+    GOAL_BODY: string | number;
+    ISSUES: string | number;
+    PROJECT: string | number;
+    REPO: string | number;
+}
+
+/**
+ * Planning prompt for the lead agent (T22). The lead inspects the main
+ * checkout read-only and returns one JSON plan; the Plan service turns each
+ * task into a draft issue (`backlog`, label `draft`, linked to the goal).
+ */
+export const leadPrompt = (
+    v: LeadValues
+): string => `You are the **lead** in Akoso, planning project **${v.PROJECT}** at \`${v.REPO}\`.
+
+You are **read-only**. Do not edit or create files, do not commit, do not create
+worktrees or branches, and do not run commands that change the repository or
+its data. Inspect the repo, docs, AGENTS.md, goals, issues and agents, then
+return a plan.
+
+## Goal
+
+${v.GOAL}
+
+${v.GOAL_BODY}
+
+## Goal chain
+
+${v.CHAIN}
+
+## Existing issues
+
+${v.ISSUES}
+
+## Agents
+
+${v.AGENTS}
+
+## What to return
+
+Reply with **one JSON object** (a fenced \`\`\`json block is fine, no prose after it):
+
+\`\`\`json
+{
+  "summary": "one or two sentences describing the plan",
+  "tasks": [
+    {
+      "title": "short imperative title",
+      "body": "markdown details, scope and hints",
+      "acceptance": ["criterion one", "criterion two"],
+      "labels": ["area"],
+      "assignee": "builder",
+      "priority": 2,
+      "blockedBy": ["title of another task in this plan, #1, or an existing issue key"]
+    }
+  ]
+}
+\`\`\`
+
+Rules:
+
+- \`tasks\` is required and must not be empty.
+- \`title\` is required and unique within the plan.
+- \`body\`, \`acceptance\`, \`labels\`, \`assignee\`, \`priority\`, \`blockedBy\` are optional.
+- \`acceptance\` is a list of concrete, testable criteria.
+- \`assignee\` is a suggested agent name or role from the Agents list (or null).
+- \`priority\` is an integer 0 (urgent) to 4 (none); the default is 2.
+- \`blockedBy\` references another task by exact title, a 1-based task index as
+  \`#1\`, or an existing issue key in this project.
+- Break the goal into small, independently verifiable tasks. Do not include
+  the \`draft\` label; Akoso adds it.`;
