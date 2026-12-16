@@ -46,7 +46,7 @@ export interface RunRequest {
     runId: number;
 }
 
-export type ErrorKind = 'quota' | 'rate_limit' | 'network' | 'auth' | 'timeout' | 'stopped' | 'other';
+export type ErrorKind = 'quota' | 'rate_limit' | 'network' | 'auth' | 'timeout' | 'stopped' | 'missing_cli' | 'other';
 
 export interface Usage {
     inputTokens: number;

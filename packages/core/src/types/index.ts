@@ -2,6 +2,7 @@ export * from './access';
 export * from './activity';
 export * from './comment';
 export * from './cost';
+export * from './diagnosis';
 export * from './errors';
 export * from './events';
 export * from './issue';

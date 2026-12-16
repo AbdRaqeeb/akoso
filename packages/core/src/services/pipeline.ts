@@ -64,6 +64,7 @@ import type {
 } from '../types/pipeline';
 import type { Run } from '../types/run';
 import { newIssueService, newIssueServiceFromDb } from './issue';
+import { recordPushState } from './push-state';
 import { appendEvent, newRunService, runAgentSession } from './run';
 import { writeBackDone } from './sync';
 
@@ -359,6 +360,11 @@ export async function runTask(ctx: PipelineContext, key: string, opts: RunTaskOp
                 error_kind: null,
                 round: opts.continueRound ? Number(reuse.data.round ?? 0) : 0,
                 issues: opts.continueRound ? reuse.data.issues : null,
+                stalled: null,
+                stalled_at: null,
+                gave_up: null,
+                gave_up_reason: null,
+                gave_up_at: null,
             },
         });
     } else {
@@ -836,7 +842,8 @@ export async function mergeTask(ctx: PipelineContext, key: string, opts: MergeOp
                     noVerify: project.push.no_verify,
                 });
                 pushed = result.pushed;
-                c.save({ push: result });
+                const pushState = recordPushState(runsRootOf(ctx), result);
+                c.save({ push: pushState });
                 if (!result.ok) c.event('push', 'warn', `push failed: ${String(result.error ?? '').slice(0, 200)}`);
             }
             c.state('merged', 'merged', { error: null, merge: { sha, ticked, pushed, at: nowIso() } }, true);

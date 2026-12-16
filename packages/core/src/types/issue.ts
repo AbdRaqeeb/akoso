@@ -25,6 +25,8 @@ export interface Issue {
     lockedAt: string | null;
     labels: string[];
     blockedBy: string[];
+    blockedReason: string | null;
+    blockedAt: string | null;
     createdAt: string;
     updatedAt: string;
     closedAt: string | null;
@@ -62,7 +64,10 @@ export type IssuePatch = Partial<
         | 'position'
         | 'sourceRef'
     >
->;
+> & {
+    blockedReason?: string | null;
+    blockedAt?: string | null;
+};
 
 export interface IssueFilter {
     project?: string;

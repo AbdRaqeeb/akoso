@@ -119,6 +119,8 @@ describe('runner host', () => {
         const { result } = await collect(startRun(missing, request(), { login: false }));
         expect(result.ok).toBe(false);
         expect(result.exitCode).toBe(127);
+        expect(result.error?.kind).toBe('missing_cli');
+        expect(result.error?.message).toContain('could not be started');
     });
 
     test('classifyOutput', () => {

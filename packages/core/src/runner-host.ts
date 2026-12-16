@@ -158,8 +158,11 @@ function startCli(adapter: CliRunner, req: RunRequest, opts: HostOptions): Runne
             error = { kind: 'timeout', message: `stopped after ${Math.round(req.timeoutMs / 60_000)} min` };
         } else if (stopped || req.signal?.aborted) {
             error = { kind: 'stopped', message: 'stopped' };
-        } else if (code === 127 && !tail.trim()) {
-            error = { kind: 'other', message: `${adapter.id} could not be started (is it installed and on PATH?)` };
+        } else if (code === 127 && !reported && (!tail.trim() || /not found|could not be started/i.test(tail))) {
+            error = {
+                kind: 'missing_cli',
+                message: `${adapter.id} could not be started (is it installed and on PATH?)`,
+            };
         } else if (code !== 0 || reported) {
             error = reported ??
                 adapter.classifyFailure?.(tail) ??

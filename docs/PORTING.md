@@ -17,7 +17,7 @@ and aroom is archived.
 | `pipeline.py` | `packages/core/pipeline` | Brief → research → build → checks → verify → fix → integration gate → merge → push |
 | `async_loop.py` | `packages/core/scheduler` | Builder and verifier pools, serialized merge queue, reboot recovery |
 | `supervisor.py` | `packages/core/supervisor` | Stall detection, model rotation, requeue/block; later heartbeats and budgets |
-| `diagnose.py` | `packages/core/diagnose` | Plain-language problem + evidence + fix |
+| `diagnose.py` | `packages/core/src/services/diagnosis.ts` | Plain-language problem + evidence + fix |
 | `activity.py` | `activity` table | |
 | `chat.py` | `packages/core/chat` | Per-project agent chat; later chat with any agent |
 | `sessions.py` | `adapters/runners/claude` (session discovery) | Read-only view of Claude sessions Akoso did not start |
@@ -70,6 +70,10 @@ Each was a real bug fix in aroom; each needs a test in the port.
   instead of polling every few seconds. They fall back to polling if it drops.
 - Order within a board column is the order agents take work in: dragging a
   card up the To do column makes it next.
+- Diagnosis stores the last push result in `<data>/runs/<project>/push.json` and
+  the supervisor's block reason on the issue (`blocked_reason` / `blocked_at`),
+  instead of `<repo>/.agent/push.json` and `<repo>/.agent/blocked.json`. A missing
+  agent CLI is classified as its own runner error kind (`missing_cli`).
 - Run artifacts (brief, logs, events, diff, verify.md) live in
   `<data>/runs/<project>/<task>/<run id>` instead of `<repo>/.agent/runs/<task>`,
   so each attempt keeps its own folder and the repo stays clean. Run state is

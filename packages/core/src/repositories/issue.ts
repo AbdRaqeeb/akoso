@@ -41,6 +41,8 @@ interface Row {
     locked_at: string | null;
     labels: string | null;
     blocked_by: string | null;
+    blocked_reason: string | null;
+    blocked_at: string | null;
     created_at: string;
     updated_at: string;
     closed_at: string | null;
@@ -75,6 +77,8 @@ function toIssue(row: Row): Issue {
         lockedAt: row.locked_at,
         labels: split(row.labels),
         blockedBy: split(row.blocked_by).sort(),
+        blockedReason: row.blocked_reason ?? null,
+        blockedAt: row.blocked_at ?? null,
         createdAt: row.created_at,
         updatedAt: row.updated_at,
         closedAt: row.closed_at,
@@ -292,7 +296,13 @@ export function newIssueRepository({ DB }: IssueStore): IssueRepository {
                     set('locked_by', null);
                     set('locked_at', null);
                 }
+                if (status !== 'blocked' && patch.blockedReason === undefined) {
+                    set('blocked_reason', null);
+                    set('blocked_at', null);
+                }
             }
+            if (patch.blockedReason !== undefined) set('blocked_reason', patch.blockedReason);
+            if (patch.blockedAt !== undefined) set('blocked_at', patch.blockedAt);
             if (actor !== undefined) set('updated_by', actor);
             if (sets.length) {
                 set('updated_at', nowIso());
@@ -394,7 +404,7 @@ export function newIssueRepository({ DB }: IssueStore): IssueRepository {
             if (issue.lockedBy && issue.lockedBy !== owner && !isStale(issue.lockedBy)) return null;
             const now = nowIso();
             db.run(
-                "UPDATE issues SET locked_by = ?, locked_at = ?, status = 'in_progress', updated_by = COALESCE(?, updated_by), updated_at = ? WHERE id = ?",
+                "UPDATE issues SET locked_by = ?, locked_at = ?, status = 'in_progress', blocked_reason = NULL, blocked_at = NULL, updated_by = COALESCE(?, updated_by), updated_at = ? WHERE id = ?",
                 [owner, now, actor ?? null, now, issue.id]
             );
             return { before: issue, after: require(project, key) };
@@ -414,7 +424,7 @@ export function newIssueRepository({ DB }: IssueStore): IssueRepository {
             if (!next) return null;
             const now = nowIso();
             db.run(
-                "UPDATE issues SET locked_by = ?, locked_at = ?, status = 'in_progress', updated_by = COALESCE(?, updated_by), updated_at = ? WHERE id = ?",
+                "UPDATE issues SET locked_by = ?, locked_at = ?, status = 'in_progress', blocked_reason = NULL, blocked_at = NULL, updated_by = COALESCE(?, updated_by), updated_at = ? WHERE id = ?",
                 [owner, now, actor ?? null, now, next.id]
             );
             return { before: next, after: require(project, next.key) };

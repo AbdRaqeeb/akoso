@@ -299,6 +299,14 @@ export const MIGRATIONS: Migration[] = [
         ALTER TABLE activity ADD COLUMN actor TEXT REFERENCES "user"(id) ON DELETE SET NULL;
         `,
     },
+    {
+        version: 4,
+        sql: `
+        -- Why the scheduler stopped retrying a task (null when it was never blocked).
+        ALTER TABLE issues ADD COLUMN blocked_reason TEXT;
+        ALTER TABLE issues ADD COLUMN blocked_at TEXT;
+        `,
+    },
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.at(-1)?.version ?? 0;

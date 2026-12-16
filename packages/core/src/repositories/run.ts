@@ -92,6 +92,17 @@ export function newRunRepository({ DB }: RunStore): RunRepository {
         return (db.query(sql).all(...args, filter.limit ?? 100) as RunRow[]).map(toRun);
     }
 
+    function latestPerTask(project: string): Run[] {
+        const rows = db
+            .query(
+                `SELECT * FROM runs
+                 WHERE project = ? AND id = (SELECT MAX(id) FROM runs WHERE project = runs.project AND task = runs.task)
+                 ORDER BY task`
+            )
+            .all(project) as RunRow[];
+        return rows.map(toRun);
+    }
+
     function update(id: number, patch: RunUpdate): Run {
         return writeTx(db, () => {
             const run = get(id);
@@ -113,5 +124,5 @@ export function newRunRepository({ DB }: RunStore): RunRepository {
         });
     }
 
-    return { create, get, list, update };
+    return { create, get, list, latestPerTask, update };
 }

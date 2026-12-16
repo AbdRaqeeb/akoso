@@ -20,6 +20,7 @@ import type { Run } from '../types/run';
 import type { Scheduler, SchedulerLoader, SchedulerOptions } from '../types/scheduler';
 import { newIssueServiceFromDb } from './issue';
 import { ACTIVE_STATES, ISSUE_STATUS_FOR, isTransient, mergeTask, runTask, verifyTask, worktreeFor } from './pipeline';
+import { recordPushState } from './push-state';
 
 type LaneKind = 'builder' | 'verifier' | 'merge';
 type Overrides = NonNullable<RunTaskOptions['overrides']>;
@@ -250,6 +251,11 @@ export function newScheduler(load: SchedulerLoader, opts: SchedulerOptions = {})
             const lastActivity = Math.max(lane.startedAt, newestMtime(runActivityPaths(run)));
             if (nowMs - lastActivity > stallMs) {
                 lane.stalled = true;
+                if (run) {
+                    newRunRepository({ DB: ctx.db }).update(run.id, {
+                        data: { stalled: true, stalled_at: nowIso(new Date(nowMs)) },
+                    });
+                }
                 lane.controller.abort();
                 did = true;
             }
@@ -450,9 +456,9 @@ export function newScheduler(load: SchedulerLoader, opts: SchedulerOptions = {})
             if (retryAt !== null && retryAt * 1000 > nowMs) continue;
             const attempts = Number(run.data.requeue_count ?? 0);
             const worktree = run.worktree || worktreeFor(ctx.project, run.task);
+            const previous = String(run.data.issues ?? run.data.error ?? '').trim();
             if (attempts < limit && worktreeExists(ctx.project.repo, worktree)) {
                 const note = `Automatic retry ${attempts + 1}/${limit} after \`${run.state}\`. Read the findings, keep useful work, finish the task and commit.`;
-                const previous = String(run.data.issues ?? run.data.error ?? '').trim();
                 const issuesText = previous ? `${note}\n\n${previous}` : note;
                 updateRun(
                     ctx,
@@ -478,11 +484,27 @@ export function newScheduler(load: SchedulerLoader, opts: SchedulerOptions = {})
                 );
                 did = true;
             } else {
+                const at = nowIso(new Date(nowMs));
+                const reason =
+                    attempts >= limit
+                        ? `automatic retries exhausted after ${attempts} attempt(s)${previous ? `: ${previous}` : ''}`
+                        : `no worktree left to resume${previous ? `: ${previous}` : ''}`;
                 const runs = newRunRepository({ DB: ctx.db });
-                runs.update(run.id, { data: { gave_up: true } });
+                runs.update(run.id, {
+                    data: { gave_up: true, gave_up_at: at, gave_up_reason: reason.slice(0, 1000) },
+                });
                 const issue = issues.get(ctx.project.project, run.task);
-                if (issue && issue.status !== 'blocked' && issue.status !== 'done' && issue.status !== 'cancelled') {
-                    issues.setStatus(ctx.project.project, run.task, 'blocked');
+                if (issue && issue.status !== 'done' && issue.status !== 'cancelled') {
+                    issues.update(
+                        ctx.project.project,
+                        run.task,
+                        {
+                            ...(issue.status !== 'blocked' ? { status: 'blocked' as const } : {}),
+                            blockedReason: reason.slice(0, 1000),
+                            blockedAt: at,
+                        },
+                        undefined
+                    );
                 }
                 did = true;
             }
@@ -627,6 +649,7 @@ export function newScheduler(load: SchedulerLoader, opts: SchedulerOptions = {})
             branch: ctx.project.push.branch || ctx.project.base_branch,
             noVerify: ctx.project.push.no_verify,
         });
+        recordPushState(runsRootOf(ctx), result);
         if (!result.ok) ctx.log?.(`push failed: ${String(result.error ?? '').slice(0, 200)}`);
         return result.pushed;
     }
@@ -684,7 +707,7 @@ export function newScheduler(load: SchedulerLoader, opts: SchedulerOptions = {})
         runs.update(run.id, {
             state,
             step,
-            data: { pid: null, ...data },
+            data: { pid: null, stalled: null, stalled_at: null, ...data },
             finished: opts.finished === true,
         });
         if (opts.finished === false) {
