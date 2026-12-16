@@ -2,9 +2,11 @@
  * Named agent files: `.akoso/agents/<name>.md`.
  *
  * Each file has a small YAML-like frontmatter block (`role`, `runner`, `model`,
- * `skills[]`, optional `manager` and `timeout_min`) and a body of instructions
- * that is added to every prompt for that agent. The parser is intentionally
- * tiny and strict so typos get a clear error instead of being ignored.
+ * `skills[]`, optional `manager` and `timeout_min`, plus the optional heartbeat
+ * settings `heartbeat` every N minutes and `wake_on: [assigned, commented, approved]`)
+ * and a body of instructions that is added to every prompt for that agent. The
+ * parser is intentionally tiny and strict so typos get a clear error instead of
+ * being ignored.
  */
 
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
@@ -18,8 +20,10 @@ export const DEFAULT_AGENT_NAMES = ['builder', 'verifier', 'researcher', 'lead']
 export type DefaultAgentName = (typeof DEFAULT_AGENT_NAMES)[number];
 
 const NAME = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
-const AGENT_KEYS = new Set(['role', 'runner', 'model', 'skills', 'manager', 'timeout_min']);
+const AGENT_KEYS = new Set(['role', 'runner', 'model', 'skills', 'manager', 'timeout_min', 'heartbeat', 'wake_on']);
 const DEFAULT_TIMEOUT_MIN = 45;
+export const WAKE_TRIGGERS = ['assigned', 'commented', 'approved'] as const;
+export type WakeTrigger = (typeof WAKE_TRIGGERS)[number];
 
 export interface AgentFile {
     name: string;
@@ -29,6 +33,8 @@ export interface AgentFile {
     skills: string[];
     manager: string | null;
     timeout_min: number;
+    heartbeat_min: number;
+    wake_triggers: WakeTrigger[];
     instructions: string;
     file: string;
 }
@@ -40,6 +46,8 @@ export interface AgentFileInput {
     skills: string[];
     manager: string | null;
     timeout_min: number;
+    heartbeat_min?: number;
+    wake_triggers?: WakeTrigger[];
     instructions: string;
 }
 
@@ -104,6 +112,19 @@ function parseNullableString(value: string): string | null {
     return text;
 }
 
+function parseWakeTriggers(value: string | string[], source: string): WakeTrigger[] {
+    const raw = Array.isArray(value) ? value : parseInlineList(value, source, 'wake_on');
+    const out: WakeTrigger[] = [];
+    for (const item of raw) {
+        const trigger = item.trim().toLowerCase();
+        if (!(WAKE_TRIGGERS as readonly string[]).includes(trigger)) {
+            throw configError(`${source}: wake_on entries must be one of ${WAKE_TRIGGERS.join(', ')} (got "${item}")`);
+        }
+        if (!out.includes(trigger as WakeTrigger)) out.push(trigger as WakeTrigger);
+    }
+    return out;
+}
+
 /** Parse an agent markdown file's text. `source` is used in error messages. */
 export function parseAgentText(text: string, name: string, source = `.akoso/agents/${name}.md`): AgentFile {
     if (!NAME.test(name)) {
@@ -141,12 +162,12 @@ export function parseAgentText(text: string, name: string, source = `.akoso/agen
         const key = line.slice(0, colon).trim();
         if (!AGENT_KEYS.has(key)) {
             throw configError(
-                `${source}: line ${i + 2}: unknown frontmatter key "${key}" (allowed: role, runner, model, skills, manager, timeout_min)`
+                `${source}: line ${i + 2}: unknown frontmatter key "${key}" (allowed: role, runner, model, skills, manager, timeout_min, heartbeat, wake_on)`
             );
         }
         if (values.has(key)) throw configError(`${source}: line ${i + 2}: duplicate key "${key}"`);
         const rest = line.slice(colon + 1).trim();
-        if (key === 'skills' && rest === '') {
+        if ((key === 'skills' || key === 'wake_on') && rest === '') {
             const items: string[] = [];
             let j = i + 1;
             for (; j < frontmatter.length; j++) {
@@ -154,10 +175,10 @@ export function parseAgentText(text: string, name: string, source = `.akoso/agen
                 if (!itemLine || itemLine.startsWith('#')) continue;
                 if (!itemLine.startsWith('-')) break;
                 const item = unquote(itemLine.slice(1)).trim();
-                if (!item) throw configError(`${source}: line ${j + 2}: empty skills entry`);
+                if (!item) throw configError(`${source}: line ${j + 2}: empty ${key} entry`);
                 items.push(item);
             }
-            values.set('skills', items);
+            values.set(key, items);
             i = j - 1;
             continue;
         }
@@ -187,6 +208,21 @@ export function parseAgentText(text: string, name: string, source = `.akoso/agen
         }
         timeoutMin = parsed;
     }
+    let heartbeatMin = 0;
+    const heartbeatRaw = values.get('heartbeat');
+    if (heartbeatRaw !== undefined) {
+        const text = unquote(String(heartbeatRaw)).trim().toLowerCase();
+        if (text === 'off' || text === 'false') heartbeatMin = 0;
+        else {
+            const parsed = Number(text);
+            if (!Number.isInteger(parsed) || parsed < 0) {
+                throw configError(`${source}: heartbeat must be 0 (off) or a positive whole number of minutes`);
+            }
+            heartbeatMin = parsed;
+        }
+    }
+    const wakeRaw = values.get('wake_on');
+    const wakeTriggers = wakeRaw === undefined ? [] : parseWakeTriggers(wakeRaw, source);
     return {
         name,
         role,
@@ -195,6 +231,8 @@ export function parseAgentText(text: string, name: string, source = `.akoso/agen
         skills,
         manager,
         timeout_min: timeoutMin,
+        heartbeat_min: heartbeatMin,
+        wake_triggers: wakeTriggers,
         instructions,
         file: source,
     };
@@ -262,7 +300,10 @@ export function formatAgentFile(agent: AgentFileInput): string {
         `skills: [${agent.skills.map(yamlString).join(', ')}]`,
     ];
     if (agent.manager) lines.push(`manager: ${yamlString(agent.manager)}`);
-    lines.push(`timeout_min: ${agent.timeout_min}`, '---', '');
+    lines.push(`timeout_min: ${agent.timeout_min}`);
+    if (agent.heartbeat_min && agent.heartbeat_min > 0) lines.push(`heartbeat: ${agent.heartbeat_min}`);
+    if (agent.wake_triggers?.length) lines.push(`wake_on: [${agent.wake_triggers.map(yamlString).join(', ')}]`);
+    lines.push('---', '');
     const body = agent.instructions.trim();
     lines.push(body ? `${body}\n` : '');
     return lines.join('\n');
@@ -324,6 +365,8 @@ export function updateAgentFileSpec(
         skills: chosen.skills,
         manager: chosen.manager,
         timeout_min: changes.timeout_min ?? chosen.timeout_min,
+        heartbeat_min: chosen.heartbeat_min,
+        wake_triggers: chosen.wake_triggers,
         instructions: chosen.instructions,
     };
     writeFileSync(join(repo, AGENTS_DIR, `${chosen.name}.md`), formatAgentFile(updated));

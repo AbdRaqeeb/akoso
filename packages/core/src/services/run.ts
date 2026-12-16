@@ -101,7 +101,7 @@ export async function runAgentSession(db: Database, s: AgentSessionInput): Promi
         AKOSO_WORKTREE: s.cwd,
         AKOSO_RUN_DIR: s.artifactDir,
         AKOSO_ROLE: s.role,
-        AKOSO_AGENT: s.role,
+        AKOSO_AGENT: s.agent ?? s.role,
         ...s.env,
     };
     const handle = startRun(

@@ -22,6 +22,8 @@ function summary(agent: Agent): string {
         agent.paused ? 'paused' : 'active',
         agent.manager ? `manager ${agent.manager}` : '',
         agent.skills.length ? `skills ${agent.skills.join(', ')}` : '',
+        agent.heartbeatMin > 0 ? `heartbeat ${agent.heartbeatMin}m` : '',
+        agent.wakeTriggers.length ? `wake_on ${agent.wakeTriggers.join(',')}` : '',
         `(${origin(agent)})`,
     ];
     return bits.filter(Boolean).join('  ');
@@ -37,6 +39,9 @@ function showLines(agent: Agent): string[] {
         `  paused       ${agent.paused ? 'yes' : 'no'}`,
         `  manager      ${agent.manager ?? '(none)'}`,
         `  skills       ${agent.skills.length ? agent.skills.join(', ') : '(none)'}`,
+        `  heartbeat    ${agent.heartbeatMin > 0 ? `every ${agent.heartbeatMin} min` : '(off)'}`,
+        `  wake_on      ${agent.wakeTriggers.length ? agent.wakeTriggers.join(', ') : '(none)'}`,
+        `  last_wake    ${agent.lastWakeAt ?? '(never)'}`,
         `  source       ${origin(agent)}`,
         '',
         'Instructions:',

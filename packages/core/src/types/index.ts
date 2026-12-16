@@ -11,6 +11,7 @@ export * from './diagnosis';
 export * from './errors';
 export * from './events';
 export * from './goal';
+export * from './heartbeat';
 export * from './issue';
 export * from './maintenance';
 export * from './pipeline';

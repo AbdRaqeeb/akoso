@@ -129,6 +129,34 @@ describe('agent sync service', () => {
         expect(() => agents.setPaused(scope(), 'ghost', true)).toThrow(/no agent ghost/);
     });
 
+    test('syncs heartbeat and wake_on fields from agent files and defaults them off', () => {
+        writeAgent(repo, 'scout', {
+            role: 'researcher',
+            runner: 'mock',
+            model: '',
+            skills: [],
+            manager: null,
+            timeout_min: 10,
+            heartbeat_min: 15,
+            wake_triggers: ['assigned', 'commented'],
+            instructions: 'Watch.',
+        });
+        const agents = service();
+        const scout = agents.get(scope(), 'scout');
+        expect(scout).toMatchObject({
+            name: 'scout',
+            heartbeatMin: 15,
+            wakeTriggers: ['assigned', 'commented'],
+            lastHeartbeatAt: null,
+            lastWakeAt: null,
+            lastCommentId: 0,
+            lastApprovalId: 0,
+            lastAssignedIds: [],
+        });
+        expect(agents.get(scope(), 'builder')).toMatchObject({ heartbeatMin: 0, wakeTriggers: [] });
+        expect(agents.get(scope(), 'scout')?.heartbeatMin).toBe(15);
+    });
+
     test('legacy config agents still appear and files take precedence', () => {
         const legacy = makeRepo('legacy', {
             '.akoso/config.json': JSON.stringify({

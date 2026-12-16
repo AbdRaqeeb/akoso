@@ -8,6 +8,8 @@ interface RunRow {
     id: number;
     project: string;
     task: string;
+    kind: string;
+    agent: string | null;
     issue_id: number | null;
     created_by: string | null;
     state: string;
@@ -26,6 +28,8 @@ const toRun = (r: RunRow): Run => ({
     id: r.id,
     project: r.project,
     task: r.task,
+    kind: r.kind ?? 'task',
+    agent: r.agent ?? null,
     issueId: r.issue_id,
     createdBy: r.created_by ?? null,
     state: r.state,
@@ -47,12 +51,14 @@ export function newRunRepository({ DB }: RunStore): RunRepository {
         const now = nowIso();
         const row = db
             .query(
-                `INSERT INTO runs (project, task, issue_id, created_by, state, step, branch, worktree, artifact_dir, cost_usd, data, started_at, updated_at, finished_at)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING *`
+                `INSERT INTO runs (project, task, kind, agent, issue_id, created_by, state, step, branch, worktree, artifact_dir, cost_usd, data, started_at, updated_at, finished_at)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING *`
             )
             .get(
                 input.project,
                 input.task,
+                input.kind ?? 'task',
+                input.agent ?? null,
                 input.issueId ?? null,
                 input.createdBy ?? null,
                 input.state,
@@ -74,7 +80,16 @@ export function newRunRepository({ DB }: RunStore): RunRepository {
         return row ? toRun(row) : undefined;
     }
 
-    function list(filter: { project?: string; projects?: string[]; task?: string; limit?: number } = {}): Run[] {
+    function list(
+        filter: {
+            project?: string;
+            projects?: string[];
+            task?: string;
+            kind?: string;
+            agent?: string;
+            limit?: number;
+        } = {}
+    ): Run[] {
         const where: string[] = [];
         const args: (string | number)[] = [];
         if (filter.project) {
@@ -90,6 +105,14 @@ export function newRunRepository({ DB }: RunStore): RunRepository {
             where.push('task = ?');
             args.push(filter.task);
         }
+        if (filter.kind) {
+            where.push('kind = ?');
+            args.push(filter.kind);
+        }
+        if (filter.agent) {
+            where.push('agent = ?');
+            args.push(filter.agent);
+        }
         const sql = `SELECT * FROM runs ${where.length ? `WHERE ${where.join(' AND ')}` : ''} ORDER BY id DESC LIMIT ?`;
         return (db.query(sql).all(...args, filter.limit ?? 100) as RunRow[]).map(toRun);
     }
@@ -103,10 +126,30 @@ export function newRunRepository({ DB }: RunStore): RunRepository {
         const rows = db
             .query(
                 `SELECT * FROM runs
-                 WHERE project = ? AND id = (SELECT MAX(id) FROM runs WHERE project = runs.project AND task = runs.task)
+                 WHERE project = ? AND kind = 'task'
+                   AND id = (SELECT MAX(id) FROM runs WHERE project = runs.project AND task = runs.task AND kind = 'task')
                  ORDER BY task`
             )
             .all(project) as RunRow[];
+        return rows.map(toRun);
+    }
+
+    function activeHeartbeats(agent?: string): Run[] {
+        const rows = agent
+            ? (db
+                  .query(
+                      `SELECT * FROM runs
+                       WHERE kind = 'heartbeat' AND agent = ? AND state NOT IN ('done','failed','stopped')
+                       ORDER BY id`
+                  )
+                  .all(agent) as RunRow[])
+            : (db
+                  .query(
+                      `SELECT * FROM runs
+                       WHERE kind = 'heartbeat' AND state NOT IN ('done','failed','stopped')
+                       ORDER BY id`
+                  )
+                  .all() as RunRow[]);
         return rows.map(toRun);
     }
 
@@ -175,5 +218,5 @@ export function newRunRepository({ DB }: RunStore): RunRepository {
         return get(id) as Run;
     }
 
-    return { create, get, list, listAll, latestPerTask, update, updateIfState, replaceHistory };
+    return { create, get, list, listAll, latestPerTask, activeHeartbeats, update, updateIfState, replaceHistory };
 }

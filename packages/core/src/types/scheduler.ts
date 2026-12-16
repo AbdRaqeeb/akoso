@@ -1,3 +1,5 @@
+import type { ResolvedProject } from '@akoso/config';
+import type { Agent } from './agent';
 import type { PipelineContext } from './pipeline';
 
 export interface SchedulerOptions {
@@ -8,6 +10,10 @@ export interface SchedulerOptions {
     stallMs?: number;
     /** Clock in milliseconds (tests can advance it). */
     now?: () => number | Date;
+    /** Max heartbeats started per tick per project (default 1, so builders are never starved). */
+    heartbeatsPerTick?: number;
+    /** T25 hook: return true to skip an agent that is over budget (default never over budget). */
+    overBudget?: (agent: Agent, project: ResolvedProject) => boolean;
 }
 
 export interface Scheduler {

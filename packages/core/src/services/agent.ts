@@ -28,6 +28,8 @@ export function newAgentService(input: AgentServiceInput): AgentService {
                 skills: file.skills,
                 manager: file.manager,
                 timeoutMin: file.timeout_min,
+                heartbeatMin: file.heartbeat_min,
+                wakeTriggers: file.wake_triggers,
                 instructions: file.instructions,
                 source: 'file',
             });
@@ -44,6 +46,8 @@ export function newAgentService(input: AgentServiceInput): AgentService {
                 skills: [],
                 manager: null,
                 timeoutMin: spec.timeout_min,
+                heartbeatMin: 0,
+                wakeTriggers: [],
                 instructions: '',
                 source: 'config',
             });

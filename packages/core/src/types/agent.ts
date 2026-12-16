@@ -1,5 +1,8 @@
-/** Named agents: synced project agents and their pause state. */
+/** Named agents: synced project agents, their pause state and heartbeat wake markers. */
 
+import type { WakeTrigger } from '@akoso/config';
+
+export type { WakeTrigger };
 export type AgentSource = 'file' | 'config';
 
 export interface Agent {
@@ -11,9 +14,19 @@ export interface Agent {
     skills: string[];
     manager: string | null;
     timeoutMin: number;
+    /** Whole minutes between periodic heartbeats; 0 means off. */
+    heartbeatMin: number;
+    /** Events that wake the agent even between heartbeats. */
+    wakeTriggers: WakeTrigger[];
     instructions: string;
     paused: boolean;
     source: AgentSource;
+    /** Runtime markers used by the scheduler to fire each wake once. */
+    lastHeartbeatAt: string | null;
+    lastWakeAt: string | null;
+    lastCommentId: number;
+    lastApprovalId: number;
+    lastAssignedIds: number[];
     createdAt: string;
     updatedAt: string;
 }
@@ -26,8 +39,24 @@ export interface AgentSyncInput {
     skills: string[];
     manager: string | null;
     timeoutMin: number;
+    heartbeatMin: number;
+    wakeTriggers: WakeTrigger[];
     instructions: string;
     source: AgentSource;
+}
+
+/** The wake markers copied on and off an agent row. */
+export interface AgentWakeState {
+    lastHeartbeatAt: string | null;
+    lastWakeAt: string | null;
+    lastCommentId: number;
+    lastApprovalId: number;
+    lastAssignedIds: number[];
+}
+
+export interface AgentWakeClaim {
+    expected: AgentWakeState;
+    next: AgentWakeState;
 }
 
 export interface AgentProject {
@@ -42,7 +71,12 @@ export interface AgentRepository {
     get(project: string, name: string): Agent | null;
     upsert(project: string, input: AgentSyncInput): Agent;
     setPaused(project: string, name: string, paused: boolean): Agent | null;
-    /** Replace the project's agents with `inputs`, preserving paused flags on existing rows. */
+    /**
+     * Advance wake markers only if they still match `expected` and the agent is
+     * not paused. Returns false when another scheduler claimed the same wake.
+     */
+    markWoken(project: string, name: string, claim: AgentWakeClaim): boolean;
+    /** Replace the project's agents with `inputs`, preserving paused flags and wake markers on existing rows. */
     sync(project: string, inputs: AgentSyncInput[]): Agent[];
 }
 

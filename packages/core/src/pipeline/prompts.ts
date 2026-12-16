@@ -302,3 +302,49 @@ Rules:
   \`#1\`, or an existing issue key in this project.
 - Break the goal into small, independently verifiable tasks. Do not include
   the \`draft\` label; Akoso adds it.`;
+
+export interface HeartbeatValues {
+    AGENT: string | number;
+    DECISIONS: string | number;
+    NEW_COMMENTS: string | number;
+    OPEN_ISSUES: string | number;
+    PROJECT: string | number;
+    REASONS: string | number;
+    REPO: string | number;
+    ROLE: string | number;
+}
+
+/**
+ * Short wake prompt for a named agent heartbeat (T23). It lists open assigned
+ * issues, new comments and decisions since the last wake; the agent may act
+ * through the Akoso agent tools (at least `issue new` works without a task).
+ */
+export const heartbeatPrompt = (
+    v: HeartbeatValues
+): string => `You are the **${v.AGENT}** agent (role ${v.ROLE}) in Akoso for project **${v.PROJECT}**. This is a heartbeat wake.
+
+Why now: ${v.REASONS}
+
+You are in the project's main checkout \`${v.REPO}\`. Heartbeat runs are not tied to a single task; keep any work small and in scope, and do not create worktrees or branches.
+
+## Open assigned issues
+
+${v.OPEN_ISSUES}
+
+## New comments since last wake
+
+${v.NEW_COMMENTS}
+
+## Recent decisions
+
+${v.DECISIONS}
+
+## What to do
+
+Review the items above and act on what needs action. You can use the Akoso agent tools from this run (\`AKOSO_PROJECT\` and \`AKOSO_RUN_ID\` are set):
+
+- \`akoso agent issue new "title" --body "..." [--label L] [--blocks KEY]\` — file a follow-up issue.
+- To comment on or block a specific issue, prefix the tool call with \`AKOSO_TASK=KEY\`, for example \`AKOSO_TASK=T-1 akoso agent comment "note"\` or \`AKOSO_TASK=T-1 akoso agent block T-2\`.
+
+If nothing needs action, say so briefly and stop.
+`;

@@ -1,7 +1,15 @@
 /** Agent SQL: the `agents` table, one row per project + agent name. SQL only. */
 
 import { dumps, loads, nowIso } from '@akoso/shared';
-import type { Agent, AgentRepository, AgentSource, AgentStore, AgentSyncInput } from '../types/agent';
+import type {
+    Agent,
+    AgentRepository,
+    AgentSource,
+    AgentStore,
+    AgentSyncInput,
+    AgentWakeClaim,
+    WakeTrigger,
+} from '../types/agent';
 
 interface AgentRow {
     project: string;
@@ -12,9 +20,16 @@ interface AgentRow {
     skills: string;
     manager: string | null;
     timeout_min: number;
+    heartbeat_min: number;
+    wake_triggers: string;
     instructions: string;
     paused: number;
     source: AgentSource;
+    last_heartbeat_at: string | null;
+    last_wake_at: string | null;
+    last_comment_id: number;
+    last_approval_id: number;
+    last_assigned_ids: string;
     created_at: string;
     updated_at: string;
 }
@@ -28,9 +43,16 @@ const toAgent = (row: AgentRow): Agent => ({
     skills: loads<string[]>(row.skills, []),
     manager: row.manager,
     timeoutMin: row.timeout_min,
+    heartbeatMin: row.heartbeat_min ?? 0,
+    wakeTriggers: loads<WakeTrigger[]>(row.wake_triggers, []),
     instructions: row.instructions,
     paused: Boolean(row.paused),
     source: row.source,
+    lastHeartbeatAt: row.last_heartbeat_at ?? null,
+    lastWakeAt: row.last_wake_at ?? null,
+    lastCommentId: row.last_comment_id ?? 0,
+    lastApprovalId: row.last_approval_id ?? 0,
+    lastAssignedIds: loads<number[]>(row.last_assigned_ids, []),
     createdAt: row.created_at,
     updatedAt: row.updated_at,
 });
@@ -43,6 +65,8 @@ function sameFields(row: AgentRow, input: AgentSyncInput): boolean {
         dumps(loads<string[]>(row.skills, [])) === dumps(input.skills) &&
         (row.manager ?? null) === (input.manager ?? null) &&
         row.timeout_min === input.timeoutMin &&
+        row.heartbeat_min === input.heartbeatMin &&
+        dumps(loads<WakeTrigger[]>(row.wake_triggers, [])) === dumps(input.wakeTriggers) &&
         row.instructions === input.instructions &&
         row.source === input.source
     );
@@ -67,9 +91,9 @@ export function newAgentRepository({ DB }: AgentStore): AgentRepository {
         const now = nowIso();
         db.run(
             `INSERT INTO agents (
-                project, name, role, runner, model, skills, manager, timeout_min, instructions,
-                paused, source, created_at, updated_at
-             ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?)
+                project, name, role, runner, model, skills, manager, timeout_min,
+                heartbeat_min, wake_triggers, instructions, paused, source, created_at, updated_at
+             ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?)
              ON CONFLICT(project, name) DO UPDATE SET
                 role = excluded.role,
                 runner = excluded.runner,
@@ -77,6 +101,8 @@ export function newAgentRepository({ DB }: AgentStore): AgentRepository {
                 skills = excluded.skills,
                 manager = excluded.manager,
                 timeout_min = excluded.timeout_min,
+                heartbeat_min = excluded.heartbeat_min,
+                wake_triggers = excluded.wake_triggers,
                 instructions = excluded.instructions,
                 source = excluded.source,
                 updated_at = excluded.updated_at`,
@@ -89,6 +115,8 @@ export function newAgentRepository({ DB }: AgentStore): AgentRepository {
                 dumps(input.skills),
                 input.manager ?? null,
                 input.timeoutMin,
+                input.heartbeatMin,
+                dumps(input.wakeTriggers),
                 input.instructions,
                 input.source,
                 now,
@@ -108,6 +136,34 @@ export function newAgentRepository({ DB }: AgentStore): AgentRepository {
         return result.changes > 0 ? get(project, name) : null;
     }
 
+    function markWoken(project: string, name: string, claim: AgentWakeClaim): boolean {
+        const expected = claim.expected;
+        const next = claim.next;
+        const result = db.run(
+            `UPDATE agents SET
+                last_heartbeat_at = ?, last_wake_at = ?, last_comment_id = ?,
+                last_approval_id = ?, last_assigned_ids = ?
+             WHERE project = ? AND name = ? AND paused = 0
+               AND last_heartbeat_at IS ? AND last_wake_at IS ?
+               AND last_comment_id = ? AND last_approval_id = ? AND last_assigned_ids = ?`,
+            [
+                next.lastHeartbeatAt,
+                next.lastWakeAt,
+                next.lastCommentId,
+                next.lastApprovalId,
+                dumps(next.lastAssignedIds),
+                project,
+                name,
+                expected.lastHeartbeatAt,
+                expected.lastWakeAt,
+                expected.lastCommentId,
+                expected.lastApprovalId,
+                dumps(expected.lastAssignedIds),
+            ]
+        );
+        return result.changes > 0;
+    }
+
     function sync(project: string, inputs: AgentSyncInput[]): Agent[] {
         const apply = db.transaction(() => {
             const existing = new Map(
@@ -123,9 +179,9 @@ export function newAgentRepository({ DB }: AgentStore): AgentRepository {
                 if (!row) {
                     db.run(
                         `INSERT INTO agents (
-                            project, name, role, runner, model, skills, manager, timeout_min, instructions,
-                            paused, source, created_at, updated_at
-                         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?)`,
+                            project, name, role, runner, model, skills, manager, timeout_min,
+                            heartbeat_min, wake_triggers, instructions, paused, source, created_at, updated_at
+                         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?)`,
                         [
                             project,
                             input.name,
@@ -135,6 +191,8 @@ export function newAgentRepository({ DB }: AgentStore): AgentRepository {
                             dumps(input.skills),
                             input.manager ?? null,
                             input.timeoutMin,
+                            input.heartbeatMin,
+                            dumps(input.wakeTriggers),
                             input.instructions,
                             input.source,
                             now,
@@ -145,7 +203,7 @@ export function newAgentRepository({ DB }: AgentStore): AgentRepository {
                     db.run(
                         `UPDATE agents SET
                             role = ?, runner = ?, model = ?, skills = ?, manager = ?, timeout_min = ?,
-                            instructions = ?, source = ?, updated_at = ?
+                            heartbeat_min = ?, wake_triggers = ?, instructions = ?, source = ?, updated_at = ?
                          WHERE project = ? AND name = ?`,
                         [
                             input.role,
@@ -154,6 +212,8 @@ export function newAgentRepository({ DB }: AgentStore): AgentRepository {
                             dumps(input.skills),
                             input.manager ?? null,
                             input.timeoutMin,
+                            input.heartbeatMin,
+                            dumps(input.wakeTriggers),
                             input.instructions,
                             input.source,
                             now,
@@ -171,5 +231,5 @@ export function newAgentRepository({ DB }: AgentStore): AgentRepository {
         return list(project);
     }
 
-    return { list, get, upsert, setPaused, sync };
+    return { list, get, upsert, setPaused, markWoken, sync };
 }

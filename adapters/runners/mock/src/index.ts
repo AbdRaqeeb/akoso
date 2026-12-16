@@ -7,6 +7,8 @@
  *   AKOSO_MOCK_FAIL_FIRST=1)
  * - researcher: writes AKOSO_RESEARCH_OUTPUT, or docs/research/mock-research.md
  * - lead (or AKOSO_MOCK_PLAN=1): replies with a deterministic JSON plan
+ * - heartbeat (T23): writes the wake prompt to `<artifactDir>/akoso-mock/<agent>.md`
+ *   (never touching the project checkout, since heartbeat runs have no task)
  * - AKOSO_MOCK_DELAY (seconds) slows every step, to watch the board move
  * - AKOSO_MOCK_ASK=1 makes the first builder turn ask a question and wait;
  *   the resumed turn (with resumeSession) finishes normally with the same session id
@@ -108,6 +110,14 @@ async function work(
             null,
             2
         );
+    } else if (req.role === 'heartbeat') {
+        const agent = req.env.AKOSO_AGENT?.trim() || 'heartbeat';
+        const rel = join('akoso-mock', `${slug(agent)}.md`);
+        const target = join(req.artifactDir, rel);
+        mkdirSync(dirname(target), { recursive: true });
+        writeFileSync(target, `# mock heartbeat for ${agent}\n\n${req.prompt}\n`);
+        emit({ type: 'tool_call', name: 'Write', summary: `Write ${rel}` });
+        finalText = `mock heartbeat finished (${agent})`;
     } else if (req.role === 'builder') {
         const rel = join('akoso-mock', `${slug(req.task)}.md`);
         mkdirSync(join(req.cwd, 'akoso-mock'), { recursive: true });

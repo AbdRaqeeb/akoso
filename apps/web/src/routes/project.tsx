@@ -32,20 +32,30 @@ const TAB_LABEL: Record<ProjectTab, string> = {
 };
 
 function RunRow({ run }: { run: Run }) {
-    return (
-        <a href={cardHref(run.project, run.task)} className='block px-5 py-3 hover:bg-sunken/60'>
+    const heartbeat = run.kind === 'heartbeat';
+    const body = (
+        <>
             <div className='flex items-center gap-2'>
                 <Badge tone={runTone(run.state)}>{RUN_STATE_LABEL[run.state] ?? run.state}</Badge>
-                <span className='font-mono text-[13px] text-ink'>{run.task}</span>
+                <span className='font-mono text-[13px] text-ink'>
+                    {heartbeat ? `heartbeat · ${run.agent ?? 'agent'}` : run.task}
+                </span>
                 <span className='truncate text-[13px] text-ink-2'>
                     {String(run.data.title ?? '')}
-                    {run.step && RUN_ACTIVE.has(run.state) ? ` · ${run.step}` : ''}
+                    {run.step && (RUN_ACTIVE.has(run.state) || heartbeat) ? ` · ${run.step}` : ''}
                 </span>
                 <span className='tnum ml-auto shrink-0 text-xs text-ink-3'>
                     {money(run.costUsd)} · {relativeTime(run.updatedAt)}
                 </span>
             </div>
             {RUN_ACTIVE.has(run.state) && <PipelineBar className='mt-2' run={pipelineOf(run)} />}
+        </>
+    );
+    return heartbeat ? (
+        <div className='block px-5 py-3'>{body}</div>
+    ) : (
+        <a href={cardHref(run.project, run.task)} className='block px-5 py-3 hover:bg-sunken/60'>
+            {body}
         </a>
     );
 }

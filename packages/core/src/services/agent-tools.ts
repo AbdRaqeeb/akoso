@@ -2,7 +2,9 @@
  * Agent tools (T17): the actions an agent can take from inside a run — file a
  * follow-up issue, comment on its own task, mark its task blocked by another
  * issue, or ask a person a question and pause the run. Shared by the CLI
- * (`akoso agent …`) and the MCP server (`akoso mcp`).
+ * (`akoso agent …`) and the MCP server (`akoso mcp`). Heartbeat runs (T23)
+ * have no task: `newIssue` works directly, while `comment`/`block` need
+ * AKOSO_TASK set to a target issue key.
  */
 
 import { appError, nowIso } from '@akoso/shared';
@@ -49,7 +51,6 @@ export function newAgentTools(opts: AgentToolsOptions): AgentTools {
 
     function context(): AgentContext {
         const project = required(env, 'AKOSO_PROJECT');
-        const task = required(env, 'AKOSO_TASK');
         const rawRunId = required(env, 'AKOSO_RUN_ID');
         const runId = Number(rawRunId);
         if (!Number.isInteger(runId) || runId <= 0) {
@@ -63,20 +64,52 @@ export function newAgentTools(opts: AgentToolsOptions): AgentTools {
                     'Agent tools only work from inside a run that Akoso recorded.'
             );
         }
-        if (run.project !== project || run.task !== task) {
-            throw appError(
-                'agent/no-context',
-                `run ${runId} belongs to ${run.project}/${run.task}, but the environment says ${project}/${task}. ` +
-                    'Check AKOSO_PROJECT, AKOSO_TASK and AKOSO_RUN_ID.'
-            );
+        const heartbeat = run.kind === 'heartbeat';
+        const envTask = env.AKOSO_TASK?.trim() ?? '';
+        let task: string;
+        if (heartbeat) {
+            task = envTask;
+            if (run.project !== project) {
+                throw appError(
+                    'agent/no-context',
+                    `run ${runId} belongs to ${run.project}, but the environment says ${project}. ` +
+                        'Check AKOSO_PROJECT and AKOSO_RUN_ID.'
+                );
+            }
+            if (task && !issues.get(project, task)) {
+                throw appError(
+                    'agent/no-context',
+                    `no issue ${task} in ${project} (AKOSO_TASK targets a heartbeat issue key).`
+                );
+            }
+        } else {
+            task = required(env, 'AKOSO_TASK');
+            if (run.project !== project || run.task !== task) {
+                throw appError(
+                    'agent/no-context',
+                    `run ${runId} belongs to ${run.project}/${run.task}, but the environment says ${project}/${task}. ` +
+                        'Check AKOSO_PROJECT, AKOSO_TASK and AKOSO_RUN_ID.'
+                );
+            }
         }
-        const issue = issues.get(project, task);
+        const issue = task ? issues.get(project, task) : null;
         const agent =
             env.AKOSO_AGENT?.trim() ||
+            (heartbeat ? run.agent?.trim() || '' : '') ||
             issue?.assignee?.trim() ||
             (typeof run.data.agent === 'string' ? run.data.agent.trim() : '') ||
             'agent';
         return { project, task, runId, agent, run };
+    }
+
+    function requireTask(ctx: AgentContext, action: string): string {
+        if (!ctx.task) {
+            throw appError(
+                'agent/no-task',
+                `this heartbeat run has no task; set AKOSO_TASK to an issue key to ${action}, or use issue new`
+            );
+        }
+        return ctx.task;
     }
 
     function record(ctx: AgentContext, kind: string, message: string, task = ctx.task, data?: Record<string, unknown>) {
@@ -116,9 +149,10 @@ export function newAgentTools(opts: AgentToolsOptions): AgentTools {
 
     function comment(text: string): Comment {
         const ctx = context();
+        const task = requireTask(ctx, 'comment');
         const body = (text ?? '').trim();
         if (!body) throw appError('agent/invalid', 'a comment needs text');
-        const made = issues.comment(ctx.project, ctx.task, {
+        const made = issues.comment(ctx.project, task, {
             author: ctx.agent,
             authorKind: 'agent',
             body,
@@ -130,18 +164,23 @@ export function newAgentTools(opts: AgentToolsOptions): AgentTools {
 
     function block(key: string): Issue {
         const ctx = context();
+        const task = requireTask(ctx, 'block');
         const blocker = (key ?? '').trim();
         if (!blocker) throw appError('agent/invalid', 'a blocker needs an issue key');
-        const updated = issues.addBlocker(ctx.project, ctx.task, blocker, ctx.agent);
-        record(ctx, 'issue.blocked', `${ctx.task} is blocked by ${blocker}`, ctx.task, { blocker });
+        const updated = issues.addBlocker(ctx.project, task, blocker, ctx.agent);
+        record(ctx, 'issue.blocked', `${task} is blocked by ${blocker}`, task, { blocker });
         return updated;
     }
 
     function ask(question: string): AgentAskResult {
         const ctx = context();
+        const task = requireTask(ctx, 'ask');
+        if (ctx.run.kind === 'heartbeat') {
+            throw appError('agent/invalid', 'ask is not available from a heartbeat run; file an issue with issue new');
+        }
         const text = (question ?? '').trim();
         if (!text) throw appError('agent/invalid', 'a question needs text');
-        const made = issues.comment(ctx.project, ctx.task, {
+        const made = issues.comment(ctx.project, task, {
             author: ctx.agent,
             authorKind: 'agent',
             body: text,
@@ -172,9 +211,9 @@ export function newAgentTools(opts: AgentToolsOptions): AgentTools {
             },
             finished: false,
         });
-        const issue = issues.get(ctx.project, ctx.task);
+        const issue = issues.get(ctx.project, task);
         if (issue && issue.status !== 'in_review' && issue.status !== 'done' && issue.status !== 'cancelled') {
-            issues.update(ctx.project, ctx.task, { status: 'in_review' }, ctx.agent);
+            issues.update(ctx.project, task, { status: 'in_review' }, ctx.agent);
         }
         if (before !== 'waiting') {
             void opts.bus?.emit({
@@ -186,7 +225,7 @@ export function newAgentTools(opts: AgentToolsOptions): AgentTools {
                 to: 'waiting',
             });
         }
-        record(ctx, 'run.waiting', `${ctx.agent} asked a question`, ctx.task, { question: text });
+        record(ctx, 'run.waiting', `${ctx.agent} asked a question`, task, { question: text });
         return { comment: made, run };
     }
 

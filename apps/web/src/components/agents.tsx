@@ -67,6 +67,20 @@ function AgentCard({
                     <dd className='min-w-0 truncate text-ink'>{agent.manager || 'None'}</dd>
                 </div>
                 <div className='flex min-w-0 gap-2'>
+                    <dt className='shrink-0 text-ink-3'>Heartbeat</dt>
+                    <dd className='text-ink'>{agent.heartbeatMin > 0 ? `Every ${agent.heartbeatMin} min` : 'Off'}</dd>
+                </div>
+                <div className='flex min-w-0 gap-2'>
+                    <dt className='shrink-0 text-ink-3'>Wake on</dt>
+                    <dd className='min-w-0 truncate text-ink'>
+                        {agent.wakeTriggers.length ? agent.wakeTriggers.join(', ') : 'None'}
+                    </dd>
+                </div>
+                <div className='flex min-w-0 gap-2'>
+                    <dt className='shrink-0 text-ink-3'>Last wake</dt>
+                    <dd className='min-w-0 truncate text-ink'>{agent.lastWakeAt ?? 'Never'}</dd>
+                </div>
+                <div className='flex min-w-0 gap-2'>
                     <dt className='shrink-0 text-ink-3'>Source</dt>
                     <dd className='min-w-0 truncate font-mono text-xs text-ink-2'>{sourceLabel(agent)}</dd>
                 </div>
@@ -120,7 +134,10 @@ export function AgentsTab({ project }: { project: string }) {
                 </div>
                 <p className='mt-1 text-sm text-ink-3'>
                     Agents live in <code className='font-mono text-xs'>.akoso/agents/&lt;name&gt;.md</code>. Their
-                    instructions are added to every prompt for that agent. Paused agents are marked in the picker.
+                    instructions are added to every prompt for that agent. Add{' '}
+                    <code className='font-mono text-xs'>heartbeat: N</code> (minutes) and/or{' '}
+                    <code className='font-mono text-xs'>wake_on: [assigned, commented, approved]</code> to let the
+                    scheduler wake them. Paused agents are marked in the picker.
                 </p>
             </section>
 

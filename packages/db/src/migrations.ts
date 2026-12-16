@@ -485,6 +485,29 @@ export const MIGRATIONS: Migration[] = [
         CREATE INDEX issues_goal ON issues(goal_id);
         `,
     },
+    {
+        version: 10,
+        sql: `
+        -- Heartbeats (T23): named agents can wake every N minutes and/or on
+        -- assigned, commented and approved events. Runtime wake markers live on
+        -- the agent row so triggers do not re-fire across restarts.
+        ALTER TABLE agents ADD COLUMN heartbeat_min INTEGER NOT NULL DEFAULT 0;
+        ALTER TABLE agents ADD COLUMN wake_triggers TEXT NOT NULL DEFAULT '[]';
+        ALTER TABLE agents ADD COLUMN last_heartbeat_at TEXT;
+        ALTER TABLE agents ADD COLUMN last_wake_at TEXT;
+        ALTER TABLE agents ADD COLUMN last_comment_id INTEGER NOT NULL DEFAULT 0;
+        ALTER TABLE agents ADD COLUMN last_approval_id INTEGER NOT NULL DEFAULT 0;
+        ALTER TABLE agents ADD COLUMN last_assigned_ids TEXT NOT NULL DEFAULT '[]';
+
+        -- Heartbeat runs are runs with kind 'heartbeat' and agent set to the
+        -- named agent; they are not tied to a task (task is empty). Existing
+        -- rows are task runs.
+        ALTER TABLE runs ADD COLUMN kind TEXT NOT NULL DEFAULT 'task';
+        ALTER TABLE runs ADD COLUMN agent TEXT;
+        CREATE INDEX runs_kind_state ON runs(kind, state);
+        CREATE INDEX runs_agent_kind ON runs(agent, kind, state);
+        `,
+    },
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.at(-1)?.version ?? 0;

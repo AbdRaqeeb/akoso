@@ -22,6 +22,7 @@ export * from './conflict';
 export * from './cost';
 export * from './diagnosis';
 export * from './goal';
+export * from './heartbeat';
 export * from './issue';
 export * from './maintenance';
 export * from './pipeline';

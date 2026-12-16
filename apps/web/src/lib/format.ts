@@ -132,4 +132,6 @@ export const RUN_STATE_LABEL: Record<string, string> = {
     waiting: 'Waiting for a reply',
     failed: 'Failed',
     stopped: 'Stopped',
+    running: 'Running',
+    done: 'Done',
 };

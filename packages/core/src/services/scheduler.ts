@@ -14,10 +14,12 @@ import { dataDir, newestMtime, nowIso, parseIso, pidAlive } from '@akoso/shared'
 import { lockIsStale } from '../repositories/issue';
 import { newRunRepository } from '../repositories/run';
 import { pipelineErrorKind } from '../types/errors';
+import type { HeartbeatDue } from '../types/heartbeat';
 import type { Issue } from '../types/issue';
 import type { PipelineContext, RunState, RunTaskOptions } from '../types/pipeline';
 import type { Run } from '../types/run';
 import type { Scheduler, SchedulerLoader, SchedulerOptions } from '../types/scheduler';
+import { newHeartbeatService } from './heartbeat';
 import { newIssueServiceFromDb } from './issue';
 import { ACTIVE_STATES, ISSUE_STATUS_FOR, isTransient, mergeTask, runTask, verifyTask, worktreeFor } from './pipeline';
 import { recordPushState } from './push-state';
@@ -33,6 +35,12 @@ interface Lane {
     startedAt: number;
     stalled: boolean;
     /** Settles when the lane's work has finished (never rejects). */
+    done?: Promise<void>;
+}
+
+interface HeartbeatLane {
+    key: string;
+    controller: AbortController;
     done?: Promise<void>;
 }
 
@@ -54,7 +62,7 @@ const runsRootOf = (ctx: PipelineContext) => ctx.runsRoot ?? join(dataDir(), 'ru
 function latestRuns(ctx: PipelineContext): Run[] {
     const runs = newRunRepository({ DB: ctx.db });
     const tasks = ctx.db
-        .query('SELECT DISTINCT task FROM runs WHERE project = ? ORDER BY task')
+        .query("SELECT DISTINCT task FROM runs WHERE project = ? AND kind = 'task' ORDER BY task")
         .all(ctx.project.project) as { task: string }[];
     const out: Run[] = [];
     for (const { task } of tasks) {
@@ -108,6 +116,7 @@ export function newScheduler(load: SchedulerLoader, opts: SchedulerOptions = {})
     const stallMs = opts.stallMs ?? 20 * 60 * 1000;
     const clock = opts.now ?? (() => Date.now());
     const lanes = new Map<string, Lane>();
+    const heartbeatLanes = new Map<string, HeartbeatLane>();
     const completions: Completion[] = [];
     let lastPushAt: number | undefined;
     let stopped = false;
@@ -141,6 +150,7 @@ export function newScheduler(load: SchedulerLoader, opts: SchedulerOptions = {})
     function stop(): void {
         stopped = true;
         for (const lane of lanes.values()) lane.controller.abort();
+        for (const lane of heartbeatLanes.values()) lane.controller.abort();
         wake();
     }
 
@@ -150,7 +160,7 @@ export function newScheduler(load: SchedulerLoader, opts: SchedulerOptions = {})
             const did = await tick();
             if (stopped) break;
             if (once) {
-                if (!did && lanes.size === 0 && completions.length === 0) break;
+                if (!did && lanes.size === 0 && heartbeatLanes.size === 0 && completions.length === 0) break;
                 if (!did) await wait(intervalMs);
             } else if (!did) {
                 await wait(intervalMs);
@@ -185,6 +195,7 @@ export function newScheduler(load: SchedulerLoader, opts: SchedulerOptions = {})
         if (await mergeOne(ctx, skip)) did = true;
         if (fillVerifiers(ctx, now, skip)) did = true;
         if (fillBuilders(ctx, now, skip)) did = true;
+        if (fireHeartbeats(ctx, now)) did = true;
         if (await maybePush(ctx, now)) did = true;
         return did;
     }
@@ -674,6 +685,53 @@ export function newScheduler(load: SchedulerLoader, opts: SchedulerOptions = {})
         return did;
     }
 
+    /** Start due heartbeats (T23) in background lanes, capped so task builders keep their slots. */
+    function fireHeartbeats(ctx: PipelineContext, nowMs: number): boolean {
+        const limit = Math.max(0, opts.heartbeatsPerTick ?? 1);
+        if (limit === 0) return false;
+        const service = newHeartbeatService({
+            db: ctx.db,
+            registry: ctx.registry,
+            bus: ctx.bus,
+            runsRoot: runsRootOf(ctx),
+            overBudget: opts.overBudget,
+        });
+        let due: HeartbeatDue[];
+        try {
+            due = service.due(ctx.project, nowMs);
+        } catch (error) {
+            const message = error instanceof Error ? error.message : String(error);
+            ctx.log?.(`heartbeat check failed: ${message}`);
+            return false;
+        }
+        let started = 0;
+        for (const candidate of due) {
+            if (started >= limit) break;
+            const key = `${ctx.project.project}\u0000${candidate.agent.name}`;
+            if (heartbeatLanes.has(key)) continue;
+            const claim = service.claim(candidate, nowMs);
+            if (!claim) continue;
+            started++;
+            const controller = new AbortController();
+            const lane: HeartbeatLane = { key, controller };
+            heartbeatLanes.set(key, lane);
+            ctx.log?.(`heartbeat ${claim.agent.name} started (${claim.reasons.join(', ')}) -> run ${claim.run.id}`);
+            lane.done = (async () => {
+                try {
+                    const finished = await service.execute(claim, { signal: controller.signal });
+                    ctx.log?.(`heartbeat ${claim.agent.name} finished: ${finished.state} (run ${finished.id})`);
+                } catch (error) {
+                    const message = error instanceof Error ? error.message : String(error);
+                    ctx.log?.(`heartbeat ${claim.agent.name} failed: ${message}`);
+                } finally {
+                    if (heartbeatLanes.get(key) === lane) heartbeatLanes.delete(key);
+                    wake();
+                }
+            })();
+        }
+        return started > 0;
+    }
+
     async function maybePush(ctx: PipelineContext, nowMs: number): Promise<boolean> {
         if (!ctx.project.push.enabled) return false;
         if (lastPushAt !== undefined && nowMs - lastPushAt < TWO_MINUTES) return false;
@@ -724,8 +782,9 @@ export function newScheduler(load: SchedulerLoader, opts: SchedulerOptions = {})
     /** Stop, and wait until every lane has let go of the database and its processes. */
     async function shutdown(): Promise<void> {
         const pending = [...lanes.values()].map((l) => l.done);
+        const heartbeats = [...heartbeatLanes.values()].map((l) => l.done);
         stop();
-        await Promise.all(pending);
+        await Promise.all([...pending, ...heartbeats]);
     }
 
     function updateRun(

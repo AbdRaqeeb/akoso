@@ -15,7 +15,12 @@ export interface RunEvent {
 export interface Run {
     id: number;
     project: string;
+    /** Task issue key, or empty for non-task runs such as heartbeats. */
     task: string;
+    /** `task` (default) or `heartbeat` (T23). */
+    kind: string;
+    /** Named agent for heartbeat runs. */
+    agent: string | null;
     issueId: number | null;
     createdBy: string | null;
     state: string;
@@ -33,6 +38,8 @@ export interface Run {
 export interface RunCreate {
     project: string;
     task: string;
+    kind?: string;
+    agent?: string | null;
     issueId?: number | null;
     createdBy?: string | null;
     state: string;
@@ -70,11 +77,20 @@ export interface RunHistory {
 export interface RunRepository {
     create(input: RunCreate): Run;
     get(id: number): Run | undefined;
-    list(filter?: { project?: string; projects?: string[]; task?: string; limit?: number }): Run[];
+    list(filter?: {
+        project?: string;
+        projects?: string[];
+        task?: string;
+        kind?: string;
+        agent?: string;
+        limit?: number;
+    }): Run[];
     /** Every run row, oldest first (maintenance/pruning). */
     listAll(): Run[];
-    /** The newest run for every task in a project. */
+    /** The newest task run for every task in a project (heartbeat runs excluded). */
     latestPerTask(project: string): Run[];
+    /** Heartbeat runs that have not reached a terminal state, optionally for one agent across projects. */
+    activeHeartbeats(agent?: string): Run[];
     update(id: number, patch: RunUpdate): Run;
     /** Atomically update a run only when it is still in `expectedState`. */
     updateIfState(id: number, expectedState: string, patch: RunUpdate): Run | undefined;
@@ -84,7 +100,7 @@ export interface RunRepository {
 export type RunStore = { DB: Database };
 
 export interface AgentSessionInput {
-    run: Pick<Run, 'id' | 'project' | 'task'>;
+    run: Pick<Run, 'id' | 'project' | 'task' | 'kind'>;
     role: AgentRole;
     /** Named agent acting in this session (defaults to the role name for the cost row). */
     agent?: string;

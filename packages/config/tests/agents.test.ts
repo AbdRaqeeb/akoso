@@ -93,6 +93,72 @@ describe('agent files', () => {
         );
     });
 
+    test('parses heartbeat minutes and wake_on triggers (inline and block) with clear errors', () => {
+        const inline = parseAgentText(
+            [
+                '---',
+                'role: builder',
+                'runner: mock',
+                'heartbeat: 30',
+                'wake_on: [assigned, commented, approved]',
+                '---',
+                'Watch things.',
+            ].join('\n'),
+            'scout'
+        );
+        expect(inline.heartbeat_min).toBe(30);
+        expect(inline.wake_triggers).toEqual(['assigned', 'commented', 'approved']);
+
+        const block = parseAgentText(
+            [
+                '---',
+                'role: verifier',
+                'runner: mock',
+                'heartbeat: 0',
+                'wake_on:',
+                '  - commented',
+                '  - approved',
+                '---',
+                '',
+            ].join('\n'),
+            'reviewer'
+        );
+        expect(block.heartbeat_min).toBe(0);
+        expect(block.wake_triggers).toEqual(['commented', 'approved']);
+        expect(parseAgentText('---\nrole: builder\nrunner: mock\nheartbeat: off\n---\n', 'x').heartbeat_min).toBe(0);
+
+        expect(() => parseAgentText('---\nrole: builder\nrunner: mock\nheartbeat: -2\n---\n', 'x')).toThrow(
+            /heartbeat must be 0/
+        );
+        expect(() => parseAgentText('---\nrole: builder\nrunner: mock\nheartbeat: often\n---\n', 'x')).toThrow(
+            /heartbeat must be 0/
+        );
+        expect(() =>
+            parseAgentText('---\nrole: builder\nrunner: mock\nwake_on: [assigned, bogus]\n---\n', 'x')
+        ).toThrow(/wake_on entries must be one of/);
+    });
+
+    test('formatAgentFile round-trips heartbeat and wake_on when set', () => {
+        const text = formatAgentFile({
+            role: 'builder',
+            runner: 'mock',
+            model: '',
+            skills: [],
+            manager: null,
+            timeout_min: 10,
+            heartbeat_min: 30,
+            wake_triggers: ['assigned', 'approved'],
+            instructions: 'Watch.',
+        });
+        expect(text).toContain('heartbeat: 30');
+        expect(text).toContain('wake_on: [assigned, approved]');
+        expect(parseAgentText(text, 'scout')).toMatchObject({
+            heartbeat_min: 30,
+            wake_triggers: ['assigned', 'approved'],
+            instructions: 'Watch.',
+        });
+    });
+
     test('formatAgentFile round-trips through the parser', () => {
         const text = formatAgentFile({
             role: 'researcher',

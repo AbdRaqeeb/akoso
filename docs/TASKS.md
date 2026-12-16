@@ -22,9 +22,9 @@ Rules for every task:
 
 ## State when this was written
 
-- T1–T22 and T7b are done and on `main`: Phase 0/1 complete; Phase 2 has goals and the
-  lead agent plan workflow (`akoso plan`, draft issues, plan approvals, goal-page buttons).
-- Next are T23–T24 (heartbeats, routines), then Phase 3 (T25–T28) and onwards.
+- T1–T23 and T7b are done and on `main`: Phase 0/1 complete; Phase 2 has goals, lead-agent
+  plan workflow and named-agent heartbeats/wake triggers with heartbeat runs.
+- Next is T24 (routines), then Phase 3 (T25–T28) and onwards.
 
 ---
 
@@ -734,7 +734,7 @@ resumes and finishes with the same session id.
 
 Tests use a mock runner that emits a JSON plan.
 
-## T23. Heartbeats (P2.3)
+## T23. Heartbeats (P2.3) — DONE
 
 - A named agent can have a `heartbeat` (every N minutes) and wake triggers: `assigned`,
   `commented`, `approved`.

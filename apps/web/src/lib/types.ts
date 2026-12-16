@@ -172,6 +172,8 @@ export interface Run {
     id: number;
     project: string;
     task: string;
+    kind: string;
+    agent: string | null;
     issueId: number | null;
     state: RunState | string;
     step: string | null;
@@ -239,9 +241,13 @@ export interface Agent {
     skills: string[];
     manager: string | null;
     timeoutMin: number;
+    heartbeatMin: number;
+    wakeTriggers: string[];
     instructions: string;
     paused: boolean;
     source: 'file' | 'config';
+    lastHeartbeatAt: string | null;
+    lastWakeAt: string | null;
     createdAt: string;
     updatedAt: string;
 }
