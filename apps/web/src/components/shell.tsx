@@ -2,6 +2,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { Link, Outlet, useNavigate, useRouterState } from '@tanstack/react-router';
 import {
     Activity,
+    CheckCheck,
     Coins,
     FolderGit2,
     Inbox,
@@ -17,9 +18,10 @@ import {
     UserRound,
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
+import { ApprovalCountBadge } from '@/components/approvals';
 import { api } from '@/lib/api';
 import { RUN_ACTIVE } from '@/lib/format';
-import { useLiveUpdates, useMe, useProblems, useProjects, useRuns } from '@/lib/hooks';
+import { useApprovals, useLiveUpdates, useMe, useProblems, useProjects, useRuns } from '@/lib/hooks';
 import { toast } from '@/lib/toast';
 import { Button, cx, Dialog, IconButton } from './ui';
 
@@ -136,6 +138,7 @@ export function Shell() {
     const path = useRouterState().location.pathname;
     const projects = useProjects();
     const problemsQuery = useProblems();
+    const approvalsQuery = useApprovals('pending');
     const runs = useRuns();
     const me = useMe();
     const navigate = useNavigate();
@@ -157,6 +160,7 @@ export function Shell() {
     };
 
     const problems = useMemo(() => problemsQuery.data ?? [], [problemsQuery.data]);
+    const approvalCount = approvalsQuery.data?.length ?? 0;
     const running = useMemo(() => {
         const set = new Set<string>();
         for (const run of runs.data ?? []) if (RUN_ACTIVE.has(run.state)) set.add(run.project);
@@ -191,9 +195,17 @@ export function Shell() {
                             >
                                 <Icon className='size-[18px]' />
                                 {entry.label}
-                                {entry.badge && problems.length > 0 && (
-                                    <span className='tnum ml-auto rounded-md bg-wait-soft px-1.5 text-xs font-medium text-warn-ink'>
-                                        {problems.length}
+                                {entry.badge && (problems.length > 0 || approvalCount > 0) && (
+                                    <span className='ml-auto inline-flex items-center gap-1'>
+                                        {problems.length > 0 && (
+                                            <span
+                                                className='tnum rounded-md bg-wait-soft px-1.5 text-xs font-medium text-warn-ink'
+                                                title={`${problems.length} problem${problems.length === 1 ? '' : 's'}`}
+                                            >
+                                                {problems.length}
+                                            </span>
+                                        )}
+                                        <ApprovalCountBadge count={approvalCount} />
                                     </span>
                                 )}
                             </Link>
@@ -290,7 +302,17 @@ export function Shell() {
                 <header className='flex h-12 shrink-0 items-center gap-2.5 border-b border-line bg-rail px-4 pt-[env(safe-area-inset-top)] md:hidden'>
                     <Mark />
                     <span className='text-[15px] font-semibold text-ink'>Akoso</span>
-                    <span className='ml-auto'>
+                    {approvalCount > 0 && (
+                        <a
+                            href='/inbox'
+                            className='ml-auto inline-flex items-center gap-1 rounded-md bg-wait-soft px-2 py-1 text-xs font-medium text-warn-ink'
+                            aria-label={`${approvalCount} pending approvals`}
+                        >
+                            <CheckCheck className='size-3.5' />
+                            <span className='tnum'>{approvalCount}</span>
+                        </a>
+                    )}
+                    <span className={approvalCount > 0 ? '' : 'ml-auto'}>
                         <LiveDot live={live} />
                     </span>
                     <ThemeSwitch />
@@ -324,9 +346,12 @@ export function Shell() {
                         >
                             <Icon className='size-5' />
                             {entry.label}
-                            {entry.badge && problems.length > 0 && (
-                                <span className='tnum absolute top-1.5 left-[calc(50%+6px)] min-w-[18px] rounded-full bg-wait px-1 text-center text-[11px] leading-[18px] font-semibold text-[oklch(0.25_0.05_80)]'>
-                                    {problems.length}
+                            {entry.badge && problems.length + approvalCount > 0 && (
+                                <span
+                                    className='tnum absolute top-1.5 left-[calc(50%+6px)] min-w-[18px] rounded-full bg-wait px-1 text-center text-[11px] leading-[18px] font-semibold text-[oklch(0.25_0.05_80)]'
+                                    title={`${problems.length} problem${problems.length === 1 ? '' : 's'}, ${approvalCount} pending approval${approvalCount === 1 ? '' : 's'}`}
+                                >
+                                    {problems.length + approvalCount}
                                 </span>
                             )}
                         </Link>

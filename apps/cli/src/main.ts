@@ -12,6 +12,7 @@ import { access } from './commands/access';
 import { adapters } from './commands/adapters';
 import { agent } from './commands/agent';
 import { agents } from './commands/agents';
+import { approvals, approve, reject, revise } from './commands/approvals';
 import { budget } from './commands/budget';
 import { comment } from './commands/comment';
 import { config } from './commands/config';
@@ -94,6 +95,10 @@ const COMMANDS: Record<string, Command> = {
     },
     mcp: { run: mcp, help: 'mcp                         Run the MCP stdio server for agent tools' },
     agents: { run: agents, help: 'agents [-p P] | agents show <name>  List or show named agents' },
+    approvals: { run: approvals, help: 'approvals [--all] [--json]   List pending approvals' },
+    approve: { run: approve, help: 'approve <id> [--note TEXT]  Approve a pending request' },
+    reject: { run: reject, help: 'reject <id> [--note TEXT]   Reject a pending request' },
+    revise: { run: revise, help: 'revise <id> --note TEXT      Request changes from the requester' },
     costs: {
         run: costs,
         help: 'costs [-p P] [--by agent|issue|project|model|month] [--from DATE] [--to DATE] [--json]  Cost totals',

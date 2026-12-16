@@ -36,6 +36,9 @@
  *   GET    /api/runs?project=&task=                   visible runs and events
  *   GET    /api/sessions /api/sessions/:id            external agent sessions (read-only)
  *   GET    /api/activity /api/git /api/settings       dashboard pages
+ *   GET    /api/approvals?status=&project=&kind=      pending (or all) visible approvals
+ *   GET    /api/approvals/:id                         one approval
+ *   POST   /api/approvals/:id/decide                  { decision: approve|reject|revise, note? }
  *   GET    /api/costs?project=&by=&from=&to=          cost totals, breakdown, monthly series
  *   GET    /api/budgets?project=                     monthly caps with spend, percent and state
  *   POST   /api/budgets                              create or update a cap {scope,target,monthlyCapUsd}
@@ -193,6 +196,7 @@ export function createApplication(opts: ApplicationOptions): Server {
     httpServices.runsHttpService(server).registerRunRoutes(router);
     httpServices.sessionsHttpService(server).registerSessionRoutes(router);
     httpServices.activityHttpService(server).registerActivityRoutes(router);
+    httpServices.approvalsHttpService(server).registerApprovalRoutes(router);
     httpServices.costsHttpService(server).registerCostRoutes(router);
     httpServices.budgetsHttpService(server).registerBudgetRoutes(router);
     httpServices.gitHttpService(server).registerGitRoutes(router);

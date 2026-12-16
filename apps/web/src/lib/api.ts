@@ -3,6 +3,9 @@ import type {
     Agent,
     ApiKeySummary,
     Approval,
+    ApprovalDecision,
+    ApprovalDecisionResult,
+    ApprovalStatus,
     ApprovePlanResult,
     BudgetScope,
     BudgetStatus,
@@ -257,6 +260,20 @@ export const api = {
         request<BudgetStatus>('PATCH', `/api/budgets/${id}`, patch),
     removeBudget: (id: number) => request<{ removed: true }>('DELETE', `/api/budgets/${id}`),
     overrideBudget: (id: number) => request<Approval>('POST', `/api/budgets/${id}/override`, {}),
+    approvals: (params: { status?: ApprovalStatus | 'all'; project?: string; kind?: string } = {}) => {
+        const search = new URLSearchParams();
+        if (params.status) search.set('status', params.status);
+        if (params.project) search.set('project', params.project);
+        if (params.kind) search.set('kind', params.kind);
+        const q = search.toString();
+        return request<Approval[]>('GET', `/api/approvals${q ? `?${q}` : ''}`);
+    },
+    approval: (id: number) => request<Approval>('GET', `/api/approvals/${id}`),
+    decideApproval: (id: number, decision: ApprovalDecision, note?: string) =>
+        request<ApprovalDecisionResult>('POST', `/api/approvals/${id}/decide`, {
+            decision,
+            ...(note === undefined ? {} : { note }),
+        }),
     activity: (project?: string, limit = 300) => {
         const params = new URLSearchParams({ limit: String(limit) });
         if (project) params.set('project', project);

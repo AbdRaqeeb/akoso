@@ -50,7 +50,9 @@ import {
     writeBrief,
 } from '../pipeline/steps';
 import { createRepositories } from '../repositories';
+import { newActivityRepository } from '../repositories/activity';
 import { newAgentRepository } from '../repositories/agent';
+import { newApprovalRepository } from '../repositories/approval';
 import { lockOwner } from '../repositories/issue';
 import { newRunRepository } from '../repositories/run';
 import type { Agent } from '../types/agent';
@@ -706,6 +708,8 @@ export async function runTask(ctx: PipelineContext, key: string, opts: RunTaskOp
             issues.release(project.project, key, owner, undefined, ctx.actor);
             return await mergeTask(ctx, key, { autoFix: true });
         }
+        const decision = ensureMergeApproval(ctx, c.run, key, issues.require(project.project, key));
+        c.run = decision;
         return c.run;
     } catch (error) {
         const latest = runs.get(c.run.id);
@@ -831,6 +835,9 @@ export async function verifyTask(ctx: PipelineContext, key: string, opts: Verify
             if (verdict === 'PASS') {
                 c.state('passed', 'ready to merge', { verdict: 'PASS', issues: null }, true);
                 c.event('akoso', 'done', 'PASS: branch ready to merge');
+                if (!project.limits.auto_merge) {
+                    c.run = ensureMergeApproval(ctx, c.run, key, issues.require(project.project, key));
+                }
                 return c.run;
             }
             let exhausted = round > fixRounds;
@@ -870,6 +877,62 @@ export async function verifyTask(ctx: PipelineContext, key: string, opts: Verify
         const now = issues.get(project.project, key);
         if (now?.lockedBy === owner) issues.release(project.project, key, owner, undefined, ctx.actor);
     }
+}
+
+/**
+ * When auto-merge is off (or was skipped for this run), a passed run records
+ * one pending merge approval instead of waiting silently. Idempotent per task.
+ */
+function ensureMergeApproval(ctx: PipelineContext, run: Run, key: string, issue: Issue): Run {
+    const approvals = newApprovalRepository({ DB: ctx.db });
+    const pending = approvals
+        .list({ project: ctx.project.project, kind: 'merge', status: 'pending', subject: `issue:${key}`, limit: 100 })
+        .find((approval) => approval.payload.runId === undefined || Number(approval.payload.runId) === run.id);
+    if (pending) {
+        if (run.data.merge_approval_id !== pending.id) {
+            return newRunRepository({ DB: ctx.db }).update(run.id, {
+                data: { ...run.data, merge_approval_id: pending.id },
+            });
+        }
+        return run;
+    }
+    const requesterAgent = issue.assignee?.trim() || 'builder';
+    const approval = approvals.create({
+        project: ctx.project.project,
+        kind: 'merge',
+        subject: `issue:${key}`,
+        requestedBy: requesterAgent,
+        payload: {
+            project: ctx.project.project,
+            runId: run.id,
+            issueId: issue.id,
+            issueKey: key,
+            task: key,
+            agent: requesterAgent,
+            requesterAgent,
+            title: issue.title,
+            branch: run.branch ?? '',
+            summary: `Merge ${key}: ${issue.title}`,
+        },
+    });
+    void ctx.bus?.emit({
+        type: 'approval.requested',
+        id: approval.id,
+        project: ctx.project.project,
+        kind: 'merge',
+        subject: approval.subject,
+    });
+    newActivityRepository({ DB: ctx.db }).create({
+        project: ctx.project.project,
+        task: key,
+        actor: requesterAgent,
+        kind: 'approval.requested',
+        message: `merge approval #${approval.id} requested for ${key}`,
+        data: { approvalId: approval.id, runId: run.id, issueKey: key },
+    });
+    return newRunRepository({ DB: ctx.db }).update(run.id, {
+        data: { ...run.data, merge_approval_id: approval.id },
+    });
 }
 
 /** A cross-process lock for merging into a project's base branch. */
@@ -955,6 +1018,21 @@ export async function mergeTask(ctx: PipelineContext, key: string, opts: MergeOp
             c.state('merged', 'merged', { error: null, merge: { sha, ticked, pushed, at: nowIso() } }, true);
             c.event('akoso', 'done', `merged as ${sha.slice(0, 8)}`);
             c.say(`Merged into \`${project.base_branch}\` as \`${sha.slice(0, 8)}\`${pushed ? ' and pushed' : ''}.`);
+            // A direct merge settles any pending merge approval for the task.
+            const mergeApprovals = newApprovalRepository({ DB: db });
+            for (const approval of mergeApprovals.list({
+                project: project.project,
+                kind: 'merge',
+                status: 'pending',
+                subject: `issue:${key}`,
+                limit: 100,
+            })) {
+                mergeApprovals.decide(approval.id, {
+                    status: 'approved',
+                    decidedBy: ctx.actor ?? null,
+                    note: 'merged directly',
+                });
+            }
             void ctx.bus?.emit({ type: 'merge.completed', project: project.project, task: key, commit: sha });
             removeWorktree(project.repo, worktreeFor(project, key), branch);
             return c.run;

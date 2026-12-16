@@ -10,7 +10,16 @@ export type AkosoEvent =
     | { type: 'run.finished'; project: string; task: string; runId: number; state: string; costUsd: number }
     | { type: 'merge.completed'; project: string; task: string; commit: string }
     | { type: 'approval.requested'; id: number; project?: string; kind: string; subject: string }
-    | { type: 'approval.decided'; id: number; status: string }
+    | {
+          type: 'approval.decided';
+          id: number;
+          status: string;
+          project?: string;
+          kind?: string;
+          subject?: string;
+          decidedBy?: string;
+          note?: string;
+      }
     | {
           type: 'budget.warning';
           budgetId: number;

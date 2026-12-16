@@ -66,10 +66,25 @@ function parseArray(value: unknown): unknown[] {
     return Array.isArray(value) ? value : [];
 }
 
+function stringField(value: unknown): string {
+    return typeof value === 'string' ? value.trim() : '';
+}
+
+function approvalRequesterAgent(approval: Approval): string {
+    const payload = approval.payload;
+    return (
+        stringField(payload.requesterAgent) ||
+        stringField(payload.requestedByAgent) ||
+        stringField(payload.requester) ||
+        stringField(payload.requestedBy)
+    );
+}
+
 function approvalTouchesAgent(approval: Approval, agentName: string, issues: Issue[]): boolean {
     const payload = approval.payload;
     if (payload.agent === agentName) return true;
     if (payload.assignee === agentName) return true;
+    if (approvalRequesterAgent(approval) === agentName) return true;
     if (approval.requestedBy === agentName) return true;
     if (approval.subject === `agent:${agentName}`) return true;
     const keys = parseArray(payload.issueKeys).filter((value): value is string => typeof value === 'string');
@@ -121,7 +136,8 @@ function buildPrompt(
         const summary = typeof approval.payload.summary === 'string' ? ` — ${clip(approval.payload.summary, 200)}` : '';
         const note = approval.note ? ` — ${clip(approval.note, 200)}` : '';
         const by = approval.decidedBy ? ` by ${approval.decidedBy}` : '';
-        return `- #${approval.id} ${approval.kind} ${approval.subject} → ${approval.status}${by}${note}${summary}`;
+        const status = approval.status === 'revision' ? 'revision requested' : approval.status;
+        return `- #${approval.id} ${approval.kind} ${approval.subject} → ${status}${by}${note}${summary}`;
     });
     return heartbeatPrompt({
         AGENT: agent.name,
@@ -210,13 +226,13 @@ export function newHeartbeatService(input: HeartbeatServiceInput): HeartbeatServ
             reasons.push('assigned');
         }
         if (triggers.has('commented') && newComments.length > 0) reasons.push('commented');
-        if (
+        const freshDecisions = decided.filter((approval) => approval.id > agent.lastApprovalId);
+        const requestedHere = freshDecisions.some((approval) => approvalRequesterAgent(approval) === agent.name);
+        const triggeredApproval =
             triggers.has('approved') &&
-            decided.some(
-                (approval) =>
-                    approval.id > agent.lastApprovalId && approvalTouchesAgent(approval, agent.name, projectIssues)
-            )
-        ) {
+            freshDecisions.some((approval) => approvalTouchesAgent(approval, agent.name, projectIssues));
+        // A direct requester always hears the decision (including a revise note), even without wake_on.
+        if (requestedHere || triggeredApproval) {
             reasons.push('approved');
         }
         if (!reasons.length) return null;
@@ -250,13 +266,23 @@ export function newHeartbeatService(input: HeartbeatServiceInput): HeartbeatServ
         for (const agent of list) {
             if (agent.paused) continue;
             if (agent.heartbeatMin <= 0 && agent.wakeTriggers.length === 0) {
-                // Routines wake their assigned agent once even without wake_on triggers.
+                // Routines wake their assigned agent once even without wake_on triggers;
+                // decisions requested by the agent also wake it to receive the outcome.
                 const routineAssigned = issues
                     .list({ project: project.project, assignee: agent.name, source: 'routine' })
                     .some(
                         (issue) => !CLOSED_STATUSES.includes(issue.status) && !agent.lastAssignedIds.includes(issue.id)
                     );
-                if (!routineAssigned) continue;
+                const directDecision = approvalsRepo
+                    .list({ project: project.project, limit: 1000 })
+                    .some(
+                        (approval) =>
+                            approval.status !== 'pending' &&
+                            approval.decidedAt !== null &&
+                            approval.id > agent.lastApprovalId &&
+                            approvalRequesterAgent(approval) === agent.name
+                    );
+                if (!routineAssigned && !directDecision) continue;
             }
             if (input.overBudget?.(agent, project)) continue;
             if (hasActive(agent.name)) continue;

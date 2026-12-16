@@ -74,6 +74,23 @@ async function work(
 
     const wantsPlan = req.role === 'lead' || process.env.AKOSO_MOCK_PLAN === '1';
     if (wantsPlan) {
+        const proposedAgents =
+            process.env.AKOSO_MOCK_AGENTS === '1'
+                ? [
+                      {
+                          name: 'security-reviewer',
+                          role: 'verifier',
+                          runner: 'mock',
+                          model: '',
+                          skills: ['security'],
+                          manager: 'lead',
+                          timeout_min: 20,
+                          heartbeat_min: 0,
+                          wake_on: ['approved'],
+                          instructions: 'Review changes for security issues.',
+                      },
+                  ]
+                : undefined;
         finalText = JSON.stringify(
             {
                 summary: 'Mock plan: survey, build, verify',
@@ -106,6 +123,7 @@ async function work(
                         blockedBy: ['Implement the change'],
                     },
                 ],
+                ...(proposedAgents ? { agents: proposedAgents } : {}),
             },
             null,
             2

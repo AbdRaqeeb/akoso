@@ -286,6 +286,20 @@ Reply with **one JSON object** (a fenced \`\`\`json block is fine, no prose afte
       "priority": 2,
       "blockedBy": ["title of another task in this plan, #1, or an existing issue key"]
     }
+  ],
+  "agents": [
+    {
+      "name": "security-reviewer",
+      "role": "verifier",
+      "runner": "claude",
+      "model": "",
+      "skills": ["security"],
+      "manager": "lead",
+      "timeout_min": 20,
+      "heartbeat_min": 0,
+      "wake_on": ["approved"],
+      "instructions": "Review changes for security issues."
+    }
   ]
 }
 \`\`\`
@@ -300,6 +314,9 @@ Rules:
 - \`priority\` is an integer 0 (urgent) to 4 (none); the default is 2.
 - \`blockedBy\` references another task by exact title, a 1-based task index as
   \`#1\`, or an existing issue key in this project.
+- \`agents\` is optional. Propose a new named agent only when the plan needs a
+  role that is not in the Agents list; each one becomes a pending approval and
+  no file is written until a person approves it.
 - Break the goal into small, independently verifiable tasks. Do not include
   the \`draft\` label; Akoso adds it.`;
 

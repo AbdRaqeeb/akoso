@@ -1,9 +1,12 @@
 /**
  * Lead plans: the lead agent replies with a JSON plan; the Plan service turns
  * its tasks into draft issues linked to a goal and records one pending
- * `approval` of kind `plan`. Approving moves the drafts to `todo`.
+ * `approval` of kind `plan`. The lead may also propose new named agents, each
+ * recorded as a pending `approval` of kind `agent`. Approving moves drafts to
+ * `todo` (or creates the agent file).
  */
 
+import type { WakeTrigger } from './agent';
 import type { Approval } from './approval';
 import type { Issue } from './issue';
 
@@ -19,9 +22,23 @@ export interface PlanTask {
     blockedBy: string[];
 }
 
+export interface ProposedAgent {
+    name: string;
+    role: string;
+    runner: string;
+    model: string;
+    skills: string[];
+    manager: string | null;
+    timeout_min: number;
+    heartbeat_min: number;
+    wake_triggers: WakeTrigger[];
+    instructions: string;
+}
+
 export interface LeadPlan {
     summary: string;
     tasks: PlanTask[];
+    agents?: ProposedAgent[];
 }
 
 export interface PlanGoalInput {
@@ -44,6 +61,8 @@ export interface PlanResult {
     runId: number;
     approvalId: number;
     approval: Approval;
+    /** Pending agent approvals proposed by the lead, when any. */
+    agentApprovalIds?: number[];
     summary: string;
     plan: LeadPlan;
     issues: Issue[];

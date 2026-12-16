@@ -91,6 +91,7 @@ export interface GoalNode extends Goal {
 }
 
 export type ApprovalStatus = 'pending' | 'approved' | 'rejected' | 'revision';
+export type ApprovalDecision = 'approve' | 'reject' | 'revise';
 
 export interface Approval {
     id: number;
@@ -100,10 +101,23 @@ export interface Approval {
     subject: string;
     payload: Record<string, unknown>;
     requestedBy: string | null;
+    requesterAgent?: string | null;
     decidedBy: string | null;
     note: string | null;
     createdAt: string;
     decidedAt: string | null;
+}
+
+export interface ApprovalDecisionResult {
+    approval: Approval;
+    decision: ApprovalDecision;
+    effects?: {
+        kind?: string;
+        decision?: ApprovalDecision;
+        wakeAgent?: string | null;
+        file?: string;
+        [key: string]: unknown;
+    };
 }
 
 export interface GoalDetail extends Goal {

@@ -9,7 +9,7 @@
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import type { RunnerAdapter } from '@akoso/adapter-sdk';
-import { getProject, loadProject } from '@akoso/config';
+import { getProject, loadProject, WAKE_TRIGGERS, type WakeTrigger } from '@akoso/config';
 import type { Database } from '@akoso/db';
 import { appError, dataDir, isAppError } from '@akoso/shared';
 import { leadPrompt } from '../pipeline/prompts';
@@ -17,7 +17,7 @@ import type { Agent } from '../types/agent';
 import type { Approval } from '../types/approval';
 import type { EventBus } from '../types/events';
 import type { Issue } from '../types/issue';
-import type { LeadPlan, PlanService, PlanTask } from '../types/plan';
+import type { LeadPlan, PlanService, PlanTask, ProposedAgent } from '../types/plan';
 import type { Registry } from '../types/registry';
 import type { Repository } from '../types/repository';
 import { newAgentService } from './agent';
@@ -84,6 +84,76 @@ function parseTask(value: unknown, index: number): PlanTask {
     return { title, body, acceptance, labels, assignee, priority, blockedBy };
 }
 
+function parseProposedAgent(value: unknown, index: number): ProposedAgent {
+    const where = `plan agent ${index + 1}`;
+    if (!isRecord(value)) throw appError('plan/invalid', `${where} must be an object`);
+    const name = typeof value.name === 'string' ? value.name.trim() : '';
+    if (!name) throw appError('plan/invalid', `${where} needs a name`);
+    if (!/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(name)) {
+        throw appError('plan/invalid', `${where} name must use letters, digits, . _ -`);
+    }
+    const role = typeof value.role === 'string' ? value.role.trim() : '';
+    if (!role) throw appError('plan/invalid', `${where} (${name}) needs a role`);
+    const runner = typeof value.runner === 'string' ? value.runner.trim() : '';
+    if (!runner) throw appError('plan/invalid', `${where} (${name}) needs a runner`);
+    if (value.model !== undefined && value.model !== null && typeof value.model !== 'string') {
+        throw appError('plan/invalid', `${where} (${name}) model must be a string`);
+    }
+    const model = typeof value.model === 'string' ? value.model.trim() : '';
+    const skills = stringList(value.skills, `${where} (${name}) skills`);
+    if (value.manager !== undefined && value.manager !== null && typeof value.manager !== 'string') {
+        throw appError('plan/invalid', `${where} (${name}) manager must be a string or null`);
+    }
+    const manager = typeof value.manager === 'string' && value.manager.trim() ? value.manager.trim() : null;
+    let timeoutMin = 45;
+    if (value.timeout_min !== undefined && value.timeout_min !== null) {
+        if (typeof value.timeout_min !== 'number' || !Number.isFinite(value.timeout_min) || value.timeout_min <= 0) {
+            throw appError('plan/invalid', `${where} (${name}) timeout_min must be a positive number`);
+        }
+        timeoutMin = value.timeout_min;
+    }
+    let heartbeatMin = 0;
+    if (value.heartbeat_min !== undefined && value.heartbeat_min !== null) {
+        if (
+            typeof value.heartbeat_min !== 'number' ||
+            !Number.isInteger(value.heartbeat_min) ||
+            value.heartbeat_min < 0
+        ) {
+            throw appError('plan/invalid', `${where} (${name}) heartbeat_min must be 0 or a positive whole number`);
+        }
+        heartbeatMin = value.heartbeat_min;
+    }
+    const wakeTriggers: WakeTrigger[] = [];
+    if (value.wake_on !== undefined && value.wake_on !== null) {
+        for (const raw of stringList(value.wake_on, `${where} (${name}) wake_on`)) {
+            const trigger = raw.toLowerCase();
+            if (!(WAKE_TRIGGERS as readonly string[]).includes(trigger)) {
+                throw appError(
+                    'plan/invalid',
+                    `${where} (${name}) wake_on entries must be one of ${WAKE_TRIGGERS.join(', ')}`
+                );
+            }
+            if (!wakeTriggers.includes(trigger as WakeTrigger)) wakeTriggers.push(trigger as WakeTrigger);
+        }
+    }
+    if (value.instructions !== undefined && value.instructions !== null && typeof value.instructions !== 'string') {
+        throw appError('plan/invalid', `${where} (${name}) instructions must be a string`);
+    }
+    const instructions = typeof value.instructions === 'string' ? value.instructions.trim() : '';
+    return {
+        name,
+        role,
+        runner,
+        model,
+        skills,
+        manager,
+        timeout_min: timeoutMin,
+        heartbeat_min: heartbeatMin,
+        wake_triggers: wakeTriggers,
+        instructions,
+    };
+}
+
 /** Validate the plan shape (title, body, acceptance, labels, assignee, priority, blockedBy). */
 export function validatePlan(value: unknown): LeadPlan {
     if (!isRecord(value)) throw appError('plan/invalid', 'the lead plan must be a JSON object');
@@ -98,7 +168,20 @@ export function validatePlan(value: unknown): LeadPlan {
         if (seen.has(key)) throw appError('plan/invalid', `the lead plan has duplicate task title "${task.title}"`);
         seen.add(key);
     }
-    return { summary, tasks };
+    let agents: ProposedAgent[] | undefined;
+    if (value.agents !== undefined && value.agents !== null) {
+        if (!Array.isArray(value.agents)) throw appError('plan/invalid', 'the lead plan "agents" must be a list');
+        const parsedAgents = value.agents.map((agent, index) => parseProposedAgent(agent, index));
+        const names = new Set<string>();
+        for (const agent of parsedAgents) {
+            const key = agent.name.toLowerCase();
+            if (names.has(key))
+                throw appError('plan/invalid', `the lead plan has duplicate agent name "${agent.name}"`);
+            names.add(key);
+        }
+        if (parsedAgents.length) agents = parsedAgents;
+    }
+    return { summary, tasks, ...(agents ? { agents } : {}) };
 }
 
 function parseJson(text: string): unknown {
@@ -382,23 +465,58 @@ export function newPlanService(input: PlanServiceInput): PlanService {
                 project: projectName,
                 runId: run.id,
                 agent: agentName,
+                requesterAgent: agentName,
                 summary: plan.summary,
                 issueIds: saved.map((i) => i.id),
                 issueKeys: saved.map((i) => i.key),
             },
         });
+        const agentApprovals = (plan.agents ?? []).map((proposed) =>
+            approvals.create({
+                project: projectName,
+                kind: 'agent',
+                subject: `agent:${proposed.name}`,
+                requestedBy: request.requestedBy ?? request.actor ?? agentName,
+                payload: {
+                    project: projectName,
+                    name: proposed.name,
+                    role: proposed.role,
+                    runner: proposed.runner,
+                    model: proposed.model,
+                    skills: proposed.skills,
+                    manager: proposed.manager,
+                    timeout_min: proposed.timeout_min,
+                    heartbeat_min: proposed.heartbeat_min,
+                    wake_on: proposed.wake_triggers,
+                    instructions: proposed.instructions,
+                    requesterAgent: agentName,
+                    summary: `Create agent ${proposed.name} (${proposed.role}, ${proposed.runner})`,
+                },
+            })
+        );
         activity.create({
             project: projectName,
             task: null,
             actor: request.requestedBy ?? request.actor ?? agentName,
             kind: 'goal.planned',
             message: `lead drafted ${saved.length} issue${saved.length === 1 ? '' : 's'} for goal ${goal.id}: ${goal.title}`,
-            data: { goalId: goal.id, approvalId: approval.id, runId: run.id, issueKeys: saved.map((i) => i.key) },
+            data: {
+                goalId: goal.id,
+                approvalId: approval.id,
+                agentApprovalIds: agentApprovals.map((a) => a.id),
+                runId: run.id,
+                issueKeys: saved.map((i) => i.key),
+            },
         });
         runs.update(run.id, {
             state: 'done',
             finished: true,
-            data: { approvalId: approval.id, issueKeys: saved.map((i) => i.key), summary: plan.summary },
+            data: {
+                approvalId: approval.id,
+                agentApprovalIds: agentApprovals.map((a) => a.id),
+                issueKeys: saved.map((i) => i.key),
+                summary: plan.summary,
+            },
         });
         return {
             goalId: goal.id,
@@ -406,6 +524,7 @@ export function newPlanService(input: PlanServiceInput): PlanService {
             runId: run.id,
             approvalId: approval.id,
             approval,
+            ...(agentApprovals.length ? { agentApprovalIds: agentApprovals.map((a) => a.id) } : {}),
             summary: plan.summary,
             plan,
             issues: saved,

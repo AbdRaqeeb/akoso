@@ -12,6 +12,7 @@ import type { AgentRole } from '@akoso/adapter-sdk';
 import { branchExists, branchFor, git, pushFastForward, worktreeExists } from '@akoso/git';
 import { cronMatches, dataDir, logger, newestMtime, nowIso, parseIso, pidAlive } from '@akoso/shared';
 import { newActivityRepository } from '../repositories/activity';
+import { newApprovalRepository } from '../repositories/approval';
 import { lockIsStale } from '../repositories/issue';
 import { newRunRepository } from '../repositories/run';
 import { DEFAULT_PORTFOLIO } from '../types/budget';
@@ -562,6 +563,15 @@ export function newScheduler(load: SchedulerLoader, opts: SchedulerOptions = {})
         if (projectBlocked) return false;
         if (!ctx.project.limits.auto_merge) return false;
         if ([...lanes.values()].some((lane) => lane.kind === 'merge')) return false;
+        const approvals = newApprovalRepository({ DB: ctx.db });
+        const pendingMerge = (key: string) =>
+            approvals.list({
+                project: ctx.project.project,
+                kind: 'merge',
+                status: 'pending',
+                subject: `issue:${key}`,
+                limit: 100,
+            }).length > 0;
         const candidates = latestRuns(ctx)
             .filter(
                 (run) =>
@@ -569,7 +579,8 @@ export function newScheduler(load: SchedulerLoader, opts: SchedulerOptions = {})
                     !lanes.has(run.task) &&
                     !skip.has(run.task) &&
                     issueOpen(ctx, run.task) &&
-                    !issueLockedElsewhere(ctx, run.task)
+                    !issueLockedElsewhere(ctx, run.task) &&
+                    !pendingMerge(run.task)
             )
             .sort(compareOldest);
         const run = candidates[0];

@@ -186,3 +186,8 @@ export const budgetPatchSchema = z
     .refine((value) => value.monthlyCapUsd !== undefined || value.enabled !== undefined, {
         message: 'a monthlyCapUsd or enabled change is required',
     });
+
+export const approvalDecideSchema = z.object({
+    decision: z.enum(['approve', 'reject', 'revise']),
+    note: z.string().max(10_000).optional(),
+});

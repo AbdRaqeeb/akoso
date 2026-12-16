@@ -22,11 +22,11 @@ Rules for every task:
 
 ## State when this was written
 
-- T1–T25 and T7b are done and on `main`: Phases 0–2 complete; Phase 3 has budgets
-  (monthly caps, 80%/100% warnings/blocking, overrides through approvals, costs budget
-  bars).
-- Next are T26–T28 (approvals, execution policy, config history) in order, starting
-  with T26.
+- T1–T26 and T7b are done and on `main`: Phases 0–2 complete; Phase 3 has budgets and
+  the full approvals workflow (plan/agent/merge/budget decisions, CLI, API, inbox
+  section + top-bar badge, requester wake).
+- Next are T27–T28 (execution policy + agent controls; config history) in order,
+  starting with T27.
 
 ---
 
@@ -768,7 +768,7 @@ Tests use a mock runner that emits a JSON plan.
   override goes through approvals, T26).
 - CLI, API, plus budget bars on the costs page.
 
-## T26. Approvals (P3.2)
+## T26. Approvals (P3.2) — DONE
 
 - The `approvals` table already exists. Kinds: `plan` (T22), `agent` (a new named agent
   created by the lead), `merge` (when `limits.auto_merge` is false, a passed run makes a

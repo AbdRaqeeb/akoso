@@ -4,6 +4,8 @@ import { api } from './api';
 import { canProject, isInstanceAdmin, type ProjectAction, roleFor } from './permissions';
 import { toast } from './toast';
 import type {
+    Approval,
+    ApprovalStatus,
     BudgetScope,
     BudgetStatus,
     CostGroupBy,
@@ -34,6 +36,7 @@ export const keys = {
     reset: (token: string) => ['reset', token] as const,
     projects: ['projects'] as const,
     budgets: ['budgets'] as const,
+    approvals: (status: ApprovalStatus | 'all') => ['approvals', status] as const,
     goals: ['goals'] as const,
     goal: (id: number) => ['goal', id] as const,
     routines: ['routines'] as const,
@@ -447,6 +450,39 @@ export const useCosts = (query: { project?: string; by?: CostGroupBy; from?: str
         queryKey: keys.costs(query),
         queryFn: () => api.costs(query),
     });
+
+export const useApprovals = (status: ApprovalStatus | 'all' = 'pending') =>
+    useQuery({
+        queryKey: keys.approvals(status),
+        queryFn: () => api.approvals({ status }),
+        refetchInterval: 10_000,
+    });
+
+export function useDecideApproval() {
+    const client = useQueryClient();
+    return useMutation({
+        mutationFn: ({
+            id,
+            decision,
+            note,
+        }: {
+            id: number;
+            decision: import('./types').ApprovalDecision;
+            note?: string;
+        }) => api.decideApproval(id, decision, note),
+        onSuccess: (result) => {
+            const label =
+                result.decision === 'approve'
+                    ? 'Approval approved'
+                    : result.decision === 'reject'
+                      ? 'Approval rejected'
+                      : 'Revision requested';
+            toast(label);
+            void client.invalidateQueries();
+        },
+        onError: (error) => toast(error.message, true),
+    });
+}
 
 export const useBudgets = () =>
     useQuery({

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { defineRunner, emptyUsage, newEventChannel, type RunnerEvent } from '@akoso/adapter-sdk';
@@ -9,6 +9,7 @@ import mockRunner from '@akoso/runner-mock';
 import { isAppError, nowIso, runSync } from '@akoso/shared';
 import {
     createRepositories,
+    newApprovalDecisionService,
     newGoalServiceFromDb,
     newIssueServiceFromDb,
     newPlanService,
@@ -277,5 +278,39 @@ describe('lead plan service', () => {
         const missionPlan = await planService(registry).planGoal({ goalId: mission.id, project: 'app' });
         expect(missionPlan.project).toBe('app');
         expect(missionPlan.issues.every((issue) => issue.goalId === mission.id)).toBe(true);
+    });
+
+    test('mock lead can propose a new named agent as a pending agent approval', async () => {
+        process.env.AKOSO_MOCK_AGENTS = '1';
+        const goals = newGoalServiceFromDb({ DB: db });
+        const goal = goals.create({ project: 'app', title: 'Harden auth' });
+        const service = planService();
+        const result = await service.planGoal({ goalId: goal.id, actor: 'alice', requestedBy: 'alice' });
+        expect(result.agentApprovalIds).toHaveLength(1);
+        const repos = createRepositories(db);
+        const agentApproval = repos.approvals.list({ project: 'app', kind: 'agent', status: 'pending' })[0];
+        expect(agentApproval).toMatchObject({
+            subject: 'agent:security-reviewer',
+            kind: 'agent',
+            status: 'pending',
+            payload: {
+                project: 'app',
+                name: 'security-reviewer',
+                role: 'verifier',
+                runner: 'mock',
+                skills: ['security'],
+                requesterAgent: 'lead',
+            },
+        });
+        expect(existsSync(join(repo, '.akoso', 'agents', 'security-reviewer.md'))).toBe(false);
+        const decided = await newApprovalDecisionService({
+            db,
+            repo: repos,
+            registry: newRegistry(),
+            runsRoot: join(root, 'runs'),
+        }).decide(agentApproval!.id, { decision: 'approve', decidedBy: 'ada' });
+        expect(decided.approval.status).toBe('approved');
+        expect(decided.effects.file).toBe('.akoso/agents/security-reviewer.md');
+        expect(existsSync(join(repo, '.akoso', 'agents', 'security-reviewer.md'))).toBe(true);
     });
 });
