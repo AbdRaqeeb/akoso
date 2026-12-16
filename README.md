@@ -153,8 +153,9 @@ detailed behaviour and differences from aroom.
 - Linux/macOS (XDG): config `~/.config/akoso` (`settings.json`, `secret.key`,
   `ui-token`, `skills/`, `templates/`), data `~/.local/share/akoso`
   (`akoso.db`, `worktrees/`, `runs/`, `chat/`, `previews/`, `backups/`) and
-  state `~/.local/state/akoso` (logs, pid locks, `setup-code`). Windows keeps
-  all three under `%LOCALAPPDATA%\akoso`.
+  state `~/.local/state/akoso` (logs, pid locks, `setup-code`). Windows defaults
+  to `%LOCALAPPDATA%\akoso` for all three; setting the `XDG_*` variables
+  overrides that on any platform.
 - Per repo: `.akoso/config.json` (commands, limits, fallbacks, push, preview,
   policy, plugins; legacy `.agent/config.json` is read as a fallback),
   `.akoso/agents/*.md`, `.akoso/skills/`.

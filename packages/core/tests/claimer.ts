@@ -12,5 +12,5 @@ for (;;) {
     claimed.push(issue.key);
     issues.release('p', issue.key, lockOwner(`w${worker}`), 'done');
 }
-db.close();
+db.close(true);
 console.log(JSON.stringify(claimed));

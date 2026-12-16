@@ -104,7 +104,7 @@ const track = (s: Scheduler) => {
 afterEach(async () => {
     await Promise.all(schedulers.map((s) => s.shutdown()));
     schedulers = [];
-    db.close();
+    db.close(true);
     process.env = saved;
     rmSync(root, { recursive: true, force: true });
 });

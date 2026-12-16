@@ -180,7 +180,7 @@ export async function runMcpStdio(opts: RunMcpStdioOptions = {}): Promise<void> 
         finished = true;
         if (owned) {
             try {
-                db.close();
+                db.close(true);
             } catch {
                 // already closed
             }

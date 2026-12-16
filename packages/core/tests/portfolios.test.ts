@@ -67,7 +67,7 @@ beforeEach(() => {
     });
 });
 afterEach(() => {
-    db.close();
+    db.close(true);
     rmSync(dir, { recursive: true, force: true });
 });
 

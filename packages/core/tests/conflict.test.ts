@@ -136,7 +136,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-    db.close();
+    db.close(true);
     process.env = saved;
     rmSync(root, { recursive: true, force: true });
 });
@@ -240,7 +240,7 @@ describe('conflict resolver workflow', () => {
         expect(existsSync(join(repo, 'e.txt'))).toBe(false);
         expect(existsSync(join(repo, 'f.txt'))).toBe(false);
         expect(readFileSync(join(repo, 'g.bin'), 'utf8')).toContain('task');
-        expect(readFileSync(join(repo, 'big.txt'), 'utf8').startsWith('base\n')).toBe(true);
+        expect(readFileSync(join(repo, 'big.txt'), 'utf8').replace(/\r\n/g, '\n').startsWith('base\n')).toBe(true);
         expect(isClean(repo).clean).toBe(true);
     });
 
@@ -270,7 +270,7 @@ describe('conflict resolver workflow', () => {
         const aborted = service.abort(TASK);
         expect(aborted.merging).toBe(false);
         expect(sh(worktree, 'status', '--porcelain')).toBe('');
-        expect(readFileSync(join(worktree, 'a.txt'), 'utf8')).toBe('task a\n');
+        expect(readFileSync(join(worktree, 'a.txt'), 'utf8').replace(/\r\n/g, '\n')).toBe('task a\n');
         expect(service.status(TASK).predicted).toContain('a.txt');
     });
 

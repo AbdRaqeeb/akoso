@@ -52,7 +52,7 @@ function withDb<T>(fn: (db: ReturnType<typeof openDb>) => T): T {
     try {
         return fn(db);
     } finally {
-        db.close();
+        db.close(true);
     }
 }
 

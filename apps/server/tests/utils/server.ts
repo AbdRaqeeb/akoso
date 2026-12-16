@@ -134,7 +134,9 @@ export async function newTestServer(options: TestServerOptions = {}) {
         request: (path: string, init?: RequestInit) => app.request(path, init),
         close() {
             feed.stop();
-            db.close();
+            // Better Auth prepares statements; finalize them so Windows can
+            // remove the temp database as soon as the server closes.
+            db.close(true);
         },
     };
 }

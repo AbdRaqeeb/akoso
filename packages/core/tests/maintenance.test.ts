@@ -86,7 +86,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-    db.close();
+    db.close(true);
     process.env = saved;
     rmSync(root, { recursive: true, force: true });
 });
@@ -244,7 +244,7 @@ describe('backup and restore', () => {
         rmSync(join(configDir, 'ui-token'));
         writeFileSync(join(configDir, 'extra.txt'), 'new\n');
 
-        db.close();
+        db.close(true);
         const restored = restoreArchive({ archive, dbPath: join(root, 'a.db'), configDir, stateDir });
         expect(restored.dbPath).toBe(join(root, 'a.db'));
         expect(restored.configFiles).toBe(3);
@@ -314,7 +314,7 @@ describe('backup and restore', () => {
         previews.remove('app');
 
         // Stale pid file is ignored and removed.
-        db.close();
+        db.close(true);
         writeFileSync(serviceLockPath('supervisor', stateDir), '999999\n');
         restoreArchive({ archive, dbPath: join(root, 'a.db'), configDir, stateDir });
         db = openDb(join(root, 'a.db'));
@@ -331,7 +331,7 @@ describe('backup and restore', () => {
         expect(listing.code).toBe(0);
         expect(listing.stdout).toContain('akoso.db');
         expect(listing.stdout).toContain('config');
-        db.close();
+        db.close(true);
         restoreArchive({ archive, dbPath: join(root, 'a.db'), configDir, stateDir });
         db = openDb(join(root, 'a.db'));
         expect((db.query('SELECT COUNT(*) AS n FROM issues').get() as { n: number }).n).toBe(1);
@@ -346,14 +346,14 @@ describe('backup and restore', () => {
         initial.run(
             "INSERT INTO issues (project, key, title, created_at, updated_at) VALUES ('app', 'T-1', 'kept', 'x', 'x')"
         );
-        initial.close();
+        initial.close(true);
         writeFileSync(join(winRoot, 'settings.json'), '{"original":true}\n');
         const archive = join(root, 'win-backup.tar.gz');
         backupArchive({ dbPath: winDbPath, configDir: winRoot, outPath: archive });
 
         const mutate = openDb(winDbPath);
         mutate.run("DELETE FROM issues WHERE project = 'app' AND key = 'T-1'");
-        mutate.close();
+        mutate.close(true);
         writeFileSync(join(winRoot, 'settings.json'), '{"changed":true}\n');
 
         restoreArchive({ archive, dbPath: winDbPath, configDir: winRoot, stateDir });
@@ -361,7 +361,7 @@ describe('backup and restore', () => {
         expect(after.query("SELECT title FROM issues WHERE project = 'app' AND key = 'T-1'").get()).toEqual({
             title: 'kept',
         });
-        after.close();
+        after.close(true);
         expect(readFileSync(join(winRoot, 'settings.json'), 'utf8')).toBe('{"original":true}\n');
     });
 });

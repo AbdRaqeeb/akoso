@@ -74,7 +74,7 @@ describe('store', () => {
             "INSERT INTO goals (project, parent_id, title, created_at, updated_at) VALUES ('legacy', 1, 'Old goal', ?, ?)",
             [now, now]
         );
-        raw.close();
+        raw.close(true);
 
         withDb((db) => {
             expect(currentVersion(db)).toBe(SCHEMA_VERSION);
@@ -146,7 +146,7 @@ describe('store', () => {
             "INSERT INTO agents (project, name, role, runner, skills, instructions, created_at, updated_at) VALUES ('legacy', 'builder', 'builder', 'mock', ?, 'Use TypeScript strict mode', ?, ?)",
             ['["tests"]', now, now]
         );
-        raw.close();
+        raw.close(true);
 
         withDb((db) => {
             expect(currentVersion(db)).toBe(SCHEMA_VERSION);
@@ -238,7 +238,7 @@ describe('store', () => {
     });
 
     test('concurrent writers never fail with "database is locked"', async () => {
-        openDb(path).close();
+        openDb(path).close(true);
         const codes = await spawnAll(Array.from({ length: 4 }, (_, w) => ['writer.ts', path, String(w), '200']));
         expect(codes).toEqual([0, 0, 0, 0]);
         expect(count('activity')).toBe(800);

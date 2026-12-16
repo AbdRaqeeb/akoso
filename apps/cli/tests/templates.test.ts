@@ -151,7 +151,7 @@ test('template export prints only JSON, never secrets, and import recreates the 
         ciphertext: string;
         iv: string;
     };
-    db.close();
+    db.close(true);
     expect(raw).not.toContain(secretValue);
     expect(raw).not.toContain(stored.ciphertext);
     expect(raw).not.toContain(stored.iv);

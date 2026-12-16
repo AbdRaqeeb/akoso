@@ -44,7 +44,7 @@ function fixture(extraEnv: Record<string, string | undefined> = {}): Fixture {
         step: 'builder',
         artifactDir: join(root, `run-${counter}`),
     });
-    db.close();
+    db.close(true);
     const env: Record<string, string> = {
         ...baseEnv,
         AKOSO_DB: dbPath,
@@ -70,7 +70,7 @@ function withDb<T>(path: string, fn: (db: Database) => T): T {
     try {
         return fn(db);
     } finally {
-        db.close();
+        db.close(true);
     }
 }
 

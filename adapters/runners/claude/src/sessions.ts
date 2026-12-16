@@ -30,8 +30,8 @@ export interface ClaudeSessionsOptions {
     home?: string;
     /** Override the clock used for cache expiry (tests). */
     now?: () => number;
-    /** Executable for `claude agents --json`; default `claude` on PATH. */
-    bin?: string;
+    /** Command for `claude agents --json`; default `claude` on PATH. */
+    bin?: string | string[];
 }
 
 interface ParseState {
@@ -285,7 +285,8 @@ export function createClaudeSessions(options: ClaudeSessionsOptions = {}): Runne
     async function claudeAgents(): Promise<Json[]> {
         const current = now();
         if (agentsCache.at && current - agentsCache.at < AGENTS_TTL_MS) return agentsCache.data;
-        const result = await run([options.bin ?? 'claude', 'agents', '--json'], { timeoutMs: AGENTS_TIMEOUT_MS });
+        const base = Array.isArray(options.bin) ? options.bin : [options.bin ?? 'claude'];
+        const result = await run([...base, 'agents', '--json'], { timeoutMs: AGENTS_TIMEOUT_MS });
         let data: Json[] = [];
         if (result.code === 0) {
             try {

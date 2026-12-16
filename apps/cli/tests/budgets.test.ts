@@ -105,7 +105,7 @@ test('budget CLI sets, lists with spend status, updates caps and removes budgets
             costUsd: 4,
         });
     } finally {
-        db.close();
+        db.close(true);
     }
 
     const listed = cli('budget', 'list', '--json');

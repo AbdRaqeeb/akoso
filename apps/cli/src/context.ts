@@ -53,11 +53,11 @@ export function withDatabase<T>(fn: (db: Database) => T): T {
     try {
         result = fn(db);
     } catch (error) {
-        db.close();
+        db.close(true);
         throw error;
     }
-    if (result instanceof Promise) return result.finally(() => db.close()) as T;
-    db.close();
+    if (result instanceof Promise) return result.finally(() => db.close(true)) as T;
+    db.close(true);
     return result;
 }
 

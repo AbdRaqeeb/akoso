@@ -50,7 +50,7 @@ beforeEach(() => {
     db = openDb(join(dir, 'test.db'));
 });
 afterEach(() => {
-    db.close();
+    db.close(true);
     rmSync(dir, { recursive: true, force: true });
 });
 
@@ -259,7 +259,7 @@ describe('migration on a pre-T9b database', () => {
             "INSERT INTO runs (project, task, state, started_at, updated_at) VALUES ('legacy', 'T-1', 'merged', ?, ?)",
             [now, now]
         );
-        raw.close();
+        raw.close(true);
 
         const migrated = openDb(path);
         try {
@@ -280,7 +280,7 @@ describe('migration on a pre-T9b database', () => {
             expect(migrated.query('SELECT key, title FROM issues').get()).toEqual({ key: 'T-1', title: 'Old task' });
             expect(migrated.query('SELECT task, state FROM runs').get()).toEqual({ task: 'T-1', state: 'merged' });
         } finally {
-            migrated.close();
+            migrated.close(true);
         }
     });
 });

@@ -74,7 +74,7 @@ export function startServer(opts: ServeOptions) {
         stop() {
             feed.stop();
             server.stop(true);
-            db.close();
+            db.close(true);
         },
     };
 }

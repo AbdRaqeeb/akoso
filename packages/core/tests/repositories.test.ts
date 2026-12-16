@@ -16,7 +16,7 @@ beforeEach(() => {
     db.run("INSERT INTO projects (name, path, created_at, updated_at) VALUES ('p', '/p', ?, ?)", [now, now]);
 });
 afterEach(() => {
-    db.close();
+    db.close(true);
     rmSync(dir, { recursive: true, force: true });
 });
 

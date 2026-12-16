@@ -85,7 +85,7 @@ beforeEach(() => {
 
 afterEach(async () => {
     await Bun.sleep(20);
-    db.close();
+    db.close(true);
     process.env = saved;
     rmSync(root, { recursive: true, force: true });
 });

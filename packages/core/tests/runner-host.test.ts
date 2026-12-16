@@ -137,7 +137,7 @@ describe('agent sessions', () => {
         const now = nowIso();
         db.run("INSERT INTO projects (name, path, created_at, updated_at) VALUES ('p', ?, ?, ?)", [dir, now, now]);
     });
-    afterEach(() => db.close());
+    afterEach(() => db.close(true));
 
     test('events on disk, cost recorded, run summary kept', async () => {
         const runs = newRunRepository({ DB: db });

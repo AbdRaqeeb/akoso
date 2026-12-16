@@ -87,7 +87,7 @@ async function createUserViaInvite(email: string, name: string): Promise<string>
         const user = await auth.admin.acceptInvite({ token: invite.token, name, password: 'password123' });
         return user.id;
     } finally {
-        auth.db.close();
+        auth.db.close(true);
     }
 }
 
@@ -98,7 +98,7 @@ test('first admin invite claims earlier projects; later init/add assign owner an
     let repo = newAccessRepository({ DB: db });
     expect(repo.projectWorkspaceId('early')).toBeNull();
     expect(repo.listMembers('early')).toEqual([]);
-    db.close();
+    db.close(true);
 
     const noAdmin = cli('user', 'add', 'someone@example.com');
     expect(noAdmin.code).toBe(2);
@@ -116,7 +116,7 @@ test('first admin invite claims earlier projects; later init/add assign owner an
         expect(user.email).toBe('ada@example.com');
         expect(user.role).toBe('admin');
     } finally {
-        auth.db.close();
+        auth.db.close(true);
     }
 
     db = openDb(dbFile);
@@ -124,7 +124,7 @@ test('first admin invite claims earlier projects; later init/add assign owner an
     const workspaceId = repo.projectWorkspaceId('early');
     expect(workspaceId).toBeTruthy();
     expect(repo.listMembers('early').map((m) => `${m.email}:${m.role}`)).toEqual(['ada@example.com:owner']);
-    db.close();
+    db.close(true);
 
     const later = makeRepo('later');
     expect(cli('init', later).code).toBe(0);
@@ -137,7 +137,7 @@ test('first admin invite claims earlier projects; later init/add assign owner an
     expect(repo.projectWorkspaceId('added')).toBe(workspaceId);
     expect(repo.listMembers('later').map((m) => `${m.email}:${m.role}`)).toEqual(['ada@example.com:owner']);
     expect(repo.listMembers('added').map((m) => `${m.email}:${m.role}`)).toEqual(['ada@example.com:owner']);
-    db.close();
+    db.close(true);
 });
 
 test('user add, list, remove and reset-password', async () => {
@@ -156,7 +156,7 @@ test('user add, list, remove and reset-password', async () => {
     try {
         await auth.admin.acceptInvite({ token, name: 'New Person', password: 'password123' });
     } finally {
-        auth.db.close();
+        auth.db.close(true);
     }
 
     const list = cli('user', 'list').out;
@@ -172,7 +172,7 @@ test('user add, list, remove and reset-password', async () => {
     try {
         expect((await resetAuth.admin.resetTokenInfo(resetToken))?.email).toBe('new@example.com');
     } finally {
-        resetAuth.db.close();
+        resetAuth.db.close(true);
     }
 
     const unknownReset = cli('user', 'reset-password', 'ghost@example.com');
@@ -254,7 +254,7 @@ test('key new, list and revoke', async () => {
     try {
         expect((await auth.admin.verifyApiKey(raw ?? ''))?.email).toBe('ada@example.com');
     } finally {
-        auth.db.close();
+        auth.db.close(true);
     }
 
     const revoked = cli('key', 'revoke', id ?? '');

@@ -243,7 +243,7 @@ test('agents pause, resume, reassign and terminate controls', async () => {
             });
             runId = run.id;
         } finally {
-            db.close();
+            db.close(true);
         }
         const terminated = cliIn(repo, 'agents', 'terminate', 'builder', '--json');
         expect(terminated.code).toBe(0);
@@ -269,7 +269,7 @@ test('agents pause, resume, reassign and terminate controls', async () => {
             expect(run).toMatchObject({ state: 'stopped', step: 'agent terminated' });
             expect(run?.finishedAt).not.toBeNull();
         } finally {
-            db2.close();
+            db2.close(true);
         }
         const again = cliIn(repo, 'agents', 'terminate', 'builder');
         expect(again.code).toBe(0);

@@ -14,4 +14,4 @@ for (let n = 0; n < Number(count); n++) {
         ]);
     });
 }
-db.close();
+db.close(true);

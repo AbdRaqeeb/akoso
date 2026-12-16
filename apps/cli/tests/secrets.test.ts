@@ -56,10 +56,7 @@ test('secret CLI sets from stdin only, lists metadata, updates, removes and neve
     expect(set.out).not.toContain(secret);
     expect(set.err).not.toContain(secret);
 
-    const keyPath =
-        process.platform === 'win32'
-            ? join(root, 'local', 'akoso', 'secret.key')
-            : join(root, 'config', 'akoso', 'secret.key');
+    const keyPath = join(root, 'config', 'akoso', 'secret.key');
     expect(existsSync(keyPath)).toBe(true);
     if (process.platform !== 'win32') expect(statSync(keyPath).mode & 0o777).toBe(0o600);
 

@@ -100,7 +100,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-    db.close();
+    db.close(true);
     process.env = saved;
     rmSync(root, { recursive: true, force: true });
 });
@@ -208,7 +208,7 @@ describe('lead plan service', () => {
         const repos = createRepositories(db);
         const run = repos.run.get(result.runId);
         expect(run).toMatchObject({ state: 'done', task: `goal-${goal.id}`, step: 'planning' });
-        expect(run?.artifactDir).toContain(`runs/app/goal-${goal.id}/${result.runId}`);
+        expect(run?.artifactDir).toContain(join('runs', 'app', `goal-${goal.id}`, String(result.runId)));
         expect(repos.activity.list({ project: 'app' }).some((a) => a.kind === 'goal.planned')).toBe(true);
 
         const approved = service.approvePlan({ goalId: goal.id, actor: 'user-2' });

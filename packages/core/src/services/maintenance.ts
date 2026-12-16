@@ -542,7 +542,7 @@ export function backupArchive(options: BackupOptions): BackupResult {
             createdAt,
         };
     } finally {
-        if (ownedDb) ownedDb.close();
+        if (ownedDb) ownedDb.close(true);
         rmSync(stage, { recursive: true, force: true });
         rmSync(tempArchive, { force: true });
     }
@@ -595,7 +595,7 @@ export function restoreArchive(options: RestoreOptions): RestoreResult {
                 `backup database is not a valid Akoso database: ${error instanceof Error ? error.message : String(error)}`
             );
         } finally {
-            dbHandle?.close();
+            dbHandle?.close(true);
         }
         const restored = replaceDbAndConfig({ snapshotDb: snapshot, extractedConfig, dbPath, configDir });
         return {

@@ -102,7 +102,7 @@ test('costs shows totals, breakdown and monthly output, with project and format 
             now,
         ]);
     } finally {
-        db.close();
+        db.close(true);
     }
 
     const json = cli('costs', '-p', 'spend', '--json');

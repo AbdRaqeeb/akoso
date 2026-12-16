@@ -269,7 +269,7 @@ describe('conflicts API', () => {
         expect(aborted.status).toBe(200);
         expect(aborted.body.data.merging).toBe(false);
         expect(sh(worktree, 'status', '--porcelain')).toBe('');
-        expect(readFileSync(join(worktree, 'a.txt'), 'utf8')).toBe('task a.txt\n');
+        expect(readFileSync(join(worktree, 'a.txt'), 'utf8').replace(/\r\n/g, '\n')).toBe('task a.txt\n');
 
         const restarted = await server.call('POST', path, { action: 'start' });
         expect(restarted.status).toBe(200);

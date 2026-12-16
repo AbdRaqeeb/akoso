@@ -99,7 +99,8 @@ than the binary is refused; never edit a shipped migration.
 | projects, issues/deps/labels, comments, runs, costs, activity, approvals, agents, agent_sessions, goals, routines, budgets, portfolios, secrets, config_history, previews, chat_messages/chat_state, users/workspaces/members/invitations/API keys, FTS5 indexes | run artifacts (`brief.md`, logs, `events.ndjson`, `diff.patch`, `verify.md`; path in `runs.artifact_dir`), chat logs, preview logs, backups, pid locks/state | `.akoso/config.json`, `.akoso/agents/*.md`, `.akoso/skills/*/SKILL.md`; task files such as `docs/PLAN.md`; legacy `.agent/config.json` is read as a fallback |
 
 Install-wide settings and small per-user files live in the config folder
-(`~/.config/akoso`, Windows `%LOCALAPPDATA%\akoso`): `settings.json`,
+(`~/.config/akoso`, Windows `%LOCALAPPDATA%\akoso` unless the `XDG_*`
+variables override it): `settings.json`,
 `auth-secret`, `secret.key`, `ui-token`, shared `skills/` and `templates/`.
 Big output always stays on disk in the run artifact folder; the database stores
 the path.

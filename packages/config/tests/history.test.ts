@@ -22,7 +22,7 @@ beforeEach(() => {
     db = openDb();
 });
 afterEach(() => {
-    db.close();
+    db.close(true);
     box.cleanup();
 });
 

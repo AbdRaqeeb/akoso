@@ -105,7 +105,7 @@ beforeEach(async () => {
 afterEach(async () => {
     await Promise.all(schedulers.map((scheduler) => scheduler.shutdown()));
     schedulers.length = 0;
-    db.close();
+    db.close(true);
     process.env = saved;
     rmSync(root, { recursive: true, force: true });
 });

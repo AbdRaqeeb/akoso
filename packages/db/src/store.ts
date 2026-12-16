@@ -33,7 +33,7 @@ export function openDb(path: string = dbPath()): Database {
         migrate(db);
     } catch (error) {
         // Never leak the handle: on Windows an open handle keeps the file locked.
-        db.close();
+        db.close(true);
         throw error;
     }
     return db;
@@ -70,7 +70,8 @@ export function withDb<T>(fn: (db: Database) => T, path?: string): T {
     try {
         return fn(db);
     } finally {
-        db.close();
+        // Force-finalize cached statements so Windows releases the file at once.
+        db.close(true);
     }
 }
 

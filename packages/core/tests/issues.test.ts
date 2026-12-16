@@ -32,7 +32,7 @@ beforeEach(() => {
     issues = newIssueServiceFromDb({ DB: db, bus });
 });
 afterEach(() => {
-    db.close();
+    db.close(true);
     rmSync(dir, { recursive: true, force: true });
 });
 

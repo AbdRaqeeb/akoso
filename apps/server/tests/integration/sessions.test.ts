@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
-import { appendFileSync, chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { delimiter, join } from 'node:path';
+import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { registerProject } from '@akoso/config';
 import { newRegistry } from '@akoso/core';
-import claudeRunner from '../../../../adapters/runners/claude/src/index';
+import claudeRunner, { createClaudeSessions } from '../../../../adapters/runners/claude/src/index';
 import { newTestServer, TEST_ADMIN } from '../utils/server';
 
 let server: Awaited<ReturnType<typeof newTestServer>>;
@@ -22,10 +22,6 @@ function writeTranscript(projectKey: string, id: string, lines: unknown[]): stri
     return file;
 }
 
-function shellQuote(value: string): string {
-    return `'${value.replace(/'/g, `'\\''`)}'`;
-}
-
 function makeRepo(name: string): string {
     const path = join(server.dir, 'repos', name);
     mkdirSync(join(path, '.git'), { recursive: true });
@@ -40,7 +36,6 @@ beforeEach(async () => {
         XDG_DATA_HOME: process.env.XDG_DATA_HOME,
     };
     const registry = newRegistry();
-    registry.registerRunner(claudeRunner);
     server = await newTestServer({ registry });
 
     home = join(server.dir, 'home');
@@ -179,13 +174,18 @@ beforeEach(async () => {
         ])
     );
 
-    const binDir = join(server.dir, 'bin');
-    mkdirSync(binDir, { recursive: true });
     counter = join(server.dir, 'claude-calls');
-    const script = join(binDir, 'claude');
-    writeFileSync(script, `#!/bin/sh\nprintf x >> ${shellQuote(counter)}\ncat ${shellQuote(agentsFile)}\n`);
-    chmodSync(script, 0o755);
-    process.env.PATH = `${binDir}${delimiter}${originalEnv.PATH ?? ''}`;
+    const fakeScript = join(server.dir, 'fake-claude.mjs');
+    writeFileSync(
+        fakeScript,
+        [
+            "import { appendFileSync, readFileSync } from 'node:fs';",
+            `appendFileSync(${JSON.stringify(counter)}, 'x');`,
+            `process.stdout.write(readFileSync(${JSON.stringify(agentsFile)}, 'utf8'));`,
+        ].join('\n')
+    );
+    const sessions = createClaudeSessions({ home, bin: [process.execPath, fakeScript] });
+    registry.registerRunner({ ...claudeRunner, sessions: () => sessions });
 });
 
 afterEach(() => {

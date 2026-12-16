@@ -77,7 +77,7 @@ describe('newAuth', () => {
             };
             expect(row).toEqual({ email: 'ada@example.com', role: 'user' });
         } finally {
-            db.close();
+            db.close(true);
         }
     });
 });
@@ -125,7 +125,7 @@ describe('admin helpers', () => {
                 admin.setup({ name: 'Again', email: 'x@example.com', password: 'password123' }, { loopback: true })
             ).rejects.toThrow(/already set up/);
         } finally {
-            db.close();
+            db.close(true);
         }
     });
 
@@ -165,7 +165,7 @@ describe('admin helpers', () => {
             expect(await admin.removeUser('new@example.com')).toBe(true);
             expect(admin.userByEmail('new@example.com')).toBeNull();
         } finally {
-            db.close();
+            db.close(true);
         }
     });
 });

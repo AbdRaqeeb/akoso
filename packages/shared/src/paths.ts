@@ -6,7 +6,8 @@
  *   data    ~/.local/share/akoso    (XDG_DATA_HOME)  database, worktrees
  *   state   ~/.local/state/akoso    (XDG_STATE_HOME) logs, pid files
  *
- * Windows keeps all three under %LOCALAPPDATA%\akoso.
+ * Windows defaults to %LOCALAPPDATA%\akoso, unless the XDG variables above
+ * are explicitly set (custom layouts and tests).
  */
 
 import { realpathSync } from 'node:fs';
@@ -16,12 +17,13 @@ import { join, resolve } from 'node:path';
 export const APP = 'akoso';
 
 function base(xdgVar: string, fallback: string[]): string {
+    const xdg = process.env[xdgVar];
+    if (xdg) return join(xdg, APP);
     if (process.platform === 'win32') {
         const local = process.env.LOCALAPPDATA ?? join(homedir(), 'AppData', 'Local');
         return join(local, APP);
     }
-    const xdg = process.env[xdgVar];
-    return join(xdg ? xdg : join(homedir(), ...fallback), APP);
+    return join(homedir(), ...fallback, APP);
 }
 
 /** Expand a leading `~` and make the path absolute. */

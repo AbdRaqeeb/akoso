@@ -28,7 +28,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-    db.close();
+    db.close(true);
     rmSync(root, { recursive: true, force: true });
 });
 

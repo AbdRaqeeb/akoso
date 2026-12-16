@@ -16,11 +16,9 @@ const main = join(import.meta.dir, '..', 'src', 'main.ts');
 beforeAll(() => {
     root = mkdtempSync(join(tmpdir(), 'akoso-maint-cli-'));
     dbFile = join(root, 'cli.db');
-    const windows = process.platform === 'win32';
-    const local = join(root, 'local', 'akoso');
-    configDir = windows ? local : join(root, 'config', 'akoso');
-    stateDir = windows ? local : join(root, 'state', 'akoso');
-    runsRoot = windows ? join(local, 'runs') : join(root, 'data', 'akoso', 'runs');
+    configDir = join(root, 'config', 'akoso');
+    stateDir = join(root, 'state', 'akoso');
+    runsRoot = join(root, 'data', 'akoso', 'runs');
     env = {
         ...(process.env as Record<string, string>),
         XDG_CONFIG_HOME: join(root, 'config'),
@@ -60,7 +58,7 @@ function addRun(id: number, task: string, state: string, updatedAt: string): str
             [id, task, state, dir, updatedAt, updatedAt, updatedAt]
         );
     } finally {
-        db.close();
+        db.close(true);
     }
     return dir;
 }
@@ -109,7 +107,7 @@ test('backup and restore roundtrip; restore refuses a running service lock and c
             [now, now]
         );
     } finally {
-        db.close();
+        db.close(true);
     }
     const archive = join(root, 'backups', 'snapshot.tar.gz');
     const made = cli('backup', archive);
@@ -121,7 +119,7 @@ test('backup and restore roundtrip; restore refuses a running service lock and c
 
     const mutate = openDb(dbFile);
     mutate.run("DELETE FROM issues WHERE project = 'app' AND key = 'T-9'");
-    mutate.close();
+    mutate.close(true);
     writeFileSync(join(configDir, 'note.txt'), 'changed note\n');
 
     // A live service pid lock refuses restore without touching current data.
@@ -133,7 +131,7 @@ test('backup and restore roundtrip; restore refuses a running service lock and c
     expect(readFileSync(join(configDir, 'note.txt'), 'utf8')).toBe('changed note\n');
     const check = openDb(dbFile);
     expect((check.query("SELECT COUNT(*) AS n FROM issues WHERE key = 'T-9'").get() as { n: number }).n).toBe(0);
-    check.close();
+    check.close(true);
     rmSync(join(stateDir, 'ui.pid'));
 
     // A stale lock is ignored/removed and restore succeeds.
@@ -147,7 +145,7 @@ test('backup and restore roundtrip; restore refuses a running service lock and c
     expect((after.query("SELECT title FROM issues WHERE key = 'T-9'").get() as { title: string }).title).toBe(
         'Backed up'
     );
-    after.close();
+    after.close(true);
 
     const missing = cli('restore', join(root, 'missing.tar.gz'));
     expect(missing.code).toBe(1);

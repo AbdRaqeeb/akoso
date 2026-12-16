@@ -385,7 +385,7 @@ describe('pipeline and adapter wiring', () => {
             expect(sh(worktree, 'status', '--porcelain')).toBe('');
             expect(sh(worktree, 'show', '--name-only', '--format=', 'HEAD')).not.toContain('.claude');
         } finally {
-            db.close();
+            db.close(true);
         }
     });
 
@@ -425,7 +425,7 @@ describe('pipeline and adapter wiring', () => {
             expect(String(run.data.error)).toContain('ghost-skill');
             expect(String(run.data.error)).toContain('not found');
         } finally {
-            db.close();
+            db.close(true);
         }
     });
 });

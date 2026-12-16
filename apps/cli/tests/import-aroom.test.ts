@@ -284,7 +284,7 @@ test('import aroom registers projects and imports the aroom dashboard state read
                 .sort()
         ).toEqual([0.5, 1.25, 2.5]);
     } finally {
-        db.close();
+        db.close(true);
     }
 
     // aroom's registry, config, task and run files are byte-identical and untouched.
@@ -310,7 +310,7 @@ test('import is idempotent on a second run', () => {
         expect(repos.run.list({ project: 'aworin', limit: 50 })).toHaveLength(3);
         expect(count('project_members')).toBe(0);
     } finally {
-        db.close();
+        db.close(true);
     }
     expect(snapshotAroom()).toEqual(before);
 });
