@@ -964,3 +964,73 @@ export interface SearchResults {
     comments: SearchHit[];
     agents: SearchHit[];
 }
+
+export interface TemplateAgent {
+    name: string;
+    role: string;
+    runner: string;
+    model: string;
+    skills: string[];
+    manager: string | null;
+    timeout_min: number;
+    heartbeat: number;
+    wake_on: string[];
+    instructions: string;
+}
+
+export interface TemplateSkill {
+    name: string;
+    files: Record<string, string>;
+}
+
+export interface TemplateRoutine {
+    name: string;
+    cron: string;
+    issueTemplate: RoutineIssueTemplate;
+    assignee: string | null;
+    enabled: boolean;
+}
+
+export interface TemplateBudget {
+    scope: 'project' | 'agent';
+    target: string;
+    monthlyCapUsd: number;
+    enabled: boolean;
+}
+
+export interface ProjectTemplate {
+    version: number;
+    exportedAt?: string;
+    project?: string;
+    agents: TemplateAgent[];
+    skills: TemplateSkill[];
+    routines: TemplateRoutine[];
+    policy: Record<string, string[]>;
+    budgets: TemplateBudget[];
+}
+
+export interface TemplateCounts {
+    agents: number;
+    skills: number;
+    routines: number;
+    budgets: number;
+    policy: number;
+}
+
+export interface TemplateLibrarySummary {
+    name: string;
+    version: number;
+    exportedAt: string | null;
+    project: string | null;
+    counts: TemplateCounts;
+}
+
+export interface TemplateImportResult {
+    project: string;
+    agents: string[];
+    skills: string[];
+    routines: { created: string[]; updated: string[] };
+    budgets: TemplateBudget[];
+    policy: Record<string, string[]>;
+    counts: TemplateCounts;
+}

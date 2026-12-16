@@ -53,6 +53,7 @@ export * from './sessions';
 export * from './skills';
 export * from './supervisor';
 export * from './sync';
+export * from './template';
 
 export interface ServiceDependencies {
     bus?: EventBus;

@@ -2,6 +2,7 @@ import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/rea
 import { useEffect, useState } from 'react';
 import { api } from './api';
 import { canProject, isInstanceAdmin, type ProjectAction, roleFor } from './permissions';
+import { summarizeTemplateImport } from './templates';
 import { toast } from './toast';
 import type {
     Approval,
@@ -25,11 +26,13 @@ import type {
     ProblemAction,
     ProjectMember,
     ProjectRole,
+    ProjectTemplate,
     RoutinePatchInput,
     RunAction,
     SearchKind,
     SearchResults,
     SecretMetadata,
+    TemplateLibrarySummary,
     User,
 } from './types';
 
@@ -76,6 +79,7 @@ export const keys = {
     issueCost: (project: string, key: string) => ['costs', 'issue', project, key] as const,
     configHistory: (project?: string) => ['config-history', project ?? ''] as const,
     secrets: (project: string) => ['secrets', project] as const,
+    templates: ['templates'] as const,
 };
 
 export const useSetupStatus = () =>
@@ -959,6 +963,69 @@ export function useRemoveSecret(project: string) {
         onSuccess: (result) => {
             toast(`Removed secret ${result.name}`);
             void client.invalidateQueries({ queryKey: keys.secrets(project) });
+            void client.invalidateQueries({ queryKey: ['activity'] });
+        },
+        onError: (error) => toast(error.message, true),
+    });
+}
+
+function invalidateTemplateImport(client: ReturnType<typeof useQueryClient>, projects: string[]) {
+    void client.invalidateQueries({ queryKey: keys.templates });
+    for (const project of projects) {
+        void client.invalidateQueries({ queryKey: keys.agents(project) });
+        void client.invalidateQueries({ queryKey: ['settings', project] });
+        void client.invalidateQueries({ queryKey: keys.configHistory(project) });
+        void client.invalidateQueries({ queryKey: keys.secrets(project) });
+    }
+    void client.invalidateQueries({ queryKey: keys.routines });
+    void client.invalidateQueries({ queryKey: keys.budgets });
+    void client.invalidateQueries({ queryKey: keys.goals });
+    void client.invalidateQueries({ queryKey: keys.costs({}) });
+    void client.invalidateQueries({ queryKey: ['costs'] });
+    void client.invalidateQueries({ queryKey: keys.skills() });
+    void client.invalidateQueries({ queryKey: keys.projects });
+    void client.invalidateQueries({ queryKey: ['activity'] });
+}
+
+export const useTemplates = () =>
+    useQuery({
+        queryKey: keys.templates,
+        queryFn: api.templates,
+        retry: false,
+    });
+
+export function useImportProjectTemplate() {
+    const client = useQueryClient();
+    return useMutation({
+        mutationFn: ({ project, template }: { project: string; template: unknown }) =>
+            api.importProjectTemplate(project, template),
+        onSuccess: (result) => {
+            toast(summarizeTemplateImport(result));
+            invalidateTemplateImport(client, [result.project]);
+        },
+        onError: (error) => toast(error.message, true),
+    });
+}
+
+export function useImportLibraryTemplate() {
+    const client = useQueryClient();
+    return useMutation({
+        mutationFn: ({ name, project }: { name: string; project: string }) => api.importLibraryTemplate(name, project),
+        onSuccess: (result, variables) => {
+            toast(summarizeTemplateImport(result));
+            invalidateTemplateImport(client, [variables.project]);
+        },
+        onError: (error) => toast(error.message, true),
+    });
+}
+
+export function useSaveTemplate() {
+    const client = useQueryClient();
+    return useMutation({
+        mutationFn: ({ name, project }: { name: string; project: string }) => api.saveTemplate(name, { project }),
+        onSuccess: (saved) => {
+            toast(`Saved template "${saved.name}"`);
+            void client.invalidateQueries({ queryKey: keys.templates });
             void client.invalidateQueries({ queryKey: ['activity'] });
         },
         onError: (error) => toast(error.message, true),

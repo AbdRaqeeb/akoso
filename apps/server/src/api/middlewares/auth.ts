@@ -194,6 +194,11 @@ function isPublicApi(path: string): boolean {
     );
 }
 
+/** The built web app's JS/CSS: public, or the /setup and /invite pages render blank. */
+function isStaticAsset(path: string): boolean {
+    return path.startsWith('/assets/') || path === '/favicon.ico';
+}
+
 function isPublicPage(path: string): boolean {
     return path === '/login' || path === '/setup' || path.startsWith('/invite/') || path.startsWith('/reset/');
 }
@@ -269,7 +274,7 @@ export function requireUser(options: RequireUserOptions): MiddlewareHandler {
             return next();
         }
 
-        if (isPublicApi(path)) return next();
+        if (isPublicApi(path) || isStaticAsset(path)) return next();
         if (isPublicPage(path)) {
             if (path === '/setup' && hasUsers) return c.redirect('/', 303);
             return next();

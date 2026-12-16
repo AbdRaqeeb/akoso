@@ -51,6 +51,7 @@ import type {
     Project,
     ProjectMember,
     ProjectRole,
+    ProjectTemplate,
     ResetInfo,
     Routine,
     RoutinePatchInput,
@@ -67,6 +68,8 @@ import type {
     Settings,
     SetupStatus,
     SkillsList,
+    TemplateImportResult,
+    TemplateLibrarySummary,
     User,
 } from './types';
 
@@ -170,6 +173,15 @@ export const api = {
         request<AgentTerminateResult>('POST', `/api/projects/${enc(project)}/agents/${enc(name)}/terminate`),
 
     skills: (project?: string) => request<SkillsList>('GET', `/api/skills${project ? `?project=${enc(project)}` : ''}`),
+    projectTemplate: (project: string) => request<ProjectTemplate>('GET', `/api/projects/${enc(project)}/template`),
+    importProjectTemplate: (project: string, template: unknown) =>
+        request<TemplateImportResult>('POST', `/api/projects/${enc(project)}/template/import`, { template }),
+    templates: () => request<TemplateLibrarySummary[]>('GET', '/api/templates'),
+    template: (name: string) => request<ProjectTemplate>('GET', `/api/templates/${enc(name)}`),
+    saveTemplate: (name: string, input: { template?: ProjectTemplate; project?: string }) =>
+        request<TemplateLibrarySummary>('POST', '/api/templates', { name, ...input }),
+    importLibraryTemplate: (name: string, project: string) =>
+        request<TemplateImportResult>('POST', `/api/templates/${enc(name)}/import`, { project }),
 
     members: (project: string) => request<ProjectMember[]>('GET', `/api/projects/${enc(project)}/members`),
     addMember: (project: string, input: { email?: string; userId?: string; role: ProjectRole }) =>

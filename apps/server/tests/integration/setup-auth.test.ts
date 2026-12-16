@@ -95,6 +95,13 @@ describe('setup', () => {
         expect(page.status).toBe(303);
         expect(page.headers.get('location')).toBe('/setup?next=%2F');
     });
+
+    test('no users: web app assets are served, not redirected to /setup', async () => {
+        const server = await start({ autoSetup: false, localBypass: true });
+        const asset = await server.request('/assets/index.js');
+        expect(asset.status).not.toBe(303);
+        expect(asset.headers.get('location')).toBeNull();
+    });
 });
 
 describe('accounts', () => {

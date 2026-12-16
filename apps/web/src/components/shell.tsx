@@ -10,6 +10,7 @@ import {
     KanbanSquare,
     Layers,
     LayoutDashboard,
+    LayoutTemplate,
     LogOut,
     type LucideIcon,
     Monitor,
@@ -53,6 +54,7 @@ const NAV: NavEntry[] = [
     { to: '/costs', label: 'Costs', icon: Coins },
     { to: '/activity', label: 'Activity', icon: Activity },
     { to: '/skills', label: 'Skills', icon: BookOpen },
+    { to: '/templates', label: 'Templates', icon: LayoutTemplate },
     { to: '/projects', label: 'Projects', icon: FolderGit2 },
 ];
 

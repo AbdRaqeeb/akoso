@@ -48,6 +48,9 @@
  *   GET    /api/config/history?project=               config snapshots (project settings/admin)
  *   GET    /api/config/history/:id                    one snapshot
  *   POST   /api/config/history/:id/rollback           restore a snapshot
+ *   GET    /api/projects/:project/template            export team template (settings, never secrets)
+ *   POST   /api/projects/:project/template/import     import template (settings, never secrets)
+ *   GET/POST /api/templates[/:name[/import]]          template library and import
  *   GET    /api/org?project=&portfolio=               org chart of visible agents
  *   GET    /api/search?q=&limit=&kinds=               FTS5 search across visible projects
  *   GET    /api/approvals?status=&project=&kind=      pending (or all) visible approvals
@@ -243,6 +246,7 @@ export function createApplication(opts: ApplicationOptions): Server {
     httpServices.settingsHttpService(server).registerSettingsRoutes(router);
     httpServices.secretsHttpService(server).registerSecretRoutes(router);
     httpServices.skillsHttpService(server).registerSkillRoutes(router);
+    httpServices.templatesHttpService(server).registerTemplateRoutes(router);
     httpServices.configHistoryHttpService(server).registerConfigHistoryRoutes(router);
     httpServices.changesHttpService(server).registerChangesRoutes(router);
 

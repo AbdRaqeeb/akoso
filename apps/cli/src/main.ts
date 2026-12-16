@@ -34,6 +34,7 @@ import { secret } from './commands/secret';
 import { skills } from './commands/skills';
 import { pause, start, supervise, verify } from './commands/supervise';
 import { sync } from './commands/sync';
+import { template } from './commands/template';
 import { token, ui } from './commands/ui';
 import { user } from './commands/users';
 import { usageExitCode } from './context';
@@ -112,6 +113,10 @@ const COMMANDS: Record<string, Command> = {
     secret: {
         run: secret,
         help: 'secret set|list|remove           Per-project secrets (values read from stdin)',
+    },
+    template: {
+        run: template,
+        help: 'template export|import            Export or import a team template (never secrets)',
     },
     approvals: { run: approvals, help: 'approvals [--all] [--json]   List pending approvals' },
     approve: { run: approve, help: 'approve <id> [--note TEXT]  Approve a pending request' },

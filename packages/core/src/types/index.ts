@@ -34,3 +34,4 @@ export * from './service';
 export * from './session';
 export * from './skills';
 export * from './supervisor';
+export * from './template';
