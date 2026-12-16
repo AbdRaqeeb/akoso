@@ -13,6 +13,7 @@ export function statusForCode(code: string): HttpStatusCode {
     if (code.endsWith('/not-found')) return HttpStatusCode.NotFound;
     if (code.endsWith('/conflict')) return HttpStatusCode.Conflict;
     if (code.endsWith('/forbidden')) return HttpStatusCode.Forbidden;
+    if (code.endsWith('/disabled')) return HttpStatusCode.Conflict;
     if (code.endsWith('/invalid')) return HttpStatusCode.BadRequest;
     if (code.endsWith('/unauthorized')) return HttpStatusCode.Unauthorized;
     return HttpStatusCode.InternalServerError;

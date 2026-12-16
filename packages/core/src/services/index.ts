@@ -10,6 +10,7 @@ import { newCostService } from './cost';
 import { newGoalService } from './goal';
 import { newIssueService } from './issue';
 import { newPlanService } from './plan';
+import { newRoutineService } from './routine';
 import { newRunService } from './run';
 import { newSessionService } from './sessions';
 
@@ -30,6 +31,7 @@ export * from './plan';
 export * from './preview';
 export * from './push-state';
 export * from './questions';
+export * from './routine';
 export * from './run';
 export * from './scheduler';
 export * from './sessions';
@@ -63,6 +65,12 @@ export function createServices(repo: Repository, deps: ServiceDependencies): Ser
             registry: deps.registry ?? newRegistry(),
             bus: deps.bus,
             runsRoot: deps.runsRoot,
+        }),
+        routines: newRoutineService({
+            routines: repo.routines,
+            issue: repo.issue,
+            activity: repo.activity,
+            bus: deps.bus,
         }),
         run: newRunService(repo),
         sessions: newSessionService({

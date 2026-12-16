@@ -25,6 +25,7 @@ import { backup, prune, restore } from './commands/maintenance';
 import { mcp } from './commands/mcp';
 import { plan } from './commands/plan';
 import { add, init, projects, remove, rename, track } from './commands/projects';
+import { routine } from './commands/routine';
 import { clean, merge, run, runs } from './commands/run';
 import { pause, start, supervise, verify } from './commands/supervise';
 import { sync } from './commands/sync';
@@ -49,6 +50,10 @@ const COMMANDS: Record<string, Command> = {
     },
     issue: { run: issue, help: 'issue <command>             Create, list, edit, close, comment on issues' },
     goal: { run: goal, help: 'goal new|list|show|link      Mission and project goals with issue progress' },
+    routine: {
+        run: routine,
+        help: 'routine new|list|show|edit|enable|disable|remove|trigger  Scheduled and webhook issue templates',
+    },
     plan: { run: plan, help: 'plan <goal> [-p project]     Run the lead read-only and draft a plan for a goal' },
     comment: {
         run: comment,

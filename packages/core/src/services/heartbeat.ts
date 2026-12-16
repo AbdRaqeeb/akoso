@@ -199,12 +199,14 @@ export function newHeartbeatService(input: HeartbeatServiceInput): HeartbeatServ
 
         const triggers = new Set<WakeTrigger>(agent.wakeTriggers);
         const reasons: HeartbeatDue['reasons'] = [];
+        const freshAssigned = openIssues.filter((issue) => !seenAssigned.has(issue.id));
+        const routineAssigned = freshAssigned.some((issue) => issue.source === 'routine');
         const lastHeartbeat = parseIso(agent.lastHeartbeatAt);
         const periodic =
             agent.heartbeatMin > 0 &&
             (lastHeartbeat === null || nowMs - lastHeartbeat * 1000 >= agent.heartbeatMin * 60_000);
         if (periodic) reasons.push('heartbeat');
-        if (triggers.has('assigned') && openIssues.some((issue) => !seenAssigned.has(issue.id))) {
+        if ((triggers.has('assigned') && freshAssigned.length > 0) || routineAssigned) {
             reasons.push('assigned');
         }
         if (triggers.has('commented') && newComments.length > 0) reasons.push('commented');
@@ -247,7 +249,15 @@ export function newHeartbeatService(input: HeartbeatServiceInput): HeartbeatServ
         const out: HeartbeatDue[] = [];
         for (const agent of list) {
             if (agent.paused) continue;
-            if (agent.heartbeatMin <= 0 && agent.wakeTriggers.length === 0) continue;
+            if (agent.heartbeatMin <= 0 && agent.wakeTriggers.length === 0) {
+                // Routines wake their assigned agent once even without wake_on triggers.
+                const routineAssigned = issues
+                    .list({ project: project.project, assignee: agent.name, source: 'routine' })
+                    .some(
+                        (issue) => !CLOSED_STATUSES.includes(issue.status) && !agent.lastAssignedIds.includes(issue.id)
+                    );
+                if (!routineAssigned) continue;
+            }
             if (input.overBudget?.(agent, project)) continue;
             if (hasActive(agent.name)) continue;
             const candidate = scan(project, agent, nowMs);

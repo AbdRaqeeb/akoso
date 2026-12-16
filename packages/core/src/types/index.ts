@@ -20,6 +20,7 @@ export * from './preview';
 export * from './question';
 export * from './registry';
 export * from './repository';
+export * from './routine';
 export * from './run';
 export * from './scheduler';
 export * from './service';

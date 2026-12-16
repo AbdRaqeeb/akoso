@@ -10,10 +10,12 @@ import type {
     IssueStatus,
     NewGoalInput,
     NewIssueInput,
+    NewRoutineInput,
     PreviewAction,
     ProblemAction,
     ProjectMember,
     ProjectRole,
+    RoutinePatchInput,
     RunAction,
     User,
 } from './types';
@@ -31,6 +33,7 @@ export const keys = {
     projects: ['projects'] as const,
     goals: ['goals'] as const,
     goal: (id: number) => ['goal', id] as const,
+    routines: ['routines'] as const,
     issues: ['issues'] as const,
     issue: (project: string, key: string) => ['issue', project, key] as const,
     runs: ['runs'] as const,
@@ -212,6 +215,66 @@ export function useApprovePlan() {
             void client.invalidateQueries({ queryKey: keys.goal(id) });
             void client.invalidateQueries({ queryKey: keys.issues });
             void client.invalidateQueries({ queryKey: keys.projects });
+        },
+        onError: (error) => toast(error.message, true),
+    });
+}
+
+export const useRoutines = (project?: string) =>
+    useQuery({
+        queryKey: [...keys.routines, project ?? ''],
+        queryFn: () => api.routines(project),
+    });
+
+export function useCreateRoutine() {
+    const client = useQueryClient();
+    return useMutation({
+        mutationFn: ({ project, input }: { project: string; input: NewRoutineInput }) =>
+            api.createRoutine(project, input),
+        onSuccess: (routine) => {
+            toast(`Created routine: ${routine.name}`);
+            void client.invalidateQueries({ queryKey: keys.routines });
+        },
+        onError: (error) => toast(error.message, true),
+    });
+}
+
+export function useUpdateRoutine() {
+    const client = useQueryClient();
+    return useMutation({
+        mutationFn: ({ project, id, patch }: { project: string; id: number; patch: RoutinePatchInput }) =>
+            api.updateRoutine(project, id, patch),
+        onSuccess: (routine) => {
+            toast(`Updated routine: ${routine.name}`);
+            void client.invalidateQueries({ queryKey: keys.routines });
+        },
+        onError: (error) => toast(error.message, true),
+    });
+}
+
+export function useDeleteRoutine() {
+    const client = useQueryClient();
+    return useMutation({
+        mutationFn: ({ project, id }: { project: string; id: number }) => api.deleteRoutine(project, id),
+        onSuccess: () => {
+            toast('Routine deleted');
+            void client.invalidateQueries({ queryKey: keys.routines });
+        },
+        onError: (error) => toast(error.message, true),
+    });
+}
+
+export function useTriggerRoutine() {
+    const client = useQueryClient();
+    return useMutation({
+        mutationFn: ({ project, id, payload }: { project: string; id: number; payload?: Record<string, unknown> }) =>
+            api.triggerRoutine(project, id, payload),
+        onSuccess: (result) => {
+            toast(`Routine triggered: ${result.key}`);
+            void client.invalidateQueries({ queryKey: keys.routines });
+            void client.invalidateQueries({ queryKey: keys.issues });
+            void client.invalidateQueries({ queryKey: keys.projects });
+            void client.invalidateQueries({ queryKey: ['activity'] });
         },
         onError: (error) => toast(error.message, true),
     });

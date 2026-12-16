@@ -34,6 +34,7 @@ describe('repositories and services', () => {
             'goals',
             'issue',
             'preview',
+            'routines',
             'run',
         ]);
         const activity = repo.activity.create({ project: 'p', task: 'T-1', kind: 'note', message: 'hello' });
@@ -41,6 +42,18 @@ describe('repositories and services', () => {
         expect(repo.activity.list({ project: 'p' })).toHaveLength(1);
 
         const services = createServices(repo, {});
+        expect(Object.keys(services).sort()).toEqual([
+            'access',
+            'agents',
+            'approvals',
+            'cost',
+            'goals',
+            'issue',
+            'plan',
+            'routines',
+            'run',
+            'sessions',
+        ]);
         const issue = services.issue.create({ project: 'p', title: 'Task' });
         const comment = services.issue.comment('p', issue.key, { author: 'me', body: 'Looks good' });
         expect(comment.body).toBe('Looks good');

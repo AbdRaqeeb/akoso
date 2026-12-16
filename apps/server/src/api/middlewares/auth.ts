@@ -235,6 +235,10 @@ export function requireUser(options: RequireUserOptions): MiddlewareHandler {
         const url = new URL(c.req.url);
         const path = url.pathname;
 
+        // Routine webhooks verify their own HMAC signature over the raw body;
+        // they do not use user cookies, API keys or browser same-origin rules.
+        if (path.startsWith('/hooks/')) return next();
+
         if (method !== 'GET' && method !== 'HEAD' && !path.startsWith('/api/auth/') && !sameOrigin(c)) {
             return c.json({ message: 'cross-origin request refused', data: null }, 403);
         }

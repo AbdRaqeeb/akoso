@@ -112,6 +112,31 @@ export const agentPatchSchema = z.object({
     paused: z.boolean(),
 });
 
+const routineTemplateSchema = z.object({
+    title: z.string().trim().min(1, 'issueTemplate.title is required'),
+    body: z.string().optional(),
+    acceptance: z.array(z.string()).optional(),
+    labels: z.array(z.string()).optional(),
+    priority: z.number().int().min(0).max(4).optional(),
+});
+
+export const routineCreateSchema = z.object({
+    name: z.string().trim().min(1, 'name is required'),
+    cron: z.string().trim().min(1, 'cron is required'),
+    issueTemplate: routineTemplateSchema,
+    assignee: z.string().trim().min(1).nullable().optional(),
+    enabled: z.boolean().optional(),
+});
+
+export const routinePatchSchema = z.object({
+    name: z.string().trim().min(1, 'name is required').optional(),
+    cron: z.string().trim().min(1, 'cron is required').optional(),
+    issueTemplate: routineTemplateSchema.optional(),
+    assignee: z.string().trim().min(1).nullable().optional(),
+    enabled: z.boolean().optional(),
+    rotateSecret: z.boolean().optional(),
+});
+
 export const settingsPatchSchema = z.object({
     autopilot: z.boolean().optional(),
     auto_merge: z.boolean().optional(),

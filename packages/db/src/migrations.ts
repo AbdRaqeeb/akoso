@@ -508,6 +508,32 @@ export const MIGRATIONS: Migration[] = [
         CREATE INDEX runs_agent_kind ON runs(agent, kind, state);
         `,
     },
+    {
+        version: 11,
+        sql: `
+        -- Routines (T24): scheduled (5-field UTC cron) or webhook-triggered issue
+        -- templates, scoped to a project. The webhook secret signs raw request
+        -- bodies; last_run_at dedupes cron fires within one minute.
+        CREATE TABLE routines (
+            id             INTEGER PRIMARY KEY,
+            project        TEXT NOT NULL REFERENCES projects(name) ON DELETE CASCADE ON UPDATE CASCADE,
+            name           TEXT NOT NULL,
+            cron           TEXT NOT NULL,
+            webhook_secret TEXT NOT NULL,
+            issue_template TEXT NOT NULL DEFAULT '{}',
+            assignee       TEXT,
+            enabled        INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0, 1)),
+            last_run_at    TEXT,
+            created_by     TEXT,
+            updated_by     TEXT,
+            created_at     TEXT NOT NULL,
+            updated_at     TEXT NOT NULL,
+            UNIQUE (project, name)
+        );
+        CREATE INDEX routines_project ON routines(project);
+        CREATE INDEX routines_enabled ON routines(enabled);
+        `,
+    },
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.at(-1)?.version ?? 0;

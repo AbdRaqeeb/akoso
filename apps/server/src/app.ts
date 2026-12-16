@@ -11,6 +11,14 @@
  *   GET    /api/projects/:project/agents              named agents synced from .akoso/agents
  *   GET    /api/projects/:project/agents/:name        one agent with its instructions
  *   PATCH  /api/projects/:project/agents/:name        { paused }
+ *   GET    /api/routines                              across visible projects
+ *   GET    /api/projects/:project/routines            scheduled/webhook routines
+ *   POST   /api/projects/:project/routines            create (secret generated)
+ *   GET    /api/projects/:project/routines/:id        one routine
+ *   PATCH  /api/projects/:project/routines/:id        edit, enable/disable or rotate secret
+ *   DELETE /api/projects/:project/routines/:id        remove
+ *   POST   /api/projects/:project/routines/:id/trigger  manual trigger with optional payload
+ *   POST   /hooks/routines/:id                        HMAC-signed webhook trigger (no user auth)
  *   GET    /api/issues?project=&status=&label=&assignee=&q=
  *   POST   /api/projects/:project/issues              create
  *   GET    /api/projects/:project/issues/:key         with comments
@@ -185,10 +193,15 @@ export function createApplication(opts: ApplicationOptions): Server {
     httpServices.settingsHttpService(server).registerSettingsRoutes(router);
     httpServices.changesHttpService(server).registerChangesRoutes(router);
 
+    const routines = httpServices.routinesHttpService(server);
+    routines.registerRoutineRoutes(router);
+
     router.get('/health', (c) => c.json({ message: 'ok', data: { ok: true, version: opts.version } }));
 
     app.route('/api', router);
     app.all('/api/*', (c) => c.json({ message: 'not found', data: null }, 404));
+    // Routine webhooks authenticate with an HMAC signature, not a user session.
+    routines.registerWebhookRoutes(app);
 
     // The dashboard: static files, and index.html for client-side routes.
     if (opts.webDir) {

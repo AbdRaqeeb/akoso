@@ -22,9 +22,10 @@ Rules for every task:
 
 ## State when this was written
 
-- T1–T23 and T7b are done and on `main`: Phase 0/1 complete; Phase 2 has goals, lead-agent
-  plan workflow and named-agent heartbeats/wake triggers with heartbeat runs.
-- Next is T24 (routines), then Phase 3 (T25–T28) and onwards.
+- T1–T24 and T7b are done and on `main`: Phases 0–2 complete (goals, lead agent plans,
+  heartbeats and routines with cron + HMAC webhooks).
+- Next is Phase 3 (Control): T25–T28 (budgets, approvals, execution policy, config
+  history) in order, starting with T25.
 
 ---
 
@@ -744,7 +745,7 @@ Tests use a mock runner that emits a JSON plan.
 - The scheduler fires them, with one at a time per agent, and skips paused agents and
   agents over budget (once T25 exists).
 
-## T24. Routines (P2.4)
+## T24. Routines (P2.4) — DONE
 
 - Table `routines` (project, name, cron, webhook secret, issue template, assignee, enabled).
 - Cron uses a small parser (5 fields) in `packages/shared`, tested on its own.

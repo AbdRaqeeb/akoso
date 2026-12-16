@@ -63,10 +63,10 @@ with `Accept:` lines.
 
 ## Phase 2: Autonomy
 
-- [ ] **P2.1 Goals** — mission → project goal → issue; goal chain in every brief.
-- [ ] **P2.2 Lead agent** — breaks a goal into draft issues (approval needed) and assigns them.
-- [ ] **P2.3 Heartbeats** — wake agents on schedule, assignment, comment, approval.
-- [ ] **P2.4 Routines** — cron and webhook triggers that create an issue and wake its agent.
+- [x] **P2.1 Goals** — mission → project goal → issue; goal chain in every brief.
+- [x] **P2.2 Lead agent** — breaks a goal into draft issues (approval needed) and assigns them.
+- [x] **P2.3 Heartbeats** — wake agents on schedule, assignment, comment, approval.
+- [x] **P2.4 Routines** — cron and webhook triggers that create an issue and wake its agent.
 
 ## Phase 3: Control
 

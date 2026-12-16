@@ -135,6 +135,60 @@ export interface NewGoalInput {
     ownerAgent?: string | null;
 }
 
+export interface RoutineIssueTemplate {
+    title: string;
+    body: string;
+    acceptance: string[];
+    labels: string[];
+    priority: number;
+}
+
+export interface RoutineIssueTemplateInput {
+    title: string;
+    body?: string;
+    acceptance?: string[];
+    labels?: string[];
+    priority?: number;
+}
+
+export interface Routine {
+    id: number;
+    project: string;
+    name: string;
+    cron: string;
+    webhookSecret: string;
+    issueTemplate: RoutineIssueTemplate;
+    assignee: string | null;
+    enabled: boolean;
+    lastRunAt: string | null;
+    createdBy: string | null;
+    updatedBy: string | null;
+    createdAt: string;
+    updatedAt: string;
+}
+
+export interface NewRoutineInput {
+    name: string;
+    cron: string;
+    issueTemplate: RoutineIssueTemplateInput;
+    assignee?: string | null;
+    enabled?: boolean;
+}
+
+export interface RoutinePatchInput {
+    name?: string;
+    cron?: string;
+    issueTemplate?: RoutineIssueTemplateInput;
+    assignee?: string | null;
+    enabled?: boolean;
+    rotateSecret?: boolean;
+}
+
+export interface RoutineTriggerResult extends Issue {
+    issue: Issue;
+    routine: Routine;
+}
+
 export type RunState =
     | 'queued'
     | 'briefing'

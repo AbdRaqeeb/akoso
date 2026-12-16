@@ -22,6 +22,7 @@ import type {
     IssueDetail,
     NewGoalInput,
     NewIssueInput,
+    NewRoutineInput,
     PasswordResetLink,
     PendingInvite,
     PlanStartResult,
@@ -34,6 +35,9 @@ import type {
     ProjectMember,
     ProjectRole,
     ResetInfo,
+    Routine,
+    RoutinePatchInput,
+    RoutineTriggerResult,
     Run,
     RunAction,
     RunDetail,
@@ -153,6 +157,20 @@ export const api = {
     planGoal: (id: number, input: { project?: string } = {}) =>
         request<PlanStartResult>('POST', `/api/goals/${id}/plan`, input),
     approvePlan: (id: number) => request<ApprovePlanResult>('POST', `/api/goals/${id}/approve`, {}),
+    routines: (project?: string) =>
+        request<Routine[]>('GET', project ? `/api/projects/${enc(project)}/routines` : '/api/routines'),
+    createRoutine: (project: string, input: NewRoutineInput) =>
+        request<Routine>('POST', `/api/projects/${enc(project)}/routines`, input),
+    updateRoutine: (project: string, id: number, patch: RoutinePatchInput) =>
+        request<Routine>('PATCH', `/api/projects/${enc(project)}/routines/${id}`, patch),
+    deleteRoutine: (project: string, id: number) =>
+        request<{ removed: true }>('DELETE', `/api/projects/${enc(project)}/routines/${id}`),
+    triggerRoutine: (project: string, id: number, payload?: Record<string, unknown>) =>
+        request<RoutineTriggerResult>(
+            'POST',
+            `/api/projects/${enc(project)}/routines/${id}/trigger`,
+            payload === undefined ? {} : { payload }
+        ),
     issues: (project?: string) => request<Issue[]>('GET', `/api/issues${project ? `?project=${enc(project)}` : ''}`),
     issue: (project: string, key: string) => request<IssueDetail>('GET', issuePath(project, key)),
     create: (project: string, input: NewIssueInput) =>

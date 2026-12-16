@@ -10,6 +10,7 @@ import { newCostRepository } from './cost';
 import { newGoalRepository } from './goal';
 import { newIssueRepository } from './issue';
 import { newPreviewRepository } from './preview';
+import { newRoutineRepository } from './routine';
 import { newRunRepository } from './run';
 
 export { newAccessRepository } from './access';
@@ -23,6 +24,7 @@ export { newGoalRepository } from './goal';
 export { lockIsStale, lockOwner, newIssueRepository } from './issue';
 export { newMaintenanceRepository } from './maintenance';
 export { newPreviewRepository } from './preview';
+export { newRoutineRepository } from './routine';
 export { newRunRepository } from './run';
 
 /** Build every repository over one database handle. */
@@ -38,6 +40,7 @@ export function createRepositories(DB: Database): Repository {
         comment: newCommentRepository({ DB }),
         activity: newActivityRepository({ DB }),
         preview: newPreviewRepository({ DB }),
+        routines: newRoutineRepository({ DB }),
         chat: newChatRepository({ DB }),
     };
 }

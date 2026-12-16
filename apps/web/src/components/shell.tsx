@@ -11,6 +11,7 @@ import {
     type LucideIcon,
     Monitor,
     Moon,
+    Repeat,
     Sun,
     Target,
     UserRound,
@@ -36,6 +37,7 @@ const NAV: NavEntry[] = [
     { to: '/overview', label: 'Overview', icon: LayoutDashboard },
     { to: '/', label: 'Board', icon: KanbanSquare },
     { to: '/goals', label: 'Goals', icon: Target },
+    { to: '/routines', label: 'Routines', icon: Repeat },
     { to: '/inbox', label: 'Needs you', icon: Inbox, badge: true },
     { to: '/activity', label: 'Activity', icon: Activity },
     { to: '/costs', label: 'Costs', icon: Coins },
@@ -304,7 +306,7 @@ export function Shell() {
 
             {/* Phone tab bar */}
             <nav
-                className='fixed inset-x-0 bottom-0 z-30 grid grid-cols-7 border-t border-line bg-rail pb-[env(safe-area-inset-bottom)] md:hidden'
+                className='fixed inset-x-0 bottom-0 z-30 grid grid-cols-8 border-t border-line bg-rail pb-[env(safe-area-inset-bottom)] md:hidden'
                 aria-label='Main'
             >
                 {NAV.map((entry) => {
@@ -316,7 +318,7 @@ export function Shell() {
                             to={entry.to}
                             aria-current={active ? 'page' : undefined}
                             className={cx(
-                                'relative flex h-[60px] flex-col items-center justify-center gap-0.5 text-[11px] font-medium',
+                                'relative flex h-[60px] flex-col items-center justify-center gap-0.5 text-[10px] font-medium sm:text-[11px]',
                                 active ? 'text-accent' : 'text-ink-3'
                             )}
                         >

@@ -10,13 +10,15 @@ import { existsSync, readdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import type { AgentRole } from '@akoso/adapter-sdk';
 import { branchExists, branchFor, git, pushFastForward, worktreeExists } from '@akoso/git';
-import { dataDir, newestMtime, nowIso, parseIso, pidAlive } from '@akoso/shared';
+import { cronMatches, dataDir, logger, newestMtime, nowIso, parseIso, pidAlive } from '@akoso/shared';
+import { newActivityRepository } from '../repositories/activity';
 import { lockIsStale } from '../repositories/issue';
 import { newRunRepository } from '../repositories/run';
 import { pipelineErrorKind } from '../types/errors';
 import type { HeartbeatDue } from '../types/heartbeat';
 import type { Issue } from '../types/issue';
 import type { PipelineContext, RunState, RunTaskOptions } from '../types/pipeline';
+import type { Routine } from '../types/routine';
 import type { Run } from '../types/run';
 import type { Scheduler, SchedulerLoader, SchedulerOptions } from '../types/scheduler';
 import { newHeartbeatService } from './heartbeat';
@@ -24,6 +26,7 @@ import { newIssueServiceFromDb } from './issue';
 import { ACTIVE_STATES, ISSUE_STATUS_FOR, isTransient, mergeTask, runTask, verifyTask, worktreeFor } from './pipeline';
 import { recordPushState } from './push-state';
 import { claimWaitingAnswer } from './questions';
+import { newRoutineServiceFromDb } from './routine';
 
 type LaneKind = 'builder' | 'verifier' | 'merge';
 type Overrides = NonNullable<RunTaskOptions['overrides']>;
@@ -194,6 +197,7 @@ export function newScheduler(load: SchedulerLoader, opts: SchedulerOptions = {})
         if (autoRequeue(ctx, now)) did = true;
         if (await mergeOne(ctx, skip)) did = true;
         if (fillVerifiers(ctx, now, skip)) did = true;
+        if (fireRoutines(ctx, now)) did = true;
         if (fillBuilders(ctx, now, skip)) did = true;
         if (fireHeartbeats(ctx, now)) did = true;
         if (await maybePush(ctx, now)) did = true;
@@ -681,6 +685,49 @@ export function newScheduler(load: SchedulerLoader, opts: SchedulerOptions = {})
             startLane(ctx, 'builder', key, (laneCtx) => runTask(laneCtx, key, { stopAfterChecks: true }));
             free--;
             did = true;
+        }
+        return did;
+    }
+
+    /** Fire due cron routines once per matching minute; errors are logged and never stop the tick. */
+    function fireRoutines(ctx: PipelineContext, nowMs: number): boolean {
+        const service = newRoutineServiceFromDb({ DB: ctx.db, bus: ctx.bus });
+        let routines: Routine[];
+        try {
+            routines = service.list({ project: ctx.project.project });
+        } catch (error) {
+            const message = error instanceof Error ? error.message : String(error);
+            logger.warn({ project: ctx.project.project, err: error }, '[Scheduler][Routine] list failed');
+            ctx.log?.(`routine check failed: ${message}`);
+            return false;
+        }
+        let did = false;
+        for (const routine of routines) {
+            if (!routine.enabled) continue;
+            try {
+                if (!cronMatches(routine.cron, nowMs)) continue;
+                const result = service.trigger(routine.id, { source: 'cron', now: nowMs, actor: 'scheduler' });
+                if (!result) continue;
+                did = true;
+                ctx.log?.(`routine ${routine.name} created ${result.issue.key}`);
+            } catch (error) {
+                const message = error instanceof Error ? error.message : String(error);
+                logger.warn(
+                    { project: ctx.project.project, routineId: routine.id, routine: routine.name, err: error },
+                    '[Scheduler][Routine] failed'
+                );
+                ctx.log?.(`routine ${routine.name} failed: ${message}`);
+                try {
+                    newActivityRepository({ DB: ctx.db }).create({
+                        project: ctx.project.project,
+                        kind: 'routine.failed',
+                        message: `routine ${routine.name} failed: ${message}`,
+                        data: { routineId: routine.id, routine: routine.name, error: message },
+                    });
+                } catch {
+                    /* best effort: a logging write must not stop the scheduler */
+                }
+            }
         }
         return did;
     }

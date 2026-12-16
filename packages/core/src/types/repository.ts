@@ -8,6 +8,7 @@ import type { CostRepository } from './cost';
 import type { GoalRepository } from './goal';
 import type { IssueRepository } from './issue';
 import type { PreviewRepository } from './preview';
+import type { RoutineRepository } from './routine';
 import type { RunRepository } from './run';
 
 export interface Repository {
@@ -21,5 +22,6 @@ export interface Repository {
     comment: CommentRepository;
     activity: ActivityRepository;
     preview: PreviewRepository;
+    routines: RoutineRepository;
     chat: ChatRepository;
 }
