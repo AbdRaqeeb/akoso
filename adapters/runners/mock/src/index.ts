@@ -190,6 +190,7 @@ export default defineRunner({
     id: 'mock',
     displayName: 'Mock (no model)',
     capabilities: { resume: true, usage: true, streaming: true },
+    skillsDir: '.claude/skills',
     checkEnv: async () => ({ ok: true, location: 'built in', problems: [] }),
     listModels: async () => [{ id: 'mock', label: 'Mock' }],
     start(req) {

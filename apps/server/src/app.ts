@@ -15,6 +15,7 @@
  *   POST   /api/projects/:project/agents/:name/resume
  *   POST   /api/projects/:project/agents/:name/reassign  { to }
  *   POST   /api/projects/:project/agents/:name/terminate
+ *   GET    /api/skills?project=                   shared library + visible repo skills (read-only)
  *   GET    /api/routines                              across visible projects
  *   GET    /api/projects/:project/routines            scheduled/webhook routines
  *   POST   /api/projects/:project/routines            create (secret generated)
@@ -208,6 +209,7 @@ export function createApplication(opts: ApplicationOptions): Server {
     httpServices.budgetsHttpService(server).registerBudgetRoutes(router);
     httpServices.gitHttpService(server).registerGitRoutes(router);
     httpServices.settingsHttpService(server).registerSettingsRoutes(router);
+    httpServices.skillsHttpService(server).registerSkillRoutes(router);
     httpServices.configHistoryHttpService(server).registerConfigHistoryRoutes(router);
     httpServices.changesHttpService(server).registerChangesRoutes(router);
 

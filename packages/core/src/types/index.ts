@@ -28,4 +28,5 @@ export * from './run';
 export * from './scheduler';
 export * from './service';
 export * from './session';
+export * from './skills';
 export * from './supervisor';

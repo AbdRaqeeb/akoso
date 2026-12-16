@@ -20,4 +20,5 @@ export * from './routines';
 export * from './runs';
 export * from './sessions';
 export * from './settings';
+export * from './skills';
 export * from './users';

@@ -2,6 +2,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { Link, Outlet, useNavigate, useRouterState } from '@tanstack/react-router';
 import {
     Activity,
+    BookOpen,
     CheckCheck,
     Coins,
     FolderGit2,
@@ -40,6 +41,7 @@ const NAV: NavEntry[] = [
     { to: '/', label: 'Board', icon: KanbanSquare },
     { to: '/goals', label: 'Goals', icon: Target },
     { to: '/routines', label: 'Routines', icon: Repeat },
+    { to: '/skills', label: 'Skills', icon: BookOpen },
     { to: '/inbox', label: 'Needs you', icon: Inbox, badge: true },
     { to: '/activity', label: 'Activity', icon: Activity },
     { to: '/costs', label: 'Costs', icon: Coins },
@@ -328,7 +330,7 @@ export function Shell() {
 
             {/* Phone tab bar */}
             <nav
-                className='fixed inset-x-0 bottom-0 z-30 grid grid-cols-8 border-t border-line bg-rail pb-[env(safe-area-inset-bottom)] md:hidden'
+                className='fixed inset-x-0 bottom-0 z-30 grid grid-cols-9 border-t border-line bg-rail pb-[env(safe-area-inset-bottom)] md:hidden'
                 aria-label='Main'
             >
                 {NAV.map((entry) => {
@@ -340,7 +342,7 @@ export function Shell() {
                             to={entry.to}
                             aria-current={active ? 'page' : undefined}
                             className={cx(
-                                'relative flex h-[60px] flex-col items-center justify-center gap-0.5 text-[10px] font-medium sm:text-[11px]',
+                                'relative flex h-[60px] min-w-0 flex-col items-center justify-center gap-0.5 text-[9px] font-medium sm:text-[10.5px]',
                                 active ? 'text-accent' : 'text-ink-3'
                             )}
                         >

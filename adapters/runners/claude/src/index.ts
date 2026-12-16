@@ -179,6 +179,7 @@ export default defineCliRunner({
     id: 'claude',
     displayName: 'Claude Code',
     capabilities: { resume: true, usage: true, streaming: true, sessions: true },
+    skillsDir: '.claude/skills',
     sessions() {
         // Keep the 15s caches while HOME/PATH stay the same; tests that point
         // HOME or PATH at fixtures get a fresh cache automatically.

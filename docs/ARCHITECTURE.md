@@ -96,6 +96,13 @@ A runner connects to an agent. Two shapes (`packages/adapter-sdk/src/runner.ts`)
 Each runner also has `checkEnv()` (shown in `akoso doctor`), optional
 `listModels()`, and capability flags (`resume`, `usage`, `streaming`).
 
+A runner may declare `skillsDir`, the folder (relative to the working directory)
+where its CLI reads SKILL.md folders. Akoso temporarily copies an agent's
+`skills[]` there for the duration of each run and restores the worktree after:
+Claude `.claude/skills`, OpenCode `.opencode/skills`, Codex `.codex/skills`,
+Gemini `.gemini/skills`, Cursor `.cursor/skills`, and the mock runner
+`.claude/skills`; the process and HTTP runners declare none (no sync).
+
 ## Task sources
 
 `defineSource({ id, load, markDone? })` imports tasks from a plan file, a

@@ -29,6 +29,7 @@ export const keys = {
     me: ['me'] as const,
     members: (project: string) => ['members', project] as const,
     agents: (project: string) => ['agents', project] as const,
+    skills: (project?: string) => ['skills', project ?? ''] as const,
     users: ['users'] as const,
     invites: ['invites'] as const,
     apiKeys: ['api-keys'] as const,
@@ -328,6 +329,13 @@ export function useTriggerRoutine() {
 }
 
 /** Every issue across projects; the board filters client-side so switching projects is instant. */
+export const useSkills = (project?: string) =>
+    useQuery({
+        queryKey: keys.skills(project),
+        queryFn: () => api.skills(project),
+        retry: false,
+    });
+
 export const useIssues = () => useQuery({ queryKey: keys.issues, queryFn: () => api.issues() });
 
 export const useIssue = (project: string | undefined, key: string | undefined) =>

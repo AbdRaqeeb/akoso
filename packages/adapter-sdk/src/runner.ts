@@ -141,6 +141,8 @@ interface RunnerBase {
     listModels?(): Promise<ModelInfo[]>;
     /** Optional capability: sessions the CLI runs outside Akoso. Never attach or control them. */
     sessions?(): RunnerSessions;
+    /** Folder relative to the working directory where the agent reads skills (e.g. `.claude/skills`). */
+    skillsDir?: string;
 }
 
 export interface CustomRunner extends RunnerBase {

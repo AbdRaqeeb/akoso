@@ -29,6 +29,7 @@ import { plan } from './commands/plan';
 import { add, init, projects, remove, rename, track } from './commands/projects';
 import { routine } from './commands/routine';
 import { clean, merge, run, runs } from './commands/run';
+import { skills } from './commands/skills';
 import { pause, start, supervise, verify } from './commands/supervise';
 import { sync } from './commands/sync';
 import { token, ui } from './commands/ui';
@@ -97,6 +98,10 @@ const COMMANDS: Record<string, Command> = {
     agents: {
         run: agents,
         help: 'agents [-p P] | show|pause|resume|reassign|terminate ...  Manage named agents',
+    },
+    skills: {
+        run: skills,
+        help: 'skills list|add <path|git url>|remove  Manage shared SKILL.md folders',
     },
     approvals: { run: approvals, help: 'approvals [--all] [--json]   List pending approvals' },
     approve: { run: approve, help: 'approve <id> [--note TEXT]  Approve a pending request' },

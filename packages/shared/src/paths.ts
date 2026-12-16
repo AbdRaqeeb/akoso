@@ -35,6 +35,9 @@ export const configDir = (): string => base('XDG_CONFIG_HOME', ['.config']);
 export const dataDir = (): string => base('XDG_DATA_HOME', ['.local', 'share']);
 export const stateDir = (): string => base('XDG_STATE_HOME', ['.local', 'state']);
 
+/** Shared skill library: `<config>/skills/<name>/SKILL.md`. */
+export const skillsDir = (): string => join(configDir(), 'skills');
+
 /** The SQLite database. `AKOSO_DB` overrides it (tests, a second instance). */
 export function dbPath(): string {
     const override = process.env.AKOSO_DB;

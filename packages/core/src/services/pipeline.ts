@@ -223,6 +223,7 @@ function agentFor(ctx: PipelineContext, role: AgentRole, overrides: RunTaskOptio
         timeoutMs: spec.timeout_min * 60_000,
         name: instructions?.name ?? role,
         instructions: instructions?.instructions ?? '',
+        skills: named?.skills ?? roleAgent?.skills ?? [],
     };
 }
 
@@ -282,6 +283,7 @@ interface ExecuteSessionSpec {
     timeoutMs: number;
     env: Record<string, string>;
     resume: boolean;
+    skills: string[];
     fallbackSessionId?: string;
     fallbackUpdatedMs?: number;
 }
@@ -314,6 +316,8 @@ async function executeSession(c: RunControl, spec: ExecuteSessionSpec) {
                 model: spec.model,
                 prompt: spec.prompt,
                 cwd: spec.cwd,
+                skills: spec.skills,
+                projectPath: c.ctx.project.repo,
                 artifactDir: c.dir,
                 extraDirs: [c.ctx.project.repo],
                 timeoutMs: spec.timeoutMs,
@@ -358,6 +362,7 @@ async function session(
         timeoutMs: agent.timeoutMs,
         env: { AKOSO_ROUND: String(c.data.round ?? 1), AKOSO_AGENT: agent.name, ...extra },
         resume: sessionOpts.resume === true,
+        skills: agent.skills,
         fallbackSessionId: sessionOpts.fallbackSessionId,
         fallbackUpdatedMs: sessionOpts.fallbackUpdatedMs,
     });
@@ -384,6 +389,7 @@ async function namedSession(
         timeoutMs: agent.timeoutMin * 60_000,
         env: { AKOSO_ROUND: String(c.data.round ?? 1), AKOSO_AGENT: agent.name, ...extra },
         resume: false,
+        skills: agent.skills,
     });
 }
 

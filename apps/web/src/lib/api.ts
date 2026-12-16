@@ -56,6 +56,7 @@ import type {
     SessionList,
     Settings,
     SetupStatus,
+    SkillsList,
     User,
 } from './types';
 
@@ -157,6 +158,8 @@ export const api = {
         request<AgentReassignResult>('POST', `/api/projects/${enc(project)}/agents/${enc(name)}/reassign`, { to }),
     terminateAgent: (project: string, name: string) =>
         request<AgentTerminateResult>('POST', `/api/projects/${enc(project)}/agents/${enc(name)}/terminate`),
+
+    skills: (project?: string) => request<SkillsList>('GET', `/api/skills${project ? `?project=${enc(project)}` : ''}`),
 
     members: (project: string) => request<ProjectMember[]>('GET', `/api/projects/${enc(project)}/members`),
     addMember: (project: string, input: { email?: string; userId?: string; role: ProjectRole }) =>

@@ -150,3 +150,7 @@ describe('gemini stream-json', () => {
         expect(gemini.capabilities).toEqual({ resume: true, usage: true, streaming: true });
     });
 });
+
+test('declares where its CLI reads skills', () => {
+    expect(gemini.skillsDir).toBe('.gemini/skills');
+});

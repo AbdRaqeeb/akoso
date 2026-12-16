@@ -103,6 +103,7 @@ export default defineCliRunner({
     id: 'opencode',
     displayName: 'OpenCode',
     capabilities: { resume: true, usage: true, streaming: true },
+    skillsDir: '.opencode/skills',
     command(req) {
         const args = ['run', req.prompt, '--format', 'json', '--auto'];
         if (req.model) args.push('--model', req.model);

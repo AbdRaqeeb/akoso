@@ -248,3 +248,7 @@ describe('http runner', () => {
         }
     });
 });
+
+test('does not declare a skills directory', () => {
+    expect(httpRunner.skillsDir).toBeUndefined();
+});

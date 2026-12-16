@@ -384,6 +384,8 @@ export function newPlanService(input: PlanServiceInput): PlanService {
                 model: spec.model || undefined,
                 prompt,
                 cwd: row.path,
+                skills: chosen.skills,
+                projectPath: row.path,
                 artifactDir,
                 extraDirs: [],
                 timeoutMs: spec.timeout_min * 60_000,

@@ -12,6 +12,7 @@ import { startRun } from '../runner-host';
 import type { Repository } from '../types/repository';
 import type { AgentSessionInput, RunEvent, RunService } from '../types/run';
 import { newAgentTools } from './agent-tools';
+import { withAgentSkills } from './skills';
 
 /** One line of event text: whitespace collapsed, at most 300 characters. */
 export function eventText(text: string): string {
@@ -74,7 +75,7 @@ export function readEvents(artifactDir: string, after = 0): RunEvent[] {
  * Run one agent session for a run: stream its events to events.ndjson, keep
  * the run's last event fresh for the dashboard, and record the cost.
  */
-export async function runAgentSession(db: Database, s: AgentSessionInput): Promise<RunResult> {
+async function runAgentSessionBody(db: Database, s: AgentSessionInput): Promise<RunResult> {
     const runs = newRunRepository({ DB: db });
     const costs = newCostRepository({ DB: db });
     const actor = s.role;
@@ -215,6 +216,23 @@ export async function runAgentSession(db: Database, s: AgentSessionInput): Promi
     } finally {
         clearInterval(watcher);
     }
+}
+
+/**
+ * Run one agent session with the agent's skills temporarily synced into its
+ * working directory (when the runner declares a skillsDir). The worktree is
+ * restored afterwards, even when the session fails.
+ */
+export async function runAgentSession(db: Database, s: AgentSessionInput): Promise<RunResult> {
+    return withAgentSkills(
+        {
+            cwd: s.cwd,
+            agent: { name: s.agent ?? s.role, skills: s.skills ?? [] },
+            projectPath: s.projectPath,
+            runner: s.runner,
+        },
+        () => runAgentSessionBody(db, s)
+    );
 }
 
 export function newRunService(repo: Repository): RunService {

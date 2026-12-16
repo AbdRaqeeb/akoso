@@ -406,6 +406,8 @@ export function newHeartbeatService(input: HeartbeatServiceInput): HeartbeatServ
                         model: agent.model || undefined,
                         prompt: fullPrompt,
                         cwd: project.repo,
+                        skills: agent.skills,
+                        projectPath: project.repo,
                         artifactDir,
                         extraDirs: [],
                         timeoutMs: agent.timeoutMin * 60_000,

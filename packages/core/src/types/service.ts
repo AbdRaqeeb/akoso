@@ -11,6 +11,7 @@ import type { PlanService } from './plan';
 import type { RoutineService } from './routine';
 import type { RunService } from './run';
 import type { SessionService } from './session';
+import type { SkillsService } from './skills';
 
 export interface Services {
     access: AccessService;
@@ -26,4 +27,5 @@ export interface Services {
     routines: RoutineService;
     run: RunService;
     sessions: SessionService;
+    skills: SkillsService;
 }

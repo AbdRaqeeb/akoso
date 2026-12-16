@@ -10,7 +10,7 @@
 
 import { join } from 'node:path';
 import type { RunnerAdapter } from '@akoso/adapter-sdk';
-import type { ResolvedProject } from '@akoso/config';
+import { type ResolvedProject, readAgentFiles } from '@akoso/config';
 import { appError, dataDir, logger, nowIso } from '@akoso/shared';
 import { startRun } from '../runner-host';
 import type {
@@ -24,6 +24,7 @@ import type {
 } from '../types/chat';
 import type { RunEvent } from '../types/run';
 import { appendEvent, eventText, toRunEvent } from './run';
+import { syncSkillsForAgent } from './skills';
 
 export interface ChatAgentConfig {
     runnerId: string;
@@ -52,6 +53,13 @@ export function chatPrompt(project: Pick<ResolvedProject, 'project' | 'repo'>, m
         '',
         `User: ${message}`,
     ].join('\n');
+}
+
+/** Skills from a `.akoso/agents/chat.md` file (or a role: chat file), if present. */
+function chatAgentSkills(project: ResolvedProject): { name: string; skills: string[] } {
+    const files = readAgentFiles(project.repo);
+    const file = files.find((agent) => agent.name === 'chat') ?? files.find((agent) => agent.role === 'chat');
+    return { name: file?.name ?? 'chat', skills: file?.skills ?? [] };
 }
 
 export function newChatService(input: ChatServiceInput): ChatService {
@@ -110,6 +118,7 @@ export function newChatService(input: ChatServiceInput): ChatService {
         let sessionId: string | null = resumeSession;
         let status: ChatMessageStatus = 'failed';
         let failure: string | null = null;
+        let skillSync: ReturnType<typeof syncSkillsForAgent> = null;
 
         function record(event: Omit<RunEvent, 'ts'>): void {
             const stored = appendEvent(artifactDir, event);
@@ -123,6 +132,12 @@ export function newChatService(input: ChatServiceInput): ChatService {
                 actor: 'chat',
                 kind: 'start',
                 text: `${runner.id}${spec.model ? ` · ${spec.model}` : ''}`,
+            });
+            skillSync = syncSkillsForAgent({
+                cwd: project.repo,
+                agent: chatAgentSkills(project),
+                projectPath: project.repo,
+                runner,
             });
             const handle = startRun(
                 runner,
@@ -210,6 +225,7 @@ export function newChatService(input: ChatServiceInput): ChatService {
                 /* leave the placeholder as it was if the database is gone */
             }
         } finally {
+            skillSync?.restore();
             try {
                 const latest = store.getState(project.project);
                 store.saveState({

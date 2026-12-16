@@ -755,3 +755,19 @@ export interface BudgetStatus extends Budget {
     overridden: boolean;
     approvalId: number | null;
 }
+
+export interface Skill {
+    name: string;
+    description: string;
+    path: string;
+    source: 'shared' | 'repo';
+    project?: string;
+    frontmatter?: Record<string, string>;
+    overriddenBy?: string[];
+    usedBy?: string[];
+}
+
+export interface SkillsList {
+    shared: Skill[];
+    repo: Skill[];
+}

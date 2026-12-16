@@ -59,6 +59,7 @@ describe('repositories and services', () => {
             'routines',
             'run',
             'sessions',
+            'skills',
         ]);
         const issue = services.issue.create({ project: 'p', title: 'Task' });
         const comment = services.issue.comment('p', issue.key, { author: 'me', body: 'Looks good' });

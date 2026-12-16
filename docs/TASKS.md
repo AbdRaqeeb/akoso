@@ -22,10 +22,9 @@ Rules for every task:
 
 ## State when this was written
 
-- T1–T30 and T7b are done and on `main`: Phases 0–3 complete; Phase 4 has more runners
-  and agent_sessions resume/fallback across heartbeats, replies and fix rounds.
-- Next are T31–T32 (skills manager, secrets), then Phase 5/6 (T33–T40) in order,
-  starting with T31.
+- T1–T31 and T7b are done and on `main`: Phases 0–3 complete; Phase 4 has more runners,
+  session resume across heartbeats/replies/fix rounds, and the skills library/sync.
+- Next is T32 (secrets), then Phase 5/6 (T33–T40) in order, starting with T32.
 
 ---
 
@@ -817,7 +816,7 @@ Store the runner session per agent and issue (`agent_sessions`). Heartbeats, T18
 and fix rounds resume it when the runner supports it (add `capabilities.resume` to the
 adapter contract), and start fresh when it fails or is older than a config limit.
 
-## T31. Skills manager (P4.3)
+## T31. Skills manager (P4.3) — DONE
 
 - A shared library of `SKILL.md` folders at `<config>/skills/`, plus per-repo
   `.akoso/skills/`.

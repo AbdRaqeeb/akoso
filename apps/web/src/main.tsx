@@ -23,6 +23,7 @@ import './styles.css';
 import { PROJECT_TABS, ProjectPage, type ProjectSearch, type ProjectTab } from './routes/project';
 import { ProjectsPage } from './routes/projects';
 import { RoutinesPage } from './routes/routines';
+import { SkillsPage } from './routes/skills';
 
 const text = (v: unknown) => (typeof v === 'string' && v ? v : undefined);
 
@@ -112,6 +113,7 @@ const router = createRouter({
         page('/costs', CostsPage),
         page('/goals', GoalsPage),
         page('/routines', RoutinesPage),
+        page('/skills', SkillsPage),
         page('/git', () => <GitPage />),
         page('/settings', () => <SettingsPage />),
         page('/projects', ProjectsPage),

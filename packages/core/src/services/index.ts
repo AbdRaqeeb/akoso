@@ -16,6 +16,7 @@ import { newPlanService } from './plan';
 import { newRoutineService } from './routine';
 import { newRunService } from './run';
 import { newSessionService } from './sessions';
+import { newSkillsService } from './skills';
 
 export * from './access';
 export * from './agent';
@@ -41,6 +42,7 @@ export * from './routine';
 export * from './run';
 export * from './scheduler';
 export * from './sessions';
+export * from './skills';
 export * from './supervisor';
 export * from './sync';
 
@@ -105,5 +107,6 @@ export function createServices(repo: Repository, deps: ServiceDependencies): Ser
             projects: deps.projects ?? (() => []),
             visibleProjects: (user) => access.visibleProjects(user),
         }),
+        skills: newSkillsService(),
     };
 }

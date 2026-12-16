@@ -149,3 +149,7 @@ describe('claude stream-json', () => {
         }
     });
 });
+
+test('declares where its CLI reads skills', () => {
+    expect(claude.skillsDir).toBe('.claude/skills');
+});

@@ -94,3 +94,7 @@ describe('opencode json events', () => {
         ]);
     });
 });
+
+test('declares where its CLI reads skills', () => {
+    expect(opencode.skillsDir).toBe('.opencode/skills');
+});

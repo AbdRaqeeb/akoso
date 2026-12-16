@@ -139,6 +139,7 @@ export default defineCliRunner({
     id: 'gemini',
     displayName: 'Gemini CLI',
     capabilities: { resume: true, usage: true, streaming: true },
+    skillsDir: '.gemini/skills',
     command(req) {
         const args = [
             '--output-format',

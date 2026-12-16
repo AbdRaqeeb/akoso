@@ -272,3 +272,7 @@ describe('codex exec --json', () => {
         expect(codex.capabilities).toEqual({ resume: true, usage: true, streaming: true });
     });
 });
+
+test('declares where its CLI reads skills', () => {
+    expect(codex.skillsDir).toBe('.codex/skills');
+});

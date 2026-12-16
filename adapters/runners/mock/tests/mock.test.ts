@@ -96,3 +96,7 @@ test('lead replies with a deterministic JSON plan; AKOSO_MOCK_PLAN forces plan m
         delete process.env.AKOSO_MOCK_PLAN;
     }
 });
+
+test('declares where its CLI reads skills', () => {
+    expect(mock.skillsDir).toBe('.claude/skills');
+});

@@ -255,6 +255,7 @@ export default defineCliRunner({
     id: 'cursor',
     displayName: 'Cursor Agent',
     capabilities: { resume: true, usage: true, streaming: true },
+    skillsDir: '.cursor/skills',
     command(req) {
         const args = ['-p', req.prompt, '--output-format', 'stream-json', '--yolo', '--trust'];
         if (req.model) args.push('--model', req.model);

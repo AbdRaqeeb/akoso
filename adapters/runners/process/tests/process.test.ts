@@ -56,3 +56,7 @@ describe('process runner', () => {
         expect(processRunner.capabilities).toEqual({ resume: false, usage: false, streaming: true });
     });
 });
+
+test('does not declare a skills directory', () => {
+    expect(processRunner.skillsDir).toBeUndefined();
+});

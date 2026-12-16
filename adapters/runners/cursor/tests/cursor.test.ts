@@ -227,3 +227,7 @@ describe('cursor-agent stream-json', () => {
         expect(cursor.capabilities).toEqual({ resume: true, usage: true, streaming: true });
     });
 });
+
+test('declares where its CLI reads skills', () => {
+    expect(cursor.skillsDir).toBe('.cursor/skills');
+});

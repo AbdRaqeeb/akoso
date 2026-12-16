@@ -104,6 +104,10 @@ export interface AgentSessionInput {
     role: AgentRole;
     /** Named agent acting in this session (defaults to the role name for the cost row). */
     agent?: string;
+    /** Skill names from the agent's skills[] to sync into `cwd` for this session. */
+    skills?: string[];
+    /** Main checkout holding `.akoso/skills` (defaults to `cwd`). */
+    projectPath?: string;
     runner: RunnerAdapter;
     model?: string;
     prompt: string;

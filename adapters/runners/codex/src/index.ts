@@ -227,6 +227,7 @@ export default defineCliRunner({
     id: 'codex',
     displayName: 'Codex CLI',
     capabilities: { resume: true, usage: true, streaming: true },
+    skillsDir: '.codex/skills',
     command(req) {
         const args = ['exec', '--json', '--skip-git-repo-check', '-C', req.cwd, '--sandbox', 'workspace-write'];
         for (const dir of [req.artifactDir, ...req.extraDirs]) {
