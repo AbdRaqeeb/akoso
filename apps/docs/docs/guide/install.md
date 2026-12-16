@@ -25,11 +25,9 @@ curl -fsSL https://raw.githubusercontent.com/AbdRaqeeb/akoso/main/scripts/instal
 irm https://raw.githubusercontent.com/AbdRaqeeb/akoso/main/scripts/install.ps1 | iex
 ```
 
-The script downloads the release for your system, checks its SHA-256 sum, and puts `akoso` in `~/.local/bin` (Windows: `%LOCALAPPDATA%\akoso\bin`). Add that folder to your `PATH` if it isn't already.
+The script downloads the release for your system, checks its SHA-256 sum, and puts `akoso` in `~/.local/bin` (Windows: `%LOCALAPPDATA%\Programs\akoso`). Add that folder to your `PATH` if it isn't already.
 
-:::note Private repository
-While the repository is private, the one-line installers can't download anything. Build from source instead (below), or download the release asset with `gh release download` and run the script with `AKOSO_REF` pointing at it.
-:::
+To install a specific version instead of the latest, set `AKOSO_REF` to its tag, for example `AKOSO_REF=v1.0.0`.
 
 Add `--service` (PowerShell: `-Service`) to also install the background services: the dashboard and the supervisor start at login and come back after a crash. See [Services](../operate/runbook.md#services).
 

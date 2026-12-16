@@ -36,14 +36,46 @@ esac
 
 BIN_DIR="$HOME/.local/bin"
 mkdir -p "$BIN_DIR"
-URL="https://github.com/$REPO/releases/$REF/download/akoso-$OS"
-echo "downloading: $URL"
-if command -v curl >/dev/null 2>&1; then
-    curl -fL --retry 3 -o "$BIN_DIR/akoso" "$URL"
+if [ "$REF" = latest ]; then
+    BASE="https://github.com/$REPO/releases/latest/download"
 else
-    wget -q -O "$BIN_DIR/akoso" "$URL"
+    BASE="https://github.com/$REPO/releases/download/$REF"
 fi
+URL="$BASE/akoso-$OS"
+
+fetch() { # fetch URL FILE
+    if command -v curl >/dev/null 2>&1; then
+        curl -fsSL --retry 3 -o "$2" "$1"
+    else
+        wget -q -O "$2" "$1"
+    fi
+}
+
+TMP="$(mktemp -d)"
+trap 'rm -rf "$TMP"' EXIT
+echo "downloading: $URL"
+if ! fetch "$URL" "$TMP/akoso-$OS"; then
+    echo "error: could not download $URL" >&2
+    echo "       (is there a release yet? see https://github.com/$REPO/releases)" >&2
+    exit 1
+fi
+
+# Check the download against the release's SHA256SUMS.txt.
+fetch "$BASE/SHA256SUMS.txt" "$TMP/SHA256SUMS.txt"
+want="$(awk -v f="akoso-$OS" '$2 == f || $2 == "*" f { print $1 }' "$TMP/SHA256SUMS.txt")"
+if command -v sha256sum >/dev/null 2>&1; then
+    got="$(sha256sum "$TMP/akoso-$OS" | awk '{ print $1 }')"
+else
+    got="$(shasum -a 256 "$TMP/akoso-$OS" | awk '{ print $1 }')"
+fi
+if [ -z "$want" ] || [ "$want" != "$got" ]; then
+    echo "error: checksum mismatch for akoso-$OS (expected ${want:-nothing}, got $got)" >&2
+    exit 1
+fi
+echo "checksum ok"
+mv "$TMP/akoso-$OS" "$BIN_DIR/akoso"
 chmod +x "$BIN_DIR/akoso"
+rm -rf "$TMP" # exec below skips the EXIT trap
 
 args=(install)
 if [ "$WITH_SERVICE" = 1 ]; then args+=(--service --listen "$LISTEN"); fi
