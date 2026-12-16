@@ -1,5 +1,6 @@
+import { Database } from 'bun:sqlite';
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { isAppError, nowIso } from '@akoso/shared';
@@ -45,6 +46,68 @@ describe('store', () => {
             ]) {
                 expect(tables).toContain(t);
             }
+        }, path);
+    });
+
+    test('migration v16 puts existing projects and the mission in the default portfolio', () => {
+        mkdirSync(join(dir, 'nested'), { recursive: true });
+        const raw = new Database(path, { create: true, strict: true });
+        raw.run('CREATE TABLE schema_version (version INTEGER PRIMARY KEY, applied_at TEXT NOT NULL)');
+        raw.run('PRAGMA foreign_keys = OFF');
+        for (const migration of MIGRATIONS.filter((item) => item.version <= 15)) {
+            if (migration.disableForeignKeys) raw.run('PRAGMA foreign_keys = OFF');
+            raw.run(migration.sql);
+            raw.run('INSERT INTO schema_version (version, applied_at) VALUES (?, ?)', [migration.version, nowIso()]);
+            if (migration.disableForeignKeys) raw.run('PRAGMA foreign_keys = ON');
+        }
+        raw.run('PRAGMA foreign_keys = ON');
+        const now = nowIso();
+        raw.run("INSERT INTO projects (name, path, created_at, updated_at) VALUES ('legacy', '/repo', ?, ?)", [
+            now,
+            now,
+        ]);
+        raw.run("INSERT INTO goals (project, title, created_at, updated_at) VALUES (NULL, 'Old mission', ?, ?)", [
+            now,
+            now,
+        ]);
+        raw.run(
+            "INSERT INTO goals (project, parent_id, title, created_at, updated_at) VALUES ('legacy', 1, 'Old goal', ?, ?)",
+            [now, now]
+        );
+        raw.close();
+
+        withDb((db) => {
+            expect(currentVersion(db)).toBe(SCHEMA_VERSION);
+            const portfolio = db.query("SELECT id, name FROM portfolios WHERE id = 'default'").get() as {
+                id: string;
+                name: string;
+            };
+            expect(portfolio).toMatchObject({ id: 'default', name: 'Default' });
+            const project = db.query("SELECT name, portfolio_id FROM projects WHERE name = 'legacy'").get() as {
+                name: string;
+                portfolio_id: string;
+            };
+            expect(project.portfolio_id).toBe('default');
+            const mission = db.query('SELECT project, portfolio_id FROM goals WHERE id = 1').get() as {
+                project: string | null;
+                portfolio_id: string | null;
+            };
+            expect(mission).toEqual({ project: null, portfolio_id: 'default' });
+            const projectGoal = db.query('SELECT project, portfolio_id, parent_id FROM goals WHERE id = 2').get() as {
+                project: string | null;
+                portfolio_id: string | null;
+                parent_id: number | null;
+            };
+            expect(projectGoal).toMatchObject({ project: 'legacy', portfolio_id: null, parent_id: 1 });
+            expect((db.query('PRAGMA foreign_keys').get() as { foreign_keys: number }).foreign_keys).toBe(1);
+            expect(() =>
+                db.run(
+                    "INSERT INTO issues (project, key, title, created_at, updated_at) VALUES ('legacy', 'T-1', 'x', ?, ?)",
+                    [now, now]
+                )
+            ).not.toThrow();
+            db.run("DELETE FROM projects WHERE name = 'legacy'");
+            expect((db.query('SELECT COUNT(*) AS n FROM issues').get() as { n: number }).n).toBe(0);
         }, path);
     });
 

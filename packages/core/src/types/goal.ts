@@ -8,8 +8,10 @@ export type GoalStatus = (typeof GOAL_STATUSES)[number];
 
 export interface Goal {
     id: number;
-    /** null for the mission (workspace-wide); otherwise the project name. */
+    /** null for a mission (one per portfolio); otherwise the project name. */
     project: string | null;
+    /** Set on mission rows: the portfolio whose mission this is (null for project goals). */
+    portfolioId: string | null;
     parentId: number | null;
     title: string;
     body: string;
@@ -23,6 +25,8 @@ export interface Goal {
 
 export interface NewGoal {
     project?: string | null;
+    /** Portfolio for a project-less mission; defaults to the portfolio of the project or 'default'. */
+    portfolioId?: string | null;
     parentId?: number | null;
     title: string;
     body?: string;
@@ -41,6 +45,7 @@ export interface GoalPatch {
 
 export interface GoalFilter {
     project?: string | null;
+    portfolioId?: string | null;
     parentId?: number | null;
     status?: GoalStatus;
     /**
@@ -99,14 +104,15 @@ export interface GoalService {
     get(id: number): Goal | null;
     require(id: number): Goal;
     list(filter?: GoalFilter): Goal[];
-    /** Roots of the goal tree (the mission first when present), visible projects only. */
-    tree(visibleProjects?: string[]): GoalNode[];
+    /** Roots of the goal tree (portfolio missions first when present), visible projects only. */
+    tree(visibleProjects?: string[], portfolioId?: string): GoalNode[];
     detail(id: number, visibleProjects?: string[]): GoalDetail;
     update(id: number, patch: GoalPatch, actor?: string): Goal;
     delete(id: number): boolean;
     /** Mission (if any) down to the issue's goal; empty when there are no goals. */
-    goalChain(issue: Pick<import('./issue').Issue, 'goalId'>): Goal[];
+    goalChain(issue: Pick<import('./issue').Issue, 'goalId'> & { project?: string | null }): Goal[];
     linkIssue(project: string, issueKey: string, goalId: number, actor?: string): import('./issue').Issue;
     unlinkIssue(project: string, issueKey: string, actor?: string): import('./issue').Issue;
-    mission(): Goal | null;
+    /** Mission of a portfolio (default portfolio when omitted). */
+    mission(portfolioId?: string): Goal | null;
 }

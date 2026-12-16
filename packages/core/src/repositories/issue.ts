@@ -219,17 +219,30 @@ export function newIssueRepository({ DB }: IssueStore): IssueRepository {
         db.run('INSERT OR IGNORE INTO issue_deps (issue_id, blocked_by_id) VALUES (?, ?)', [id, blockerId]);
     }
 
-    /** A goal may be linked to an issue in the same project, or to the mission (project null). */
+    /** A goal may be linked to an issue in the same project, or to that project's portfolio mission. */
     function checkGoalId(project: string, goalId: number | null): number | null {
         if (goalId === null) return null;
         if (!Number.isInteger(goalId) || goalId <= 0) throw appError('issue/invalid', 'goalId must be a goal id');
-        const row = db.query('SELECT id, project FROM goals WHERE id = ?').get(goalId) as {
+        const row = db.query('SELECT id, project, portfolio_id FROM goals WHERE id = ?').get(goalId) as {
             id: number;
             project: string | null;
+            portfolio_id: string | null;
         } | null;
         if (!row) throw appError('issue/invalid', `no goal ${goalId}`);
         if (row.project !== null && row.project !== project) {
             throw appError('issue/invalid', `goal ${goalId} belongs to ${row.project}, not ${project}`);
+        }
+        if (row.project === null && row.portfolio_id !== null) {
+            const projectRow = db.query('SELECT portfolio_id FROM projects WHERE name = ?').get(project) as {
+                portfolio_id: string | null;
+            } | null;
+            const projectPortfolio = projectRow?.portfolio_id ?? 'default';
+            if (row.portfolio_id !== projectPortfolio) {
+                throw appError(
+                    'issue/invalid',
+                    `goal ${goalId} belongs to portfolio ${row.portfolio_id}, not ${project}`
+                );
+            }
         }
         return row.id;
     }

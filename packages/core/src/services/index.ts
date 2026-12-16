@@ -13,6 +13,7 @@ import { newCostService } from './cost';
 import { newGoalService } from './goal';
 import { newIssueService } from './issue';
 import { newPlanService } from './plan';
+import { newPortfolioService } from './portfolio';
 import { newRoutineService } from './routine';
 import { newRunService } from './run';
 import { newSecretService } from './secret';
@@ -36,6 +37,7 @@ export * from './issue';
 export * from './maintenance';
 export * from './pipeline';
 export * from './plan';
+export * from './portfolio';
 export * from './preview';
 export * from './push-state';
 export * from './questions';
@@ -57,11 +59,22 @@ export interface ServiceDependencies {
     runsRoot?: string;
     /** Registered projects for matching external sessions by cwd. */
     projects?: () => { name: string; path: string }[];
+    /** Diagnose visible projects for portfolio overview problems. */
+    problems?: (projects: string[]) => import('../types/diagnosis').Problem[];
 }
 
 /** Build every service over the repositories plus shared dependencies. */
 export function createServices(repo: Repository, deps: ServiceDependencies): Services {
     const access = newAccessService(repo);
+    const goals = newGoalService(repo);
+    const budget = newBudgetService({
+        budgets: repo.budgets,
+        cost: repo.cost,
+        portfolios: repo.portfolios,
+        approvals: repo.approvals,
+        activity: repo.activity,
+        bus: deps.bus,
+    });
     return {
         access,
         agents: newAgentService({
@@ -74,13 +87,7 @@ export function createServices(repo: Repository, deps: ServiceDependencies): Ser
         }),
         agentSessions: newAgentSessionService({ agentSessions: repo.agentSessions }),
         approvals: newApprovalService({ approvals: repo.approvals, bus: deps.bus }),
-        budget: newBudgetService({
-            budgets: repo.budgets,
-            cost: repo.cost,
-            approvals: repo.approvals,
-            activity: repo.activity,
-            bus: deps.bus,
-        }),
+        budget,
         cost: newCostService(repo),
         configHistory: newConfigHistoryService({
             db: deps.db as import('@akoso/db').Database,
@@ -88,7 +95,7 @@ export function createServices(repo: Repository, deps: ServiceDependencies): Ser
             agents: repo.agents,
             activity: repo.activity,
         }),
-        goals: newGoalService(repo),
+        goals,
         issue: newIssueService(repo, deps),
         plan: newPlanService({
             db: deps.db as import('@akoso/db').Database,
@@ -96,6 +103,18 @@ export function createServices(repo: Repository, deps: ServiceDependencies): Ser
             registry: deps.registry ?? newRegistry(),
             bus: deps.bus,
             runsRoot: deps.runsRoot,
+        }),
+        portfolios: newPortfolioService({
+            portfolios: repo.portfolios,
+            access,
+            goals,
+            issues: repo.issue,
+            agents: repo.agents,
+            runs: repo.run,
+            activity: repo.activity,
+            cost: repo.cost,
+            budget,
+            problems: deps.problems,
         }),
         routines: newRoutineService({
             routines: repo.routines,

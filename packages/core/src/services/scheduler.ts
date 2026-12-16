@@ -15,6 +15,7 @@ import { newActivityRepository } from '../repositories/activity';
 import { newAgentRepository } from '../repositories/agent';
 import { newApprovalRepository } from '../repositories/approval';
 import { lockIsStale } from '../repositories/issue';
+import { newPortfolioRepository } from '../repositories/portfolio';
 import { newRunRepository } from '../repositories/run';
 import { DEFAULT_PORTFOLIO } from '../types/budget';
 import { pipelineErrorKind } from '../types/errors';
@@ -202,9 +203,11 @@ export function newScheduler(load: SchedulerLoader, opts: SchedulerOptions = {})
         const nowDate = new Date(now);
         const evaluation = budgets.evaluate(nowDate);
         if (evaluation.warnings.length || evaluation.exceeded.length) did = true;
+        const projectPortfolio =
+            newPortfolioRepository({ DB: ctx.db }).projectPortfolio(ctx.project.project) ?? DEFAULT_PORTFOLIO;
         const projectBlocked =
             budgets.isOverBudget('project', ctx.project.project, nowDate) ||
-            budgets.isOverBudget('portfolio', DEFAULT_PORTFOLIO, nowDate);
+            budgets.isOverBudget('portfolio', projectPortfolio, nowDate);
         const paused = pausedAgentNames(ctx);
 
         if (claimAnswers(ctx, skip, projectBlocked, budgets, nowDate, paused)) did = true;

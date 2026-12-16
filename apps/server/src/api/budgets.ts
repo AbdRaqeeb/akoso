@@ -99,7 +99,12 @@ export function budgetsHttpService(server: Server) {
                 );
             }
             const input = parsed.data;
-            const target = input.target.trim();
+            let target = input.target.trim();
+            if (input.scope === 'portfolio') {
+                const portfolio = server.repo.portfolios.findByTarget(target);
+                if (!portfolio) throw appError('portfolio/not-found', `no portfolio ${target}`);
+                target = portfolio.id;
+            }
             assertCanManage(user, input.scope, target);
             const before = server.services.budget.getByScopeTarget(input.scope, target);
             const actor = actorId(server, context);

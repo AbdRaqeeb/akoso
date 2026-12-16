@@ -10,6 +10,7 @@ import type { ConfigHistoryRepository } from './config-history';
 import type { CostRepository } from './cost';
 import type { GoalRepository } from './goal';
 import type { IssueRepository } from './issue';
+import type { PortfolioRepository } from './portfolio';
 import type { PreviewRepository } from './preview';
 import type { RoutineRepository } from './routine';
 import type { RunRepository } from './run';
@@ -28,6 +29,7 @@ export interface Repository {
     comment: CommentRepository;
     configHistory: ConfigHistoryRepository;
     activity: ActivityRepository;
+    portfolios: PortfolioRepository;
     preview: PreviewRepository;
     routines: RoutineRepository;
     chat: ChatRepository;

@@ -22,6 +22,7 @@ export function projectsHttpService(server: Server) {
                     name: p.name,
                     path: p.path,
                     mode: p.mode,
+                    portfolioId: p.portfolio_id,
                     exists: existsSync(p.path),
                     counts: server.services.issue.counts(p.name),
                 }));

@@ -13,6 +13,7 @@ export * from './goals';
 export * from './issues';
 export * from './members';
 export * from './models';
+export * from './portfolios';
 export * from './preview';
 export * from './problems';
 export * from './projects';

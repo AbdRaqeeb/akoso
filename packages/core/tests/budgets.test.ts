@@ -460,6 +460,35 @@ describe('scheduler budget blocking', () => {
         expect(service.isOverBudget('project', 'app', now)).toBe(false);
     });
 
+    test('a custom portfolio budget blocks only its projects; an approved override unblocks', async () => {
+        const at = nowIso();
+        db.run(
+            "INSERT INTO portfolios (id, name, description, created_at, updated_at) VALUES ('mobile', 'Mobile', '', ?, ?)",
+            [at, at]
+        );
+        db.run("UPDATE projects SET portfolio_id = 'mobile' WHERE name = 'app'");
+        seedCost({ project: 'app', agent: 'builder', costUsd: 6 });
+        seedCost({ project: 'p1', agent: 'builder', costUsd: 20 });
+        const service = budgets();
+        const budget = service.set({ scope: 'portfolio', target: 'mobile', monthlyCapUsd: 5 });
+        expect(service.status(now).find((item) => item.id === budget.id)?.spendUsd).toBe(6);
+        newIssueServiceFromDb({ DB: db }).create({ project: 'app', title: 'Portfolio task', status: 'todo' });
+
+        const blocked = track(newScheduler(() => ctx, { once: true, intervalMs: 5, now: () => now }));
+        await blocked.run();
+        expect(newRunRepository({ DB: db }).list({ project: 'app' })).toEqual([]);
+
+        const pending = service.requestOverride(budget.id, 'alice', now);
+        const stillBlocked = track(newScheduler(() => ctx, { once: true, intervalMs: 5, now: () => now }));
+        await stillBlocked.run();
+        expect(newRunRepository({ DB: db }).list({ project: 'app' })).toEqual([]);
+
+        approvals().decide(pending.id, { status: 'approved', decidedBy: 'ada' });
+        const allowed = track(newScheduler(() => ctx, { once: true, intervalMs: 5, now: () => now }));
+        await allowed.run();
+        expect(runFor('T-1')).toBeTruthy();
+    });
+
     test('pending override does not unblock; an approved override does', async () => {
         seedCost({ project: 'app', agent: 'builder', costUsd: 6 });
         const service = budgets();

@@ -4,11 +4,12 @@ import type { ActivityRepository } from './activity';
 import type { Approval, ApprovalRepository } from './approval';
 import type { CostRepository } from './cost';
 import type { EventBus } from './events';
+import type { PortfolioRepository } from './portfolio';
 
 export const BUDGET_SCOPES = ['agent', 'project', 'portfolio'] as const;
 export type BudgetScope = (typeof BUDGET_SCOPES)[number];
 
-/** The only portfolio key wired to the scheduler until portfolios land (T33). */
+/** Built-in portfolio id / legacy target kept for older budget rows. */
 export const DEFAULT_PORTFOLIO = 'default';
 export const BUDGET_WARNING_PERCENT = 80;
 
@@ -86,6 +87,8 @@ export interface BudgetRepository {
 export interface BudgetServiceDeps {
     budgets: BudgetRepository;
     cost: Pick<CostRepository, 'totals'>;
+    /** Resolves portfolio names/slugs to ids and their projects for portfolio spend. */
+    portfolios?: Pick<PortfolioRepository, 'findByTarget' | 'projects'>;
     approvals?: ApprovalRepository;
     activity?: ActivityRepository;
     bus?: EventBus;

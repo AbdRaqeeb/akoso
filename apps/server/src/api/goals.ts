@@ -97,6 +97,7 @@ export function goalsHttpService(server: Server) {
                     title: input.title,
                     body: input.body,
                     project,
+                    portfolioId: input.portfolioId,
                     parentId: input.parentId,
                     status: input.status,
                     ownerAgent: input.ownerAgent,

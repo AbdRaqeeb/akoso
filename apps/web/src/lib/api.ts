@@ -32,10 +32,16 @@ import type {
     IssueDetail,
     NewGoalInput,
     NewIssueInput,
+    NewPortfolioInput,
     NewRoutineInput,
     PasswordResetLink,
     PendingInvite,
     PlanStartResult,
+    Portfolio,
+    PortfolioBoard,
+    PortfolioDetail,
+    PortfolioPatchInput,
+    PortfolioSummary,
     PreviewAction,
     PreviewState,
     Problem,
@@ -171,6 +177,27 @@ export const api = {
         request<{ removed: true }>('DELETE', `/api/projects/${enc(project)}/members/${enc(userId)}`),
 
     projects: () => request<Project[]>('GET', '/api/projects'),
+    portfolios: () => request<PortfolioSummary[]>('GET', '/api/portfolios'),
+    portfolio: (id: string) => request<PortfolioDetail>('GET', `/api/portfolios/${enc(id)}`),
+    createPortfolio: (input: NewPortfolioInput) => request<Portfolio>('POST', '/api/portfolios', input),
+    updatePortfolio: (id: string, patch: PortfolioPatchInput) =>
+        request<Portfolio>('PATCH', `/api/portfolios/${enc(id)}`, patch),
+    deletePortfolio: (id: string) => request<{ removed: true }>('DELETE', `/api/portfolios/${enc(id)}`),
+    setPortfolioProjects: (id: string, projects: string[]) =>
+        request<PortfolioDetail>('PUT', `/api/portfolios/${enc(id)}/projects`, { projects }),
+    assignPortfolioProject: (id: string, project: string) =>
+        request<PortfolioDetail>('POST', `/api/portfolios/${enc(id)}/projects/${enc(project)}`),
+    unassignPortfolioProject: (id: string, project: string) =>
+        request<PortfolioDetail>('DELETE', `/api/portfolios/${enc(id)}/projects/${enc(project)}`),
+    portfolioBoard: (id: string, query: { project?: string; status?: string; text?: string; limit?: number } = {}) => {
+        const params = new URLSearchParams();
+        if (query.project) params.set('project', query.project);
+        if (query.status) params.set('status', query.status);
+        if (query.text) params.set('text', query.text);
+        if (query.limit !== undefined) params.set('limit', String(query.limit));
+        const q = params.toString();
+        return request<PortfolioBoard>('GET', `/api/portfolios/${enc(id)}/board${q ? `?${q}` : ''}`);
+    },
     goals: () => request<GoalNode[]>('GET', '/api/goals'),
     goal: (id: number) => request<GoalDetail>('GET', `/api/goals/${id}`),
     createGoal: (input: NewGoalInput) => request<Goal>('POST', '/api/goals', input),

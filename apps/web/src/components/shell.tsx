@@ -8,6 +8,7 @@ import {
     FolderGit2,
     Inbox,
     KanbanSquare,
+    Layers,
     LayoutDashboard,
     LogOut,
     type LucideIcon,
@@ -46,6 +47,7 @@ const NAV: NavEntry[] = [
     { to: '/activity', label: 'Activity', icon: Activity },
     { to: '/costs', label: 'Costs', icon: Coins },
     { to: '/projects', label: 'Projects', icon: FolderGit2 },
+    { to: '/portfolios', label: 'Portfolios', icon: Layers },
 ];
 
 function isActive(path: string, to: string): boolean {
@@ -330,7 +332,7 @@ export function Shell() {
 
             {/* Phone tab bar */}
             <nav
-                className='fixed inset-x-0 bottom-0 z-30 grid grid-cols-9 border-t border-line bg-rail pb-[env(safe-area-inset-bottom)] md:hidden'
+                className='fixed inset-x-0 bottom-0 z-30 grid grid-cols-10 border-t border-line bg-rail pb-[env(safe-area-inset-bottom)] md:hidden'
                 aria-label='Main'
             >
                 {NAV.map((entry) => {
@@ -342,12 +344,12 @@ export function Shell() {
                             to={entry.to}
                             aria-current={active ? 'page' : undefined}
                             className={cx(
-                                'relative flex h-[60px] min-w-0 flex-col items-center justify-center gap-0.5 text-[9px] font-medium sm:text-[10.5px]',
+                                'relative flex h-[60px] min-w-0 flex-col items-center justify-center gap-0.5 px-0.5 text-[8px] font-medium sm:text-[10px]',
                                 active ? 'text-accent' : 'text-ink-3'
                             )}
                         >
                             <Icon className='size-5' />
-                            {entry.label}
+                            <span className='max-w-full truncate'>{entry.label}</span>
                             {entry.badge && problems.length + approvalCount > 0 && (
                                 <span
                                     className='tnum absolute top-1.5 left-[calc(50%+6px)] min-w-[18px] rounded-full bg-wait px-1 text-center text-[11px] leading-[18px] font-semibold text-[oklch(0.25_0.05_80)]'

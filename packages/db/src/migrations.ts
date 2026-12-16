@@ -629,6 +629,53 @@ export const MIGRATIONS: Migration[] = [
         CREATE INDEX secrets_project ON secrets(project);
         `,
     },
+    {
+        version: 16,
+        disableForeignKeys: true,
+        sql: `
+        -- Portfolios (T33): a group of projects with its own mission goal,
+        -- budget and org chart. "default" is the built-in portfolio for projects
+        -- that have not been assigned yet; it cannot be deleted.
+        CREATE TABLE portfolios (
+            id          TEXT PRIMARY KEY,
+            name        TEXT NOT NULL UNIQUE,
+            description TEXT NOT NULL DEFAULT '',
+            created_by  TEXT,
+            updated_by  TEXT,
+            created_at  TEXT NOT NULL,
+            updated_at  TEXT NOT NULL
+        );
+        INSERT INTO portfolios (id, name, description, created_at, updated_at)
+        VALUES ('default', 'Default', 'Projects that have not been assigned to another portfolio', strftime('%Y-%m-%dT%H:%M:%fZ', 'now'), strftime('%Y-%m-%dT%H:%M:%fZ', 'now'));
+
+        -- Rebuild projects to add a NOT NULL portfolio_id foreign key with a
+        -- default so existing registrations (and direct inserts in older tests)
+        -- land in the default portfolio. Children still reference projects(name).
+        CREATE TABLE projects_new (
+            name         TEXT PRIMARY KEY,
+            path         TEXT NOT NULL,
+            mode         TEXT NOT NULL DEFAULT 'managed' CHECK (mode IN ('managed','track')),
+            workspace_id TEXT REFERENCES organization(id) ON DELETE SET NULL,
+            portfolio_id TEXT NOT NULL DEFAULT 'default' REFERENCES portfolios(id) ON DELETE RESTRICT,
+            created_at   TEXT NOT NULL,
+            updated_at   TEXT NOT NULL
+        );
+        INSERT INTO projects_new (name, path, mode, workspace_id, portfolio_id, created_at, updated_at)
+        SELECT name, path, mode, workspace_id, 'default', created_at, updated_at FROM projects;
+        DROP TABLE projects;
+        ALTER TABLE projects_new RENAME TO projects;
+        CREATE INDEX projects_workspace_id ON projects(workspace_id);
+        CREATE INDEX projects_portfolio_id ON projects(portfolio_id);
+
+        -- Each portfolio owns one project-less mission goal. Existing missions
+        -- belong to the default portfolio; project goals keep finding their
+        -- mission through their project's portfolio.
+        ALTER TABLE goals ADD COLUMN portfolio_id TEXT REFERENCES portfolios(id) ON DELETE SET NULL;
+        UPDATE goals SET portfolio_id = 'default' WHERE project IS NULL;
+        CREATE INDEX goals_portfolio ON goals(portfolio_id);
+        CREATE UNIQUE INDEX goals_portfolio_mission ON goals(portfolio_id) WHERE project IS NULL AND portfolio_id IS NOT NULL;
+        `,
+    },
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.at(-1)?.version ?? 0;

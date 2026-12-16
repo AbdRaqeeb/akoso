@@ -70,7 +70,17 @@ export function issuesHttpService(server: Server) {
                 text: q.q,
             };
             let data: Issue[];
-            if (q.project) {
+            if (q.portfolio) {
+                const board = server.services.portfolios.board(user, q.portfolio, {});
+                let projects = board.projects;
+                if (q.project) {
+                    if (!board.projects.includes(q.project)) {
+                        throw bad(`no project ${q.project} in portfolio ${q.portfolio}`, HttpStatusCode.NotFound);
+                    }
+                    projects = [q.project];
+                }
+                data = repo().list({ ...filter, projects });
+            } else if (q.project) {
                 server.access.assertCan(user, q.project, 'view');
                 data = repo().list({ ...filter, project: q.project });
             } else {

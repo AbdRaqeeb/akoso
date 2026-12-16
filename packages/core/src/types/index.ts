@@ -19,6 +19,7 @@ export * from './issue';
 export * from './maintenance';
 export * from './pipeline';
 export * from './plan';
+export * from './portfolio';
 export * from './preview';
 export * from './question';
 export * from './registry';

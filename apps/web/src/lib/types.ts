@@ -47,6 +47,7 @@ export interface Project {
     name: string;
     path: string;
     mode: 'managed' | 'track';
+    portfolioId?: string;
     exists: boolean;
     counts: Record<IssueStatus, number>;
 }
@@ -68,6 +69,7 @@ export type GoalStatus = (typeof GOAL_STATUSES)[number];
 export interface Goal {
     id: number;
     project: string | null;
+    portfolioId?: string | null;
     parentId: number | null;
     title: string;
     body: string;
@@ -144,6 +146,7 @@ export interface NewGoalInput {
     title: string;
     body?: string;
     project?: string | null;
+    portfolioId?: string;
     parentId?: number | null;
     status?: GoalStatus;
     ownerAgent?: string | null;
@@ -780,4 +783,105 @@ export interface Skill {
 export interface SkillsList {
     shared: Skill[];
     repo: Skill[];
+}
+
+export interface ActivityItem {
+    id: number;
+    ts: string;
+    project: string | null;
+    task: string | null;
+    actor: string | null;
+    kind: string;
+    message: string;
+    data: Record<string, unknown>;
+}
+
+export interface Portfolio {
+    id: string;
+    name: string;
+    description: string;
+    createdBy: string | null;
+    updatedBy: string | null;
+    createdAt: string;
+    updatedAt: string;
+}
+
+export interface PortfolioProjectInfo {
+    name: string;
+    path: string;
+    mode: string;
+    portfolioId: string;
+    counts: Record<IssueStatus, number>;
+}
+
+export interface PortfolioStatusCounts {
+    total: number;
+    open: number;
+    inProgress: number;
+    blocked: number;
+    done: number;
+    cancelled: number;
+    statuses: Record<IssueStatus, number>;
+}
+
+export interface PortfolioOrgAgent {
+    project: string;
+    name: string;
+    role: string;
+    runner: string;
+    model: string;
+    manager: string | null;
+    paused: boolean;
+    heartbeatMin: number;
+    currentTask: string | null;
+    assignedOpenIssues: number;
+    running: boolean;
+}
+
+export interface PortfolioCostSummary {
+    period: string;
+    spendUsd: number;
+    tokensTotal: number;
+    runs: number;
+}
+
+export interface PortfolioSummary extends Portfolio {
+    projects: string[];
+    counts: PortfolioStatusCounts;
+    mission: Goal | null;
+}
+
+export interface PortfolioDetail {
+    portfolio: Portfolio;
+    projects: PortfolioProjectInfo[];
+    missionGoal: Goal | null;
+    goalTree: GoalNode[];
+    budgetStatus: BudgetStatus | null;
+    orgChart: PortfolioOrgAgent[];
+    counts: PortfolioStatusCounts;
+    activeRuns: Run[];
+    recentRuns: Run[];
+    activity: ActivityItem[];
+    costs: PortfolioCostSummary;
+    problems: Problem[];
+}
+
+export interface PortfolioBoard {
+    portfolio: Portfolio;
+    projects: string[];
+    issues: Issue[];
+}
+
+export interface NewPortfolioInput {
+    name: string;
+    description?: string;
+    missionTitle?: string;
+    missionBody?: string;
+}
+
+export interface PortfolioPatchInput {
+    name?: string;
+    description?: string;
+    missionTitle?: string;
+    missionBody?: string;
 }

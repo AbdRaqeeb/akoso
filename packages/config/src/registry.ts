@@ -12,6 +12,7 @@ export interface ProjectRow {
     path: string;
     mode: ProjectMode;
     workspace_id: string | null;
+    portfolio_id: string;
     created_at: string;
     updated_at: string;
 }

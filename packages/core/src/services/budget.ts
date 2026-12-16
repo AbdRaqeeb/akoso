@@ -10,6 +10,7 @@ import { newActivityRepository } from '../repositories/activity';
 import { newApprovalRepository } from '../repositories/approval';
 import { newBudgetRepository } from '../repositories/budget';
 import { newCostRepository } from '../repositories/cost';
+import { newPortfolioRepository } from '../repositories/portfolio';
 import type { Approval, ApprovalRepository } from '../types/approval';
 import {
     BUDGET_SCOPES,
@@ -76,6 +77,7 @@ function subjectFor(scope: BudgetScope, target: string): string {
 export function newBudgetService(deps: BudgetServiceDeps): BudgetService {
     const budgets = deps.budgets;
     const cost = deps.cost;
+    const portfolios = deps.portfolios;
     const approvals = deps.approvals;
     const activity = deps.activity;
     const bus = deps.bus;
@@ -93,13 +95,22 @@ export function newBudgetService(deps: BudgetServiceDeps): BudgetService {
         return budgets.require(id);
     }
 
+    function canonicalTarget(scope: BudgetScope, target: string): string {
+        if (scope !== 'portfolio' || !portfolios) return target;
+        const found = portfolios.findByTarget(target);
+        return found?.id ?? target;
+    }
+
     function getByScopeTarget(scope: BudgetScope, target: string): Budget | null {
-        return budgets.getByScopeTarget(scope, target.trim());
+        const found = budgets.getByScopeTarget(scope, target.trim());
+        if (found || scope !== 'portfolio' || !portfolios) return found;
+        const canonical = canonicalTarget(scope, target.trim());
+        return canonical === target.trim() ? null : budgets.getByScopeTarget(scope, canonical);
     }
 
     function set(input: NewBudget, actor?: string | null): Budget {
         const scope = assertScope(input.scope);
-        const target = cleanTarget(input.target, scope);
+        const target = canonicalTarget(scope, cleanTarget(input.target, scope));
         const monthlyCapUsd = cleanCap(input.monthlyCapUsd);
         const existing = budgets.getByScopeTarget(scope, target);
         if (existing) {
@@ -144,12 +155,18 @@ export function newBudgetService(deps: BudgetServiceDeps): BudgetService {
 
     function computeStatus(budget: Budget, period: string): BudgetStatus {
         const range = budgetPeriodRange(period);
-        const totals =
-            budget.scope === 'project'
-                ? cost.totals({ project: budget.target, ...range })
-                : budget.scope === 'agent'
-                  ? cost.totals({ agent: budget.target, ...range })
-                  : cost.totals(range);
+        let totals: ReturnType<typeof cost.totals>;
+        if (budget.scope === 'project') {
+            totals = cost.totals({ project: budget.target, ...range });
+        } else if (budget.scope === 'agent') {
+            totals = cost.totals({ agent: budget.target, ...range });
+        } else if (portfolios) {
+            const portfolio = portfolios.findByTarget(budget.target);
+            const projects = portfolio ? portfolios.projects(portfolio.id).map((row) => row.name) : [];
+            totals = cost.totals({ projects, ...range });
+        } else {
+            totals = cost.totals(range);
+        }
         const spendUsd = Number(totals.costUsd.toFixed(6));
         const capUsd = budget.monthlyCapUsd;
         const ratio = capUsd > 0 ? spendUsd / capUsd : 0;
@@ -251,7 +268,8 @@ export function newBudgetService(deps: BudgetServiceDeps): BudgetService {
     }
 
     function isOverBudget(scope: BudgetScope, target: string, now: Date | number = Date.now()): boolean {
-        const budget = budgets.getByScopeTarget(assertScope(scope), target.trim());
+        const checkedScope = assertScope(scope);
+        const budget = getByScopeTarget(checkedScope, canonicalTarget(checkedScope, target.trim()));
         if (!budget || !budget.enabled) return false;
         const current = computeStatus(budget, budgetPeriod(now));
         return current.state === 'exceeded';
@@ -310,6 +328,7 @@ export function newBudgetServiceFromDb({ DB, bus }: { DB: Database; bus?: EventB
     return newBudgetService({
         budgets: newBudgetRepository({ DB }),
         cost: newCostRepository({ DB }),
+        portfolios: newPortfolioRepository({ DB }),
         approvals: newApprovalRepository({ DB }),
         activity: newActivityRepository({ DB }),
         bus,

@@ -13,6 +13,7 @@ import { branchExists, currentBranch, git, isClean, predictConflicts, worktreeEx
 import { appError, dataDir, parseIso, pidAlive, tail } from '@akoso/shared';
 import { newAgentRepository } from '../repositories/agent';
 import { newIssueRepository } from '../repositories/issue';
+import { newPortfolioRepository } from '../repositories/portfolio';
 import { newRunRepository } from '../repositories/run';
 import { type BudgetStatus, DEFAULT_PORTFOLIO } from '../types/budget';
 import type {
@@ -708,12 +709,18 @@ export function diagnoseProject(input: DiagnoseProjectInput): Problem[] {
     }
     for (const agent of newAgentRepository({ DB: db }).list(name)) relevantAgents.add(agent.name);
     const budgetStatuses = newBudgetServiceFromDb({ DB: db }).status(nowMs);
+    const portfolioRepo = newPortfolioRepository({ DB: db });
+    const projectPortfolio = portfolioRepo.projectPortfolio(name) ?? DEFAULT_PORTFOLIO;
     for (const budget of budgetStatuses) {
         if (!budget.enabled) continue;
         if (budget.state !== 'warning' && budget.state !== 'exceeded') continue;
+        const budgetPortfolio = budget.scope === 'portfolio' ? portfolioRepo.findByTarget(budget.target)?.id : null;
         const matches =
             (budget.scope === 'project' && budget.target === name) ||
-            (budget.scope === 'portfolio' && budget.target === DEFAULT_PORTFOLIO) ||
+            (budget.scope === 'portfolio' &&
+                (budget.target === projectPortfolio ||
+                    budgetPortfolio === projectPortfolio ||
+                    (projectPortfolio === DEFAULT_PORTFOLIO && budget.target === DEFAULT_PORTFOLIO))) ||
             (budget.scope === 'agent' && relevantAgents.has(budget.target));
         if (matches) problems.push(budgetProblem(name, budget));
     }

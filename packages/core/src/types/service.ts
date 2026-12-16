@@ -8,6 +8,7 @@ import type { CostService } from './cost';
 import type { GoalService } from './goal';
 import type { IssueService } from './issue';
 import type { PlanService } from './plan';
+import type { PortfolioService } from './portfolio';
 import type { RoutineService } from './routine';
 import type { RunService } from './run';
 import type { SecretService } from './secret';
@@ -25,6 +26,7 @@ export interface Services {
     goals: GoalService;
     issue: IssueService;
     plan: PlanService;
+    portfolios: PortfolioService;
     routines: RoutineService;
     run: RunService;
     secrets: SecretService;

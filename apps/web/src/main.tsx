@@ -18,6 +18,13 @@ import { GitPage } from './routes/git';
 import { GoalsPage } from './routes/goals';
 import { InboxPage } from './routes/inbox';
 import { OverviewPage } from './routes/overview';
+import {
+    PORTFOLIO_TABS,
+    PortfolioPage,
+    type PortfolioSearch,
+    PortfoliosPage,
+    type PortfolioTab,
+} from './routes/portfolios';
 import { SettingsPage } from './routes/settings';
 import './styles.css';
 import { PROJECT_TABS, ProjectPage, type ProjectSearch, type ProjectTab } from './routes/project';
@@ -100,6 +107,21 @@ const projectRoute = createRoute({
     }),
 });
 
+const portfoliosRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: '/portfolios',
+    component: PortfoliosPage,
+});
+
+const portfolioRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: '/portfolios/$id',
+    component: PortfolioPage,
+    validateSearch: (s: Record<string, unknown>): PortfolioSearch => ({
+        tab: PORTFOLIO_TABS.includes(s.tab as PortfolioTab) ? (s.tab as PortfolioTab) : undefined,
+    }),
+});
+
 const router = createRouter({
     routeTree: rootRoute.addChildren([
         boardRoute,
@@ -117,6 +139,8 @@ const router = createRouter({
         page('/git', () => <GitPage />),
         page('/settings', () => <SettingsPage />),
         page('/projects', ProjectsPage),
+        portfoliosRoute,
+        portfolioRoute,
         page('/projects/$name/issues/$key/conflicts', ConflictsPage),
         projectRoute,
     ]),

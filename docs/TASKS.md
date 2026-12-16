@@ -22,10 +22,11 @@ Rules for every task:
 
 ## State when this was written
 
-- T1–T32 and T7b are done and on `main`: Phases 0–3 complete; Phase 4 complete (more
-  runners, session resume, skills manager and encrypted secrets with masking).
-- Next are T33–T35 (Phase 5: portfolios, organization UI, templates) then T37–T40,
-  starting with T33.
+- T1–T33 and T7b are done and on `main`: Phases 0–4 complete and Phase 5 started;
+  portfolios have mission goals, portfolio budgets, org charts and combined
+  board/overview pages plus CLI/API.
+- Next are T34–T35 (organization UI + Cmd-K FTS search; templates), then T37–T40,
+  starting with T34.
 
 ---
 
@@ -840,7 +841,7 @@ adapter contract), and start fresh when it fails or is older than a config limit
 
 ## Phase 5: Organization
 
-## T33. Portfolios (P5.1)
+## T33. Portfolios (P5.1) — DONE
 
 A `portfolios` table, and `projects.portfolio_id`. A portfolio has a mission goal (T21),
 a budget (T25) and an org chart (agents with `manager`, T16). It has its own

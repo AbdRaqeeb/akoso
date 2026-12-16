@@ -17,6 +17,7 @@ import { GOAL_STATUSES } from '../types/goal';
 interface Row {
     id: number;
     project: string | null;
+    portfolio_id: string | null;
     parent_id: number | null;
     title: string;
     body: string;
@@ -32,6 +33,7 @@ function toGoal(row: Row): Goal {
     return {
         id: row.id,
         project: row.project,
+        portfolioId: row.portfolio_id ?? null,
         parentId: row.parent_id,
         title: row.title,
         body: row.body,
@@ -75,6 +77,13 @@ export function newGoalRepository({ DB }: GoalStore): GoalRepository {
                 params.push(filter.project);
             }
         }
+        if (filter.portfolioId !== undefined) {
+            if (filter.portfolioId === null) where.push('portfolio_id IS NULL');
+            else {
+                where.push('portfolio_id = ?');
+                params.push(filter.portfolioId);
+            }
+        }
         if (filter.parentId !== undefined) {
             if (filter.parentId === null) where.push('parent_id IS NULL');
             else {
@@ -105,10 +114,11 @@ export function newGoalRepository({ DB }: GoalStore): GoalRepository {
         const now = nowIso();
         const actorName = actor ?? input.createdBy ?? null;
         const result = db.run(
-            `INSERT INTO goals (project, parent_id, title, body, status, owner_agent, created_by, updated_by, created_at, updated_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            `INSERT INTO goals (project, portfolio_id, parent_id, title, body, status, owner_agent, created_by, updated_by, created_at, updated_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
             [
                 input.project ?? null,
+                input.portfolioId ?? null,
                 input.parentId ?? null,
                 title,
                 input.body ?? '',

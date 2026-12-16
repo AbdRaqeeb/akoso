@@ -2,7 +2,7 @@
 
 import { parseArgs } from 'node:util';
 import { getProject } from '@akoso/config';
-import { BUDGET_SCOPES, type BudgetScope, newBudgetServiceFromDb } from '@akoso/core';
+import { BUDGET_SCOPES, type BudgetScope, newBudgetServiceFromDb, newPortfolioRepository } from '@akoso/core';
 import { usageError, withDatabase } from '../context';
 import { output } from '../output';
 
@@ -50,13 +50,19 @@ export function budget(argv: string[]): number {
                 if (scope === 'project' && !getProject(db, target)) {
                     throw usageError(`unknown project: ${target}`);
                 }
-                const existing = service.getByScopeTarget(scope, target);
-                const saved = service.set({ scope, target, monthlyCapUsd: cap }, 'cli');
+                let resolved = target;
+                if (scope === 'portfolio') {
+                    const found = newPortfolioRepository({ DB: db }).findByTarget(target);
+                    if (!found) throw usageError(`unknown portfolio: ${target}`);
+                    resolved = found.id;
+                }
+                const existing = service.getByScopeTarget(scope, resolved);
+                const saved = service.set({ scope, target: resolved, monthlyCapUsd: cap }, 'cli');
                 if (values.json) {
                     output.log(JSON.stringify(saved, null, 2));
                 } else {
                     output.log(
-                        `${existing ? 'Updated' : 'Created'} ${scope} budget for ${target}: $${saved.monthlyCapUsd.toFixed(2)}/month`
+                        `${existing ? 'Updated' : 'Created'} ${scope} budget for ${resolved}: $${saved.monthlyCapUsd.toFixed(2)}/month`
                     );
                 }
                 return 0;

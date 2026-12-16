@@ -26,6 +26,7 @@ import { key } from './commands/keys';
 import { backup, prune, restore } from './commands/maintenance';
 import { mcp } from './commands/mcp';
 import { plan } from './commands/plan';
+import { portfolio } from './commands/portfolio';
 import { add, init, projects, remove, rename, track } from './commands/projects';
 import { routine } from './commands/routine';
 import { clean, merge, run, runs } from './commands/run';
@@ -59,6 +60,10 @@ const COMMANDS: Record<string, Command> = {
         help: 'routine new|list|show|edit|enable|disable|remove|trigger  Scheduled and webhook issue templates',
     },
     plan: { run: plan, help: 'plan <goal> [-p project]     Run the lead read-only and draft a plan for a goal' },
+    portfolio: {
+        run: portfolio,
+        help: 'portfolio list|new|show|add-project|remove-project  Portfolios, their mission, budget and projects',
+    },
     comment: {
         run: comment,
         help: 'comment KEY "text"           Post a human reply on a task thread (resumes a waiting run)',

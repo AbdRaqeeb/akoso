@@ -62,11 +62,18 @@
 
 import { join, normalize, sep } from 'node:path';
 import { type AuthConfig, type EmailService, newAuth, newAuthAdmin, newLogEmailService } from '@akoso/auth';
-import { listProjects, loadSettings } from '@akoso/config';
+import { getProject, listProjects, loadProject, loadSettings } from '@akoso/config';
 import type { EventBus, Registry } from '@akoso/core';
-import { createRepositories, createServices, newChatService, newEventBus, newRegistry } from '@akoso/core';
+import {
+    createRepositories,
+    createServices,
+    diagnoseProject,
+    newChatService,
+    newEventBus,
+    newRegistry,
+} from '@akoso/core';
 import type { Database } from '@akoso/db';
-import { isAppError, logger } from '@akoso/shared';
+import { dataDir, isAppError, logger } from '@akoso/shared';
 import { Hono } from 'hono';
 import { HTTPException } from 'hono/http-exception';
 import * as httpServices from './api';
@@ -118,6 +125,21 @@ export function createApplication(opts: ApplicationOptions): Server {
         db,
         runsRoot: opts.runsRoot,
         projects: () => listProjects(db).map((p) => ({ name: p.name, path: p.path })),
+        problems: (projects) => {
+            const out: ReturnType<typeof diagnoseProject> = [];
+            for (const name of projects) {
+                const row = getProject(db, name);
+                if (!row) continue;
+                try {
+                    const project = loadProject(row.path);
+                    const runsRoot = join(opts.runsRoot ?? join(dataDir(), 'runs'), name);
+                    out.push(...diagnoseProject({ db, project, runsRoot }));
+                } catch (error) {
+                    logger.warn({ source: '[Portfolio][Problems]', project: name, err: error });
+                }
+            }
+            return out;
+        },
     });
     const chat = newChatService({
         chat: repo.chat,
@@ -198,6 +220,7 @@ export function createApplication(opts: ApplicationOptions): Server {
     httpServices.authHttpService(server).registerAuthRoutes(router);
     httpServices.usersHttpService(server).registerUserRoutes(router);
     httpServices.projectsHttpService(server).registerProjectRoutes(router);
+    httpServices.portfoliosHttpService(server).registerPortfolioRoutes(router);
     httpServices.membersHttpService(server).registerMemberRoutes(router);
     httpServices.modelsHttpService(server).registerModelRoutes(router);
     httpServices.goalsHttpService(server).registerGoalRoutes(router);

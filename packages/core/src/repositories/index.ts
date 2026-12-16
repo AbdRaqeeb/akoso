@@ -12,6 +12,7 @@ import { newConfigHistoryRepository } from './config-history';
 import { newCostRepository } from './cost';
 import { newGoalRepository } from './goal';
 import { newIssueRepository } from './issue';
+import { newPortfolioRepository } from './portfolio';
 import { newPreviewRepository } from './preview';
 import { newRoutineRepository } from './routine';
 import { newRunRepository } from './run';
@@ -30,6 +31,7 @@ export { newCostRepository } from './cost';
 export { newGoalRepository } from './goal';
 export { lockIsStale, lockOwner, newIssueRepository } from './issue';
 export { newMaintenanceRepository } from './maintenance';
+export { newPortfolioRepository } from './portfolio';
 export { newPreviewRepository } from './preview';
 export { newRoutineRepository } from './routine';
 export { newRunRepository } from './run';
@@ -50,6 +52,7 @@ export function createRepositories(DB: Database): Repository {
         comment: newCommentRepository({ DB }),
         configHistory: newConfigHistoryRepository({ DB }),
         activity: newActivityRepository({ DB }),
+        portfolios: newPortfolioRepository({ DB }),
         preview: newPreviewRepository({ DB }),
         routines: newRoutineRepository({ DB }),
         chat: newChatRepository({ DB }),

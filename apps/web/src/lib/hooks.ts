@@ -14,7 +14,12 @@ import type {
     IssueStatus,
     NewGoalInput,
     NewIssueInput,
+    NewPortfolioInput,
     NewRoutineInput,
+    PortfolioBoard,
+    PortfolioDetail,
+    PortfolioPatchInput,
+    PortfolioSummary,
     PreviewAction,
     ProblemAction,
     ProjectMember,
@@ -37,6 +42,9 @@ export const keys = {
     invite: (token: string) => ['invite', token] as const,
     reset: (token: string) => ['reset', token] as const,
     projects: ['projects'] as const,
+    portfolios: ['portfolios'] as const,
+    portfolio: (id: string) => ['portfolio', id] as const,
+    portfolioBoard: (id: string, query?: string) => ['portfolio-board', id, query ?? ''] as const,
     budgets: ['budgets'] as const,
     approvals: (status: ApprovalStatus | 'all') => ['approvals', status] as const,
     goals: ['goals'] as const,
@@ -189,6 +197,112 @@ export function useProjectPermissionsMap(projects: string[]) {
 }
 
 export const useProjects = () => useQuery({ queryKey: keys.projects, queryFn: api.projects });
+
+export const usePortfolios = () => useQuery({ queryKey: keys.portfolios, queryFn: api.portfolios });
+
+export const usePortfolio = (id: string | undefined) =>
+    useQuery({
+        queryKey: keys.portfolio(id ?? ''),
+        queryFn: () => api.portfolio(id as string),
+        enabled: Boolean(id),
+        retry: false,
+    });
+
+export const usePortfolioBoard = (id: string | undefined, query: { project?: string; status?: string } = {}) =>
+    useQuery({
+        queryKey: keys.portfolioBoard(id ?? '', JSON.stringify(query)),
+        queryFn: () => api.portfolioBoard(id as string, query),
+        enabled: Boolean(id),
+        retry: false,
+    });
+
+function invalidatePortfolio(client: ReturnType<typeof useQueryClient>): void {
+    void client.invalidateQueries({ queryKey: keys.portfolios });
+    void client.invalidateQueries({ queryKey: ['portfolio'] });
+    void client.invalidateQueries({ queryKey: ['portfolio-board'] });
+    void client.invalidateQueries({ queryKey: keys.projects });
+    void client.invalidateQueries({ queryKey: keys.issues });
+    void client.invalidateQueries({ queryKey: keys.goals });
+    void client.invalidateQueries({ queryKey: keys.budgets });
+}
+
+export function useCreatePortfolio() {
+    const client = useQueryClient();
+    return useMutation({
+        mutationFn: (input: NewPortfolioInput) => api.createPortfolio(input),
+        onSuccess: (portfolio) => {
+            toast(`Created portfolio: ${portfolio.name}`);
+            invalidatePortfolio(client);
+        },
+        onError: (error) => toast(error.message, true),
+    });
+}
+
+export function useUpdatePortfolio() {
+    const client = useQueryClient();
+    return useMutation({
+        mutationFn: ({ id, patch }: { id: string; patch: PortfolioPatchInput }) => api.updatePortfolio(id, patch),
+        onSuccess: (_portfolio, { id }) => {
+            toast('Portfolio updated');
+            invalidatePortfolio(client);
+            void client.invalidateQueries({ queryKey: keys.portfolio(id) });
+        },
+        onError: (error) => toast(error.message, true),
+    });
+}
+
+export function useDeletePortfolio() {
+    const client = useQueryClient();
+    return useMutation({
+        mutationFn: (id: string) => api.deletePortfolio(id),
+        onSuccess: () => {
+            toast('Portfolio deleted');
+            invalidatePortfolio(client);
+        },
+        onError: (error) => toast(error.message, true),
+    });
+}
+
+export function useAssignPortfolioProject() {
+    const client = useQueryClient();
+    return useMutation({
+        mutationFn: ({ id, project }: { id: string; project: string }) => api.assignPortfolioProject(id, project),
+        onSuccess: (detail) => {
+            toast(
+                `Assigned ${detail.projects.length} project${detail.projects.length === 1 ? '' : 's'} in ${detail.portfolio.name}`
+            );
+            invalidatePortfolio(client);
+            void client.invalidateQueries({ queryKey: keys.portfolio(detail.portfolio.id) });
+        },
+        onError: (error) => toast(error.message, true),
+    });
+}
+
+export function useUnassignPortfolioProject() {
+    const client = useQueryClient();
+    return useMutation({
+        mutationFn: ({ id, project }: { id: string; project: string }) => api.unassignPortfolioProject(id, project),
+        onSuccess: (detail, { project }) => {
+            toast(`Moved ${project} to the default portfolio`);
+            invalidatePortfolio(client);
+            void client.invalidateQueries({ queryKey: keys.portfolio(detail.portfolio.id) });
+        },
+        onError: (error) => toast(error.message, true),
+    });
+}
+
+export function useSetPortfolioProjects() {
+    const client = useQueryClient();
+    return useMutation({
+        mutationFn: ({ id, projects }: { id: string; projects: string[] }) => api.setPortfolioProjects(id, projects),
+        onSuccess: (detail) => {
+            toast('Portfolio projects updated');
+            invalidatePortfolio(client);
+            void client.invalidateQueries({ queryKey: keys.portfolio(detail.portfolio.id) });
+        },
+        onError: (error) => toast(error.message, true),
+    });
+}
 
 export const useGoals = () => useQuery({ queryKey: keys.goals, queryFn: api.goals });
 
@@ -408,6 +522,9 @@ export function useUpdateIssue() {
             void client.invalidateQueries({ queryKey: keys.issues });
             void client.invalidateQueries({ queryKey: keys.issue(project, key) });
             void client.invalidateQueries({ queryKey: keys.projects });
+            void client.invalidateQueries({ queryKey: ['portfolio-board'] });
+            void client.invalidateQueries({ queryKey: ['portfolio'] });
+            void client.invalidateQueries({ queryKey: keys.portfolios });
         },
     });
 }
@@ -430,6 +547,9 @@ export function useMoveIssue() {
         onSettled: () => {
             void client.invalidateQueries({ queryKey: keys.issues });
             void client.invalidateQueries({ queryKey: keys.projects });
+            void client.invalidateQueries({ queryKey: ['portfolio-board'] });
+            void client.invalidateQueries({ queryKey: ['portfolio'] });
+            void client.invalidateQueries({ queryKey: keys.portfolios });
         },
     });
 }

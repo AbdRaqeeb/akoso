@@ -33,6 +33,7 @@ export const goalCreateSchema = z.object({
     title: z.string().trim().min(1, 'title is required'),
     body: z.string().optional(),
     project: z.string().trim().min(1).nullable().optional(),
+    portfolioId: z.string().trim().min(1, 'portfolioId must not be empty').optional(),
     parentId: z.number().int().positive().nullable().optional(),
     status: goalStatus.optional(),
     ownerAgent: z.string().trim().min(1).nullable().optional(),
@@ -202,6 +203,33 @@ export const budgetPatchSchema = z
 export const approvalDecideSchema = z.object({
     decision: z.enum(['approve', 'reject', 'revise']),
     note: z.string().max(10_000).optional(),
+});
+
+export const portfolioCreateSchema = z.object({
+    name: z.string().trim().min(1, 'name is required').max(120, 'name is too long'),
+    description: z.string().max(5000, 'description is too long').optional(),
+    missionTitle: z.string().trim().min(1, 'missionTitle must not be empty').optional(),
+    missionBody: z.string().max(20000, 'missionBody is too long').optional(),
+});
+
+export const portfolioPatchSchema = z
+    .object({
+        name: z.string().trim().min(1, 'name is required').max(120, 'name is too long').optional(),
+        description: z.string().max(5000, 'description is too long').optional(),
+        missionTitle: z.string().trim().min(1, 'missionTitle must not be empty').optional(),
+        missionBody: z.string().max(20000, 'missionBody is too long').optional(),
+    })
+    .refine(
+        (value) =>
+            value.name !== undefined ||
+            value.description !== undefined ||
+            value.missionTitle !== undefined ||
+            value.missionBody !== undefined,
+        { message: 'a name, description or mission change is required' }
+    );
+
+export const portfolioProjectsSchema = z.object({
+    projects: z.array(z.string().trim().min(1, 'project names must not be empty')),
 });
 
 export const secretSetSchema = z.object({

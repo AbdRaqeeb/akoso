@@ -18,6 +18,7 @@ import {
     useCosts,
     useDeleteBudget,
     useMe,
+    usePortfolios,
     useProjectPermissionsMap,
     useProjects,
     useSaveBudget,
@@ -104,6 +105,7 @@ function BudgetDialog({
     budget,
     admin,
     projects,
+    portfolios,
     saving,
     onClose,
     onSave,
@@ -111,6 +113,7 @@ function BudgetDialog({
     budget: BudgetStatus | null;
     admin: boolean;
     projects: string[];
+    portfolios: { id: string; name: string }[];
     saving: boolean;
     onClose: () => void;
     onSave: (input: { id?: number; scope: BudgetScope; target: string; monthlyCapUsd: number }) => void;
@@ -123,9 +126,11 @@ function BudgetDialog({
     const valid = validCap && target.trim().length > 0;
     const scopes: readonly BudgetScope[] = admin ? BUDGET_SCOPES : ['project'];
     const targetOptions = target && !projects.includes(target) ? [target, ...projects] : projects;
+    const portfolioOptions =
+        target && !portfolios.some((p) => p.id === target) ? [{ id: target, name: target }, ...portfolios] : portfolios;
     const changeScope = (next: BudgetScope) => {
         setScope(next);
-        if (next === 'portfolio') setTarget('default');
+        if (next === 'portfolio') setTarget(portfolios[0]?.id ?? 'default');
         else if (next === 'project') setTarget(projects[0] ?? '');
         else setTarget('');
     };
@@ -184,7 +189,7 @@ function BudgetDialog({
                             ? 'Project name'
                             : scope === 'agent'
                               ? 'Named agent (spend across all projects)'
-                              : 'Portfolio key (use default today)'
+                              : 'Portfolio (id, slug or name; default is the built-in portfolio)'
                     }
                 >
                     {scope === 'project' ? (
@@ -196,12 +201,26 @@ function BudgetDialog({
                                 </option>
                             ))}
                         </Select>
+                    ) : scope === 'portfolio' ? (
+                        <Select
+                            value={target}
+                            onChange={setTarget}
+                            aria-label='Target portfolio'
+                            disabled={Boolean(budget)}
+                        >
+                            {portfolioOptions.length === 0 && <option value='default'>default</option>}
+                            {portfolioOptions.map((item) => (
+                                <option key={item.id} value={item.id}>
+                                    {item.name} ({item.id})
+                                </option>
+                            ))}
+                        </Select>
                     ) : (
                         <Input
                             value={target}
                             onChange={(event) => setTarget(event.target.value)}
                             disabled={Boolean(budget)}
-                            placeholder={scope === 'agent' ? 'Agent name' : 'default'}
+                            placeholder='Agent name'
                             aria-label='Target'
                         />
                     )}
@@ -225,11 +244,13 @@ function BudgetDialog({
 
 function BudgetSection({
     projects,
+    portfolios,
     admin,
     canManage,
     canCreate,
 }: {
     projects: string[];
+    portfolios: { id: string; name: string }[];
     admin: boolean;
     canManage: (budget: BudgetStatus) => boolean;
     canCreate: boolean;
@@ -355,6 +376,7 @@ function BudgetSection({
                     budget={editing}
                     admin={admin}
                     projects={projects}
+                    portfolios={portfolios}
                     saving={save.isPending}
                     onClose={() => setFormOpen(false)}
                     onSave={(input) =>
@@ -370,6 +392,7 @@ function BudgetSection({
 
 export function CostsPage() {
     const projects = useProjects();
+    const portfoliosQuery = usePortfolios();
     const me = useMe();
     const projectNames = (projects.data ?? []).map((p) => p.name);
     const permissions = useProjectPermissionsMap(projectNames);
@@ -399,6 +422,7 @@ export function CostsPage() {
 
             <BudgetSection
                 projects={admin ? projectNames : manageableProjects}
+                portfolios={(portfoliosQuery.data ?? []).map((item) => ({ id: item.id, name: item.name }))}
                 admin={admin}
                 canManage={(budget) =>
                     budget.scope === 'project' ? permissions.can(budget.target, 'settings') : admin
