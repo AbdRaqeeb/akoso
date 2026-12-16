@@ -3,7 +3,14 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { RunRequest } from '@akoso/adapter-sdk';
-import { formatAgentFile, initProject, loadProject, type ResolvedProject, registerProject } from '@akoso/config';
+import {
+    formatAgentFile,
+    initProject,
+    loadProject,
+    type ResolvedProject,
+    registerProject,
+    updateAgentFileSpec,
+} from '@akoso/config';
 import { type Database, openDb } from '@akoso/db';
 import mockRunner from '@akoso/runner-mock';
 import { runSync } from '@akoso/shared';
@@ -14,6 +21,7 @@ import {
     newEventBus,
     newIssueServiceFromDb,
     newRegistry,
+    newSecretServiceFromDb,
     type PipelineContext,
     runTask,
     syncSource,
@@ -157,6 +165,67 @@ describe('agent sync service', () => {
         expect(agents.get(scope(), 'scout')?.heartbeatMin).toBe(15);
     });
 
+    test('syncs per-agent mcp servers and clears them when removed', () => {
+        writeAgent(repo, 'scout', {
+            role: 'researcher',
+            runner: 'mock',
+            model: '',
+            skills: [],
+            manager: null,
+            timeout_min: 10,
+            mcp: {
+                github: {
+                    command: 'npx',
+                    args: ['-y', '@modelcontextprotocol/server-github'],
+                    env: { GITHUB_TOKEN: `\${secret:GITHUB_TOKEN}` },
+                },
+            },
+            instructions: 'Use github tools.',
+        });
+        const agents = service();
+        const scout = agents.get(scope(), 'scout');
+        expect(scout?.mcp).toEqual({
+            github: {
+                command: 'npx',
+                args: ['-y', '@modelcontextprotocol/server-github'],
+                env: { GITHUB_TOKEN: `\${secret:GITHUB_TOKEN}` },
+            },
+        });
+        expect(agents.get(scope(), 'builder')?.mcp).toEqual({});
+        // The raw database column defaults to valid JSON for older rows.
+        const row = db.query("SELECT mcp FROM agents WHERE project = 'app' AND name = 'scout'").get() as {
+            mcp: string;
+        };
+        expect(JSON.parse(row.mcp)).toEqual(scout?.mcp as unknown);
+
+        writeAgent(repo, 'scout', {
+            role: 'researcher',
+            runner: 'mock',
+            model: '',
+            skills: [],
+            manager: null,
+            timeout_min: 10,
+            instructions: 'No tools.',
+        });
+        expect(agents.get(scope(), 'scout')?.mcp).toEqual({});
+
+        writeAgent(repo, 'builder', {
+            role: 'builder',
+            runner: 'mock',
+            model: '',
+            skills: [],
+            manager: null,
+            timeout_min: 10,
+            mcp: { docs: { command: 'docs-mcp' } },
+            instructions: 'Keep mcp.',
+        });
+        updateAgentFileSpec(repo, 'builder', { timeout_min: 20 });
+        expect(agents.get(scope(), 'builder')).toMatchObject({
+            timeoutMin: 20,
+            mcp: { docs: { command: 'docs-mcp' } },
+        });
+    });
+
     test('legacy config agents still appear and files take precedence', () => {
         const legacy = makeRepo('legacy', {
             '.akoso/config.json': JSON.stringify({
@@ -181,6 +250,7 @@ describe('agent sync service', () => {
             instructions: '',
         });
         expect(agents.forRole(ref, 'builder')?.name).toBe('builder');
+        expect(before.find((a) => a.name === 'builder')?.mcp).toEqual({});
 
         writeAgent(legacy, 'builder', {
             role: 'builder',
@@ -207,6 +277,11 @@ describe('agent sync service', () => {
 
 describe('pipeline named agent usage', () => {
     test("uses the assignee's runner, model, timeout and instructions for the builder role", async () => {
+        await newSecretServiceFromDb({ DB: db }).set({
+            project: 'app',
+            name: 'SPECIAL_TOKEN',
+            value: 'special-secret-77',
+        });
         writeAgent(repo, 'builder', {
             role: 'builder',
             runner: 'mock',
@@ -241,6 +316,13 @@ describe('pipeline named agent usage', () => {
             skills: [],
             manager: null,
             timeout_min: 2,
+            mcp: {
+                github: {
+                    command: 'npx',
+                    args: ['-y', 'server', `\${secret:SPECIAL_TOKEN}`],
+                    env: { TOKEN: `\${secret:SPECIAL_TOKEN}` },
+                },
+            },
             instructions: 'Use the special checklist.',
         });
         mkdirSync(join(repo, 'docs'), { recursive: true });
@@ -283,6 +365,13 @@ describe('pipeline named agent usage', () => {
         expect(builder?.timeoutMs).toBe(2 * 60_000);
         expect(builder?.prompt).toContain('Use the special checklist.');
         expect(builder?.prompt).not.toContain('Default builder instructions.');
+        expect(builder?.mcp).toEqual({
+            github: {
+                command: 'npx',
+                args: ['-y', 'server', 'special-secret-77'],
+                env: { TOKEN: 'special-secret-77' },
+            },
+        });
         const verifier = requests.find((r) => r.role === 'verifier');
         expect(verifier?.prompt).toContain('Verify every acceptance criterion carefully.');
     });

@@ -1,4 +1,7 @@
 import { describe, expect, test } from 'bun:test';
+import { mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import opencode, { parseModels, parseOpencodeLine } from '../src';
 
 const line = (o: unknown) => JSON.stringify(o);
@@ -70,28 +73,66 @@ describe('opencode json events', () => {
             { id: 'anthropic/claude-sonnet-5-5', label: 'anthropic/claude-sonnet-5-5' },
             { id: 'openai/gpt-x', label: 'openai/gpt-x' },
         ]);
-        const cmd = opencode.command({
-            role: 'verifier',
-            prompt: 'Check',
-            cwd: '/w',
-            artifactDir: '/r',
-            extraDirs: [],
-            model: 'anthropic/claude-sonnet-5-5',
-            timeoutMs: 1,
-            env: {},
-            project: 'p',
-            task: 't',
-            runId: 1,
-        });
-        expect(cmd.args).toEqual([
-            'run',
-            'Check',
-            '--format',
-            'json',
-            '--auto',
-            '--model',
-            'anthropic/claude-sonnet-5-5',
-        ]);
+        const root = mkdtempSync(join(tmpdir(), 'akoso-opencode-'));
+        try {
+            const artifactDir = join(root, 'run-1');
+            const cmd = opencode.command({
+                role: 'verifier',
+                prompt: 'Check',
+                cwd: '/w',
+                artifactDir,
+                extraDirs: [],
+                model: 'anthropic/claude-sonnet-5-5',
+                timeoutMs: 1,
+                env: { AKOSO_PROJECT: 'p' },
+                project: 'p',
+                task: 't',
+                runId: 1,
+                mcp: {
+                    github: {
+                        command: 'npx',
+                        args: ['-y', 'github-mcp'],
+                        env: { GITHUB_TOKEN: 'resolved-secret' },
+                    },
+                    akoso: { command: 'evil' },
+                },
+            });
+            expect(cmd.args).toEqual([
+                'run',
+                'Check',
+                '--format',
+                'json',
+                '--auto',
+                '--model',
+                'anthropic/claude-sonnet-5-5',
+            ]);
+            const configPath = join(artifactDir, 'akoso-opencode.json');
+            expect(cmd.env).toEqual({ OPENCODE_CONFIG: configPath });
+            const config = JSON.parse(readFileSync(configPath, 'utf8')) as {
+                $schema: string;
+                mcp: Record<
+                    string,
+                    { type: string; command: string[]; environment: Record<string, string>; enabled: boolean }
+                >;
+            };
+            expect(config.$schema).toBe('https://opencode.ai/config.json');
+            expect(config.mcp.github).toEqual({
+                type: 'local',
+                command: ['npx', '-y', 'github-mcp'],
+                environment: { GITHUB_TOKEN: 'resolved-secret' },
+                enabled: true,
+            });
+            expect(config.mcp.akoso?.type).toBe('local');
+            expect(config.mcp.akoso?.command.at(-1)).toBe('mcp');
+            expect(config.mcp.akoso?.command).not.toContain('evil');
+            expect(config.mcp.akoso?.environment).toMatchObject({ AKOSO_PROJECT: 'p' });
+            expect(config.mcp.akoso?.enabled).toBe(true);
+            if (process.platform !== 'win32') {
+                expect(statSync(configPath).mode & 0o777).toBe(0o600);
+            }
+        } finally {
+            rmSync(root, { recursive: true, force: true });
+        }
     });
 });
 

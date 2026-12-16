@@ -37,6 +37,7 @@ export * from './goal';
 export * from './heartbeat';
 export * from './issue';
 export * from './maintenance';
+export * from './mcp';
 export * from './org';
 export * from './pipeline';
 export * from './plan';

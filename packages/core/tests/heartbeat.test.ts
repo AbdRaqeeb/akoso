@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import type { RunRequest } from '@akoso/adapter-sdk';
 import { formatAgentFile, initProject, loadProject, type ResolvedProject } from '@akoso/config';
 import { type Database, openDb } from '@akoso/db';
 import mockRunner from '@akoso/runner-mock';
@@ -17,6 +18,7 @@ import {
     newRegistry,
     newRunRepository,
     newScheduler,
+    newSecretServiceFromDb,
     type PipelineContext,
     type Run,
     type Scheduler,
@@ -39,7 +41,12 @@ function sh(cwd: string, ...args: string[]) {
 }
 
 function writeScout(
-    input: { heartbeat_min?: number; wake_triggers?: ('assigned' | 'commented' | 'approved')[]; runner?: string } = {}
+    input: {
+        heartbeat_min?: number;
+        wake_triggers?: ('assigned' | 'commented' | 'approved')[];
+        runner?: string;
+        mcp?: Parameters<typeof formatAgentFile>[0]['mcp'];
+    } = {}
 ): void {
     mkdirSync(join(repo, '.akoso', 'agents'), { recursive: true });
     writeFileSync(
@@ -53,6 +60,7 @@ function writeScout(
             timeout_min: 5,
             heartbeat_min: input.heartbeat_min ?? 0,
             wake_triggers: input.wake_triggers ?? [],
+            mcp: input.mcp,
             instructions: 'Watch the board and file follow-ups.',
         })
     );
@@ -356,5 +364,39 @@ describe('heartbeats', () => {
         });
         const comment = targeted.comment('Heartbeat note');
         expect(comment).toMatchObject({ author: 'scout', authorKind: 'agent', body: 'Heartbeat note' });
+    });
+
+    test('heartbeat runs receive the named agent mcp servers with secrets resolved', async () => {
+        await newSecretServiceFromDb({ DB: db }).set({ project: 'app', name: 'HB_TOKEN', value: 'hb-secret-9' });
+        let seenMcp: RunRequest['mcp'];
+        ctx.registry.registerRunner({
+            ...mockRunner,
+            id: 'acting-mcp',
+            start: (req) => {
+                seenMcp = req.mcp;
+                return mockRunner.start(req);
+            },
+        } as typeof mockRunner);
+        writeScout({
+            heartbeat_min: 30,
+            runner: 'acting-mcp',
+            mcp: {
+                github: {
+                    command: 'npx',
+                    args: ['-y', 'server', `\${secret:HB_TOKEN}`],
+                    env: { TOKEN: `\${secret:HB_TOKEN}` },
+                },
+            },
+        });
+        const s = scheduler();
+        const run = await tickAndWaitRun(s, 1);
+        expect(run.state).toBe('done');
+        expect(seenMcp).toEqual({
+            github: {
+                command: 'npx',
+                args: ['-y', 'server', 'hb-secret-9'],
+                env: { TOKEN: 'hb-secret-9' },
+            },
+        });
     });
 });

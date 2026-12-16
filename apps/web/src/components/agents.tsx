@@ -105,6 +105,12 @@ function AgentCard({
                     <dd className='min-w-0 truncate text-ink'>{agent.lastWakeAt ?? 'Never'}</dd>
                 </div>
                 <div className='flex min-w-0 gap-2'>
+                    <dt className='shrink-0 text-ink-3'>MCP</dt>
+                    <dd className='min-w-0 truncate text-ink'>
+                        {Object.keys(agent.mcp ?? {}).length ? Object.keys(agent.mcp).join(', ') : 'None'}
+                    </dd>
+                </div>
+                <div className='flex min-w-0 gap-2'>
                     <dt className='shrink-0 text-ink-3'>Source</dt>
                     <dd className='min-w-0 truncate font-mono text-xs text-ink-2'>{sourceLabel(agent)}</dd>
                 </div>

@@ -12,7 +12,7 @@
 
 import { existsSync, mkdirSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
-import type { AgentRole, RunnerAdapter } from '@akoso/adapter-sdk';
+import type { AgentRole, McpConfig, RunnerAdapter } from '@akoso/adapter-sdk';
 import { DEFAULT_SESSION_MAX_AGE_MIN, type ResolvedProject } from '@akoso/config';
 import type { Database, IssueStatus } from '@akoso/db';
 import {
@@ -239,6 +239,7 @@ function agentFor(ctx: PipelineContext, role: AgentRole, overrides: RunTaskOptio
         name: instructions?.name ?? role,
         instructions: instructions?.instructions ?? '',
         skills: named?.skills ?? roleAgent?.skills ?? [],
+        mcp: named?.mcp ?? roleAgent?.mcp ?? {},
     };
 }
 
@@ -299,6 +300,7 @@ interface ExecuteSessionSpec {
     env: Record<string, string>;
     resume: boolean;
     skills: string[];
+    mcp?: McpConfig;
     fallbackSessionId?: string;
     fallbackUpdatedMs?: number;
 }
@@ -337,6 +339,7 @@ async function executeSession(c: RunControl, spec: ExecuteSessionSpec) {
                 extraDirs: [c.ctx.project.repo],
                 timeoutMs: spec.timeoutMs,
                 env: spec.env,
+                mcp: spec.mcp,
                 resumeSession,
                 signal: c.ctx.signal,
                 host: { envScript: c.ctx.project.isolation.env_script || undefined },
@@ -378,6 +381,7 @@ async function session(
         env: { AKOSO_ROUND: String(c.data.round ?? 1), AKOSO_AGENT: agent.name, ...extra },
         resume: sessionOpts.resume === true,
         skills: agent.skills,
+        mcp: agent.mcp,
         fallbackSessionId: sessionOpts.fallbackSessionId,
         fallbackUpdatedMs: sessionOpts.fallbackUpdatedMs,
     });
@@ -405,6 +409,7 @@ async function namedSession(
         env: { AKOSO_ROUND: String(c.data.round ?? 1), AKOSO_AGENT: agent.name, ...extra },
         resume: false,
         skills: agent.skills,
+        mcp: agent.mcp,
     });
 }
 

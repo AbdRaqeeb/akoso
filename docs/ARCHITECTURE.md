@@ -106,6 +106,20 @@ Claude `.claude/skills`, OpenCode `.opencode/skills`, Codex `.codex/skills`,
 Gemini `.gemini/skills`, Cursor `.cursor/skills`, and the mock runner
 `.claude/skills`; the process and HTTP runners declare none (no sync).
 
+Named agents can carry per-agent MCP servers in `.akoso/agents/<name>.md` as
+`mcp: { <name>: { command, args, env } }`; templates roundtrip the same shape
+(with `${secret:NAME}` references intact), sync stores it in `agents.mcp`
+(schema v18) and the API/CLI/web expose server names. Core resolves
+`${secret:NAME}` references from the project's secrets at spawn time into
+`RunRequest.mcp` (never logging them; missing secrets fail with
+`secret/not-found`). Runner adapters always include the internal `akoso mcp`
+server and cannot have it overridden: Claude merges agent servers into
+`<artifactDir>/akoso-mcp.json` (`mcpServers`, mode 0600) passed through
+`--mcp-config`, while OpenCode writes `<artifactDir>/akoso-opencode.json`
+(`$schema: "https://opencode.ai/config.json"`, `mcp` local entries with a
+`command` array, `environment` and `enabled: true`, mode 0600) and sets
+`OPENCODE_CONFIG` to that path. Other runners ignore `mcp` for now.
+
 ## Task sources
 
 `defineSource({ id, load, markDone? })` imports tasks from a plan file, a

@@ -1,6 +1,6 @@
 /** Portable project templates (T35): agents, repo skills, routines, policy and budgets — never secrets. */
 
-import type { ConfigHistorySink } from '@akoso/config';
+import type { ConfigHistorySink, McpConfig } from '@akoso/config';
 import type { Database } from '@akoso/db';
 import type { WakeTrigger } from './agent';
 import type { RoutineIssueTemplate } from './routine';
@@ -19,6 +19,8 @@ export interface TemplateAgent {
     /** Whole minutes between heartbeats; 0 means off. */
     heartbeat: number;
     wake_on: WakeTrigger[];
+    /** Per-agent MCP servers (never resolved secrets, only `${secret:NAME}` references). */
+    mcp?: McpConfig;
     instructions: string;
 }
 

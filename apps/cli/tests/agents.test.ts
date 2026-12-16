@@ -83,6 +83,12 @@ test('agents lists and shows the default team from init, plus custom files', () 
             'skills: [security, api]',
             'manager: builder',
             'timeout_min: 25',
+            'mcp:',
+            '  github:',
+            '    command: npx',
+            '    args: ["-y", "server-github"]',
+            '    env:',
+            `      GITHUB_TOKEN: \${secret:GITHUB_TOKEN}`,
             '---',
             '',
             'Review carefully for security bugs.',
@@ -95,6 +101,7 @@ test('agents lists and shows the default team from init, plus custom files', () 
     expect(withCustom.out).toContain('mock:review-model');
     expect(withCustom.out).toContain('manager builder');
     expect(withCustom.out).toContain('skills security, api');
+    expect(withCustom.out).toContain('mcp github');
 
     const custom = cli('agents', 'show', 'reviewer', '-p', 'team', '--json');
     expect(custom.code).toBe(0);
@@ -103,6 +110,7 @@ test('agents lists and shows the default team from init, plus custom files', () 
         timeoutMin: number;
         instructions: string;
         skills: string[];
+        mcp: Record<string, { command: string; args?: string[]; env?: Record<string, string> }>;
     };
     expect(parsed).toMatchObject({
         name: 'reviewer',
@@ -112,8 +120,19 @@ test('agents lists and shows the default team from init, plus custom files', () 
         skills: ['security', 'api'],
         manager: 'builder',
         timeoutMin: 25,
+        mcp: {
+            github: {
+                command: 'npx',
+                args: ['-y', 'server-github'],
+                env: { GITHUB_TOKEN: `\${secret:GITHUB_TOKEN}` },
+            },
+        },
         instructions: 'Review carefully for security bugs.',
     });
+    const shownCustom = cli('agents', 'show', 'reviewer', '-p', 'team');
+    expect(shownCustom.code).toBe(0);
+    expect(shownCustom.out).toContain('mcp');
+    expect(shownCustom.out).toContain('github');
 
     const missing = cli('agents', 'show', 'ghost', '-p', 'team');
     expect(missing.code).toBe(1);

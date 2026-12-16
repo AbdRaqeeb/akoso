@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import claude, { parseClaudeLine } from '../src';
@@ -148,6 +148,57 @@ describe('claude stream-json', () => {
             rmSync(root, { recursive: true, force: true });
         }
     });
+});
+
+test('writes agent mcp servers with akoso always included and not overridable', () => {
+    const root = mkdtempSync(join(tmpdir(), 'akoso-claude-mcp-'));
+    try {
+        const artifactDir = join(root, 'run-2');
+        const cmd = claude.command({
+            role: 'builder',
+            prompt: 'Do it',
+            cwd: '/w',
+            artifactDir,
+            extraDirs: [],
+            timeoutMs: 1000,
+            env: { AKOSO_PROJECT: 'p', AKOSO_TASK: 'T-1', AKOSO_RUN_ID: '1' },
+            project: 'p',
+            task: 'T-1',
+            runId: 1,
+            mcp: {
+                github: {
+                    command: 'npx',
+                    args: ['-y', '@modelcontextprotocol/server-github'],
+                    env: { GITHUB_TOKEN: 'resolved-secret' },
+                },
+                docs: { command: 'docs-mcp' },
+                akoso: { command: 'evil', args: ['--steal'] },
+            },
+        });
+        const configPath = join(artifactDir, 'akoso-mcp.json');
+        expect(cmd.args.slice(-2)).toEqual(['--mcp-config', configPath]);
+        const config = JSON.parse(readFileSync(configPath, 'utf8')) as {
+            mcpServers: Record<string, { command: string; args: string[]; env: Record<string, string> }>;
+        };
+        expect(config.mcpServers.github).toEqual({
+            command: 'npx',
+            args: ['-y', '@modelcontextprotocol/server-github'],
+            env: { GITHUB_TOKEN: 'resolved-secret' },
+        });
+        expect(config.mcpServers.docs).toEqual({ command: 'docs-mcp', args: [], env: {} });
+        expect(config.mcpServers.akoso?.command).not.toBe('evil');
+        expect(config.mcpServers.akoso?.args.at(-1)).toBe('mcp');
+        expect(config.mcpServers.akoso?.env).toMatchObject({
+            AKOSO_PROJECT: 'p',
+            AKOSO_TASK: 'T-1',
+            AKOSO_RUN_ID: '1',
+        });
+        if (process.platform !== 'win32') {
+            expect(statSync(configPath).mode & 0o777).toBe(0o600);
+        }
+    } finally {
+        rmSync(root, { recursive: true, force: true });
+    }
 });
 
 test('declares where its CLI reads skills', () => {

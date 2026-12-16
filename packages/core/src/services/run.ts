@@ -13,6 +13,7 @@ import type { Repository } from '../types/repository';
 import type { AgentSessionInput, RunEvent, RunService } from '../types/run';
 import type { SecretMasker } from '../types/secret';
 import { newAgentTools } from './agent-tools';
+import { resolveMcpServers } from './mcp';
 import { newSecretMasker, newSecretServiceFromDb } from './secret';
 import { withAgentSkills } from './skills';
 
@@ -117,6 +118,7 @@ async function runAgentSessionBody(db: Database, s: AgentSessionInput): Promise<
     const costs = newCostRepository({ DB: db });
     const secretValues = await newSecretServiceFromDb({ DB: db }).resolveValues(s.run.project);
     const masker = newSecretMasker(secretValues);
+    const mcp = resolveMcpServers(s.mcp, secretValues, { project: s.run.project, agent: s.agent });
     const actor = s.role;
     const started = Date.now();
     // A run has several sessions (builder, verifier, fixes): keep counting.
@@ -166,6 +168,7 @@ async function runAgentSessionBody(db: Database, s: AgentSessionInput): Promise<
             model: s.model,
             timeoutMs: s.timeoutMs,
             env,
+            ...(Object.keys(mcp).length ? { mcp } : {}),
             resumeSession: s.resumeSession,
             signal: s.signal,
             project: s.run.project,

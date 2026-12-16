@@ -416,6 +416,7 @@ export function newHeartbeatService(input: HeartbeatServiceInput): HeartbeatServ
                         extraDirs: [],
                         timeoutMs: agent.timeoutMin * 60_000,
                         env: { AKOSO_AGENT: agent.name, AKOSO_HEARTBEAT: '1' },
+                        mcp: agent.mcp,
                         resumeSession,
                         signal: opts.signal,
                         host: { envScript: project.isolation.env_script || undefined },

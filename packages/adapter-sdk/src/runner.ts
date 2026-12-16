@@ -26,6 +26,15 @@ export interface ModelInfo {
     label?: string;
 }
 
+/** One MCP server a runner should expose to the agent for this run. */
+export interface McpServerConfig {
+    command: string;
+    args?: string[];
+    env?: Record<string, string>;
+}
+
+export type McpConfig = Record<string, McpServerConfig>;
+
 export interface RunRequest {
     role: AgentRole;
     prompt: string;
@@ -38,6 +47,8 @@ export interface RunRequest {
     model?: string;
     timeoutMs: number;
     env: Record<string, string>;
+    /** Extra MCP servers for this run (reserved `akoso` is always added by the runner). */
+    mcp?: McpConfig;
     /** Continue an earlier session, when the adapter supports it. */
     resumeSession?: string;
     signal?: AbortSignal;

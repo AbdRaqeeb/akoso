@@ -159,6 +159,106 @@ describe('agent files', () => {
         });
     });
 
+    test('parses mcp block, block/list args, inline JSON and env secret references', () => {
+        const block = parseAgentText(
+            [
+                '---',
+                'role: builder',
+                'runner: mock',
+                'mcp:',
+                '  github:',
+                '    command: npx',
+                '    args: ["-y", "@modelcontextprotocol/server-github"]',
+                '    env:',
+                `      GITHUB_TOKEN: \${secret:GITHUB_TOKEN}`,
+                '  docs:',
+                '    command: docs-mcp',
+                '    args:',
+                '      - --port',
+                '      - "8080"',
+                '---',
+                'Use the tools.',
+            ].join('\n'),
+            'builder'
+        );
+        expect(block.mcp).toEqual({
+            github: {
+                command: 'npx',
+                args: ['-y', '@modelcontextprotocol/server-github'],
+                env: { GITHUB_TOKEN: `\${secret:GITHUB_TOKEN}` },
+            },
+            docs: { command: 'docs-mcp', args: ['--port', '8080'] },
+        });
+        expect(block.instructions).toBe('Use the tools.');
+
+        const inline = parseAgentText(
+            [
+                '---',
+                'role: builder',
+                'runner: mock',
+                `mcp: {"search": {"command": "search-mcp", "args": ["--json"], "env": {"KEY": "\${secret:SEARCH_KEY}"}}}`,
+                '---',
+            ].join('\n'),
+            'inline'
+        );
+        expect(inline.mcp).toEqual({
+            search: { command: 'search-mcp', args: ['--json'], env: { KEY: `\${secret:SEARCH_KEY}` } },
+        });
+        expect(parseAgentText('---\nrole: builder\nrunner: mock\nmcp: {}\n---\n', 'empty').mcp).toEqual({});
+    });
+
+    test('rejects malformed mcp mappings with clear errors', () => {
+        const base = (mcp: string[]): string => ['---', 'role: builder', 'runner: mock', ...mcp, '---', ''].join('\n');
+        expect(() => parseAgentText(base(['mcp:', '  github:', '    args: ["-y"]']), 'x')).toThrow(
+            /needs a non-empty command/
+        );
+        expect(() => parseAgentText(base(['mcp:', '  bad name:', '    command: npx']), 'x')).toThrow(
+            /invalid MCP server name/
+        );
+        expect(() => parseAgentText(base(['mcp:', '  akoso:', '    command: npx']), 'x')).toThrow(/reserved/);
+        expect(() => parseAgentText(base(['mcp:', '  AKOSO:', '    command: npx']), 'x')).toThrow(/reserved/);
+        expect(() => parseAgentText(base(['mcp:', '  github:', '    command: npx', '    args: [1, 2]']), 'x')).toThrow(
+            /args must be a list of strings/
+        );
+        expect(() =>
+            parseAgentText(base(['mcp:', '  github:', '    command: npx', '    env: {"KEY": 42}']), 'x')
+        ).toThrow(/env.KEY must be a string/);
+        expect(() => parseAgentText(base(['mcp:', '  github:', '    command: npx', '    bogus: 1']), 'x')).toThrow(
+            /unknown field "bogus"/
+        );
+        expect(() => parseAgentText(base(['mcp: nope']), 'x')).toThrow(/inline JSON/);
+        expect(() => parseAgentText(base(['mcp: {not json}']), 'x')).toThrow(/inline JSON/);
+        expect(() => parseAgentText(base(['mcp:']), 'x')).toThrow(/needs a server mapping/);
+    });
+
+    test('formatAgentFile round-trips mcp servers and updateAgentFileSpec preserves them', () => {
+        const text = formatAgentFile({
+            role: 'builder',
+            runner: 'mock',
+            model: '',
+            skills: [],
+            manager: null,
+            timeout_min: 10,
+            mcp: {
+                github: {
+                    command: 'npx',
+                    args: ['-y', '@modelcontextprotocol/server-github', 'with space'],
+                    env: { GITHUB_TOKEN: `\${secret:GITHUB_TOKEN}` },
+                },
+            },
+            instructions: 'Watch.',
+        });
+        expect(text).toContain('mcp:');
+        expect(text).toContain(`GITHUB_TOKEN: "\${secret:GITHUB_TOKEN}"`);
+        expect(parseAgentText(text, 'builder').mcp).toEqual({
+            github: {
+                command: 'npx',
+                args: ['-y', '@modelcontextprotocol/server-github', 'with space'],
+                env: { GITHUB_TOKEN: `\${secret:GITHUB_TOKEN}` },
+            },
+        });
+    });
+
     test('formatAgentFile round-trips through the parser', () => {
         const text = formatAgentFile({
             role: 'researcher',

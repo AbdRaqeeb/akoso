@@ -13,9 +13,11 @@ import {
     type AgentFile,
     formatAgentFile,
     loadProject,
+    type McpConfig,
     parseAgentText,
     readAgentFiles,
     setConfigKey,
+    validateMcpConfig,
     validatePolicy,
     WAKE_TRIGGERS,
     writeAgentFileContent,
@@ -167,6 +169,15 @@ function parseTemplateAgent(value: unknown, index: number): TemplateAgent {
         throw invalid(`${where}.heartbeat must be 0 (off) or a positive whole number of minutes`);
     }
     const wake_on = parseWakeTriggersValue(value.wake_on, `${where}.wake_on`);
+    let mcp: McpConfig | undefined;
+    if (value.mcp !== undefined) {
+        try {
+            const parsed = validateMcpConfig(value.mcp, `${where}.mcp`);
+            if (Object.keys(parsed).length) mcp = parsed;
+        } catch (error) {
+            throw invalid(error instanceof Error ? error.message : `${where}.mcp is invalid`);
+        }
+    }
     const instructions =
         value.instructions === undefined ? '' : requireString(value.instructions, `${where}.instructions`);
     return {
@@ -179,6 +190,7 @@ function parseTemplateAgent(value: unknown, index: number): TemplateAgent {
         timeout_min: timeout,
         heartbeat,
         wake_on,
+        ...(mcp ? { mcp } : {}),
         instructions,
     };
 }
@@ -491,6 +503,7 @@ function exportedAgents(projectPath: string): TemplateAgent[] {
         timeout_min: file.timeout_min,
         heartbeat: file.heartbeat_min,
         wake_on: [...file.wake_triggers],
+        ...(Object.keys(file.mcp).length ? { mcp: file.mcp } : {}),
         instructions: file.instructions,
     }));
     const config = loadProject(projectPath);
@@ -592,6 +605,7 @@ export function importProjectTemplate(input: ImportTemplateInput): TemplateImpor
             timeout_min: agent.timeout_min,
             heartbeat_min: agent.heartbeat,
             wake_triggers: agent.wake_on,
+            mcp: agent.mcp,
             instructions: agent.instructions,
         });
         try {

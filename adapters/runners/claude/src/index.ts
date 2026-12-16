@@ -6,10 +6,9 @@
  * `result` (final text, cost, token usage) and `rate_limit_event`.
  */
 
-import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { join } from 'node:path';
 import {
+    akosoMcpInvocation,
     defineCliRunner,
     type ErrorKind,
     type ModelInfo,
@@ -17,46 +16,35 @@ import {
     type RunnerSessions,
     type RunRequest,
     toolSummary,
+    writeMcpConfigFile,
 } from '@akoso/adapter-sdk';
 import { runSync } from '@akoso/shared';
 import { createClaudeSessions } from './sessions';
 
 export { type ClaudeSessionsOptions, createClaudeSessions } from './sessions';
 
-/** How to start `akoso mcp`: the compiled binary directly, or bun + the CLI entry from source. */
-export function akosoMcpInvocation(): { command: string; args: string[] } {
-    const exec = process.execPath;
-    if (!/[\\/]bun(\.exe)?$/i.test(exec)) return { command: exec, args: ['mcp'] };
-    const explicit = process.env.AKOSO_CLI_ENTRY?.trim();
-    if (explicit) return { command: exec, args: [resolve(explicit), 'mcp'] };
-    const argv1 = process.argv[1];
-    if (argv1 && !argv1.startsWith('-') && /main\.(ts|js)$/i.test(argv1)) {
-        return { command: exec, args: [resolve(argv1), 'mcp'] };
-    }
-    try {
-        const local = fileURLToPath(new URL('../../../../apps/cli/src/main.ts', import.meta.url));
-        if (existsSync(local)) return { command: exec, args: [local, 'mcp'] };
-    } catch {
-        // not running from the source tree
-    }
-    return { command: 'akoso', args: ['mcp'] };
-}
+export { akosoMcpInvocation };
 
-/** Write the per-run MCP config pointing Claude at `akoso mcp`, and return its path. */
+/** Write the per-run MCP config for Claude: agent servers plus `akoso mcp`, and return its path. */
 export function writeClaudeMcpConfig(req: RunRequest): string {
     const path = join(req.artifactDir, 'akoso-mcp.json');
-    mkdirSync(req.artifactDir, { recursive: true });
     const invocation = akosoMcpInvocation();
-    const config = {
-        mcpServers: {
-            akoso: {
-                command: invocation.command,
-                args: invocation.args,
-                env: req.env,
-            },
-        },
+    const mcpServers: Record<string, { command: string; args: string[]; env: Record<string, string> }> = {};
+    for (const [name, server] of Object.entries(req.mcp ?? {})) {
+        if (name.toLowerCase() === 'akoso') continue;
+        mcpServers[name] = {
+            command: server.command,
+            args: server.args ?? [],
+            env: server.env ?? {},
+        };
+    }
+    // The internal akoso server always wins over anything named akoso.
+    mcpServers.akoso = {
+        command: invocation.command,
+        args: invocation.args,
+        env: req.env,
     };
-    writeFileSync(path, `${JSON.stringify(config, null, 2)}\n`);
+    writeMcpConfigFile(path, { mcpServers });
     return path;
 }
 

@@ -7,7 +7,17 @@
  * event and its `part`.
  */
 
-import { defineCliRunner, type ErrorKind, type ModelInfo, type RunnerEvent, toolSummary } from '@akoso/adapter-sdk';
+import { join } from 'node:path';
+import {
+    akosoMcpInvocation,
+    defineCliRunner,
+    type ErrorKind,
+    type ModelInfo,
+    type RunnerEvent,
+    type RunRequest,
+    toolSummary,
+    writeMcpConfigFile,
+} from '@akoso/adapter-sdk';
 import { run, runSync } from '@akoso/shared';
 
 type Json = Record<string, unknown>;
@@ -97,6 +107,33 @@ export function parseModels(stdout: string): ModelInfo[] {
     return items;
 }
 
+/** Write the per-run OpenCode config: agent MCP servers plus `akoso mcp`, and return its path. */
+export function writeOpencodeMcpConfig(req: RunRequest): string {
+    const path = join(req.artifactDir, 'akoso-opencode.json');
+    const invocation = akosoMcpInvocation();
+    const mcp: Record<
+        string,
+        { type: 'local'; command: string[]; environment: Record<string, string>; enabled: boolean }
+    > = {};
+    for (const [name, server] of Object.entries(req.mcp ?? {})) {
+        if (name.toLowerCase() === 'akoso') continue;
+        mcp[name] = {
+            type: 'local',
+            command: [server.command, ...(server.args ?? [])],
+            environment: server.env ?? {},
+            enabled: true,
+        };
+    }
+    mcp.akoso = {
+        type: 'local',
+        command: [invocation.command, ...invocation.args],
+        environment: req.env,
+        enabled: true,
+    };
+    writeMcpConfigFile(path, { $schema: 'https://opencode.ai/config.json', mcp });
+    return path;
+}
+
 let modelCache: { at: number; models: ModelInfo[] } | undefined;
 
 export default defineCliRunner({
@@ -108,7 +145,8 @@ export default defineCliRunner({
         const args = ['run', req.prompt, '--format', 'json', '--auto'];
         if (req.model) args.push('--model', req.model);
         if (req.resumeSession) args.push('--session', req.resumeSession);
-        return { bin: 'opencode', args };
+        const configPath = writeOpencodeMcpConfig(req);
+        return { bin: 'opencode', args, env: { OPENCODE_CONFIG: configPath } };
     },
     parseLine: parseOpencodeLine,
     async checkEnv() {

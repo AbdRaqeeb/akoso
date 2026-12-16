@@ -30,6 +30,7 @@ function summary(agent: Agent): string {
         agent.skills.length ? `skills ${agent.skills.join(', ')}` : '',
         agent.heartbeatMin > 0 ? `heartbeat ${agent.heartbeatMin}m` : '',
         agent.wakeTriggers.length ? `wake_on ${agent.wakeTriggers.join(',')}` : '',
+        Object.keys(agent.mcp).length ? `mcp ${Object.keys(agent.mcp).join(',')}` : '',
         `(${origin(agent)})`,
     ];
     return bits.filter(Boolean).join('  ');
@@ -47,6 +48,7 @@ function showLines(agent: Agent): string[] {
         `  skills       ${agent.skills.length ? agent.skills.join(', ') : '(none)'}`,
         `  heartbeat    ${agent.heartbeatMin > 0 ? `every ${agent.heartbeatMin} min` : '(off)'}`,
         `  wake_on      ${agent.wakeTriggers.length ? agent.wakeTriggers.join(', ') : '(none)'}`,
+        `  mcp          ${Object.keys(agent.mcp).length ? Object.keys(agent.mcp).join(', ') : '(none)'}`,
         `  last_wake    ${agent.lastWakeAt ?? '(never)'}`,
         `  source       ${origin(agent)}`,
         '',

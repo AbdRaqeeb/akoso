@@ -303,6 +303,12 @@ export interface GitState {
     worktrees?: { path: string; branch: string; head: string }[];
 }
 
+export interface McpServerConfig {
+    command: string;
+    args?: string[];
+    env?: Record<string, string>;
+}
+
 export interface Agent {
     project: string;
     name: string;
@@ -314,6 +320,7 @@ export interface Agent {
     timeoutMin: number;
     heartbeatMin: number;
     wakeTriggers: string[];
+    mcp: Record<string, McpServerConfig>;
     instructions: string;
     paused: boolean;
     source: 'file' | 'config';
@@ -975,6 +982,7 @@ export interface TemplateAgent {
     timeout_min: number;
     heartbeat: number;
     wake_on: string[];
+    mcp?: Record<string, McpServerConfig>;
     instructions: string;
 }
 

@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { defineRunner, emptyUsage, newEventChannel, type RunnerEvent, type RunRequest } from '@akoso/adapter-sdk';
-import { loadProject, registerProject } from '@akoso/config';
+import { formatAgentFile, loadProject, registerProject } from '@akoso/config';
 import { type Database, openDb } from '@akoso/db';
 import mockRunner from '@akoso/runner-mock';
 import { isAppError, runSync } from '@akoso/shared';
@@ -221,7 +221,28 @@ describe('project chat', () => {
 test('injects project secrets into chat spawn env and masks reply, events and event files', async () => {
     const secret = 'chat-secret-value-42';
     await newSecretServiceFromDb({ DB: db }).set({ project: 'app', name: 'MY_SECRET', value: secret });
+    mkdirSync(join(repo, '.akoso', 'agents'), { recursive: true });
+    writeFileSync(
+        join(repo, '.akoso', 'agents', 'chat.md'),
+        formatAgentFile({
+            role: 'chat',
+            runner: 'secret-chat',
+            model: '',
+            skills: [],
+            manager: null,
+            timeout_min: 5,
+            mcp: {
+                docs: {
+                    command: 'docs-mcp',
+                    args: ['--token', `\${secret:MY_SECRET}`],
+                    env: { DOCS_TOKEN: `\${secret:MY_SECRET}` },
+                },
+            },
+            instructions: 'Be helpful.',
+        })
+    );
     let seenEnv: Record<string, string> | undefined;
+    let seenMcp: RunRequest['mcp'];
     const runner = defineRunner({
         id: 'secret-chat',
         displayName: 'Secret chat',
@@ -229,6 +250,7 @@ test('injects project secrets into chat spawn env and masks reply, events and ev
         checkEnv: async () => ({ ok: true, location: 'test', problems: [] }),
         start(req) {
             seenEnv = req.env;
+            seenMcp = req.mcp;
             const channel = newEventChannel<RunnerEvent>();
             queueMicrotask(() => {
                 channel.push({
@@ -275,6 +297,13 @@ test('injects project secrets into chat spawn env and masks reply, events and ev
     }
     expect(seenEnv?.MY_SECRET).toBe(secret);
     expect(seenEnv?.AKOSO_PROJECT).toBe('app');
+    expect(seenMcp).toEqual({
+        docs: {
+            command: 'docs-mcp',
+            args: ['--token', secret],
+            env: { DOCS_TOKEN: secret },
+        },
+    });
     const assistant = view.messages[1];
     if (!assistant) throw new Error('missing assistant message');
     expect(assistant.status).toBe('done');

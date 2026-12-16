@@ -2,8 +2,8 @@ import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { defineRunner, emptyUsage, newEventChannel, type RunnerEvent } from '@akoso/adapter-sdk';
-import { initProject, loadProject, saveProject } from '@akoso/config';
+import { defineRunner, emptyUsage, newEventChannel, type RunnerEvent, type RunRequest } from '@akoso/adapter-sdk';
+import { formatAgentFile, initProject, loadProject, saveProject } from '@akoso/config';
 import { type Database, openDb } from '@akoso/db';
 import mockRunner from '@akoso/runner-mock';
 import { isAppError, nowIso, runSync } from '@akoso/shared';
@@ -14,6 +14,7 @@ import {
     newIssueServiceFromDb,
     newPlanService,
     newRegistry,
+    newSecretServiceFromDb,
     parseLeadPlan,
 } from '../src';
 
@@ -105,6 +106,45 @@ afterEach(() => {
 });
 
 describe('lead plan service', () => {
+    test('lead file mcp servers are resolved from project secrets for the plan run', async () => {
+        await newSecretServiceFromDb({ DB: db }).set({ project: 'app', name: 'PLAN_TOKEN', value: 'plan-secret-123' });
+        writeFileSync(
+            join(repo, '.akoso', 'agents', 'lead.md'),
+            formatAgentFile({
+                role: 'lead',
+                runner: 'planning-mcp',
+                model: '',
+                skills: [],
+                manager: null,
+                timeout_min: 5,
+                mcp: { docs: { command: 'docs-mcp', args: ['--token', `\${secret:PLAN_TOKEN}`] } },
+                instructions: 'Plan carefully.',
+            })
+        );
+        let seenMcp: RunRequest['mcp'];
+        const registry = newRegistry();
+        registry.registerRunner({
+            ...mockRunner,
+            id: 'planning-mcp',
+            start: (req) => {
+                seenMcp = req.mcp;
+                return mockRunner.start(req);
+            },
+        } as typeof mockRunner);
+        const goal = newGoalServiceFromDb({ DB: db }).create({
+            project: 'app',
+            title: 'Ship auth',
+            body: 'Users can sign in',
+        });
+        const result = await planService(registry).planGoal({
+            goalId: goal.id,
+            actor: 'user-1',
+            requestedBy: 'user-1',
+        });
+        expect(result.project).toBe('app');
+        expect(seenMcp).toEqual({ docs: { command: 'docs-mcp', args: ['--token', 'plan-secret-123'] } });
+    });
+
     test('runs the mock lead read-only, creates draft issues with blockers and a pending plan approval, then approves', async () => {
         const goals = newGoalServiceFromDb({ DB: db });
         const goal = goals.create({ project: 'app', title: 'Ship auth', body: 'Users can sign in' });

@@ -390,6 +390,7 @@ export function newPlanService(input: PlanServiceInput): PlanService {
                 extraDirs: [],
                 timeoutMs: spec.timeout_min * 60_000,
                 env: { AKOSO_GOAL_ID: String(goal.id) },
+                mcp: chosen.mcp,
                 signal: request.signal,
                 host: { envScript: project.isolation.env_script || undefined },
                 onEvent: request.onEvent,

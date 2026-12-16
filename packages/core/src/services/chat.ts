@@ -9,7 +9,7 @@
  */
 
 import { join } from 'node:path';
-import type { RunnerAdapter } from '@akoso/adapter-sdk';
+import type { McpConfig, RunnerAdapter } from '@akoso/adapter-sdk';
 import { type ResolvedProject, readAgentFiles } from '@akoso/config';
 import { appError, dataDir, logger, nowIso } from '@akoso/shared';
 import { startRun } from '../runner-host';
@@ -23,6 +23,7 @@ import type {
     ChatView,
 } from '../types/chat';
 import type { RunEvent } from '../types/run';
+import { resolveMcpServers } from './mcp';
 import { appendEvent, eventText, maskRunnerEvent, maskRunResult, toRunEvent } from './run';
 import { newSecretMasker } from './secret';
 import { syncSkillsForAgent } from './skills';
@@ -56,11 +57,11 @@ export function chatPrompt(project: Pick<ResolvedProject, 'project' | 'repo'>, m
     ].join('\n');
 }
 
-/** Skills from a `.akoso/agents/chat.md` file (or a role: chat file), if present. */
-function chatAgentSkills(project: ResolvedProject): { name: string; skills: string[] } {
+/** Skills and MCP servers from a `.akoso/agents/chat.md` file (or a role: chat file), if present. */
+function chatAgentFile(project: ResolvedProject): { name: string; skills: string[]; mcp: McpConfig } {
     const files = readAgentFiles(project.repo);
     const file = files.find((agent) => agent.name === 'chat') ?? files.find((agent) => agent.role === 'chat');
-    return { name: file?.name ?? 'chat', skills: file?.skills ?? [] };
+    return { name: file?.name ?? 'chat', skills: file?.skills ?? [], mcp: file?.mcp ?? {} };
 }
 
 export function newChatService(input: ChatServiceInput): ChatService {
@@ -121,6 +122,8 @@ export function newChatService(input: ChatServiceInput): ChatService {
         let failure: string | null = null;
         let skillSync: ReturnType<typeof syncSkillsForAgent> = null;
         let masker = newSecretMasker({});
+        const chatAgent = chatAgentFile(project);
+        let mcp: McpConfig = {};
 
         function record(raw: Omit<RunEvent, 'ts'>): void {
             const event = masker.isEmpty
@@ -142,6 +145,7 @@ export function newChatService(input: ChatServiceInput): ChatService {
                 secretValues = await input.secrets.resolveValues(project.project);
                 masker = newSecretMasker(secretValues);
             }
+            mcp = resolveMcpServers(chatAgent.mcp, secretValues, { project: project.project, agent: chatAgent.name });
             record({
                 actor: 'chat',
                 kind: 'start',
@@ -149,7 +153,7 @@ export function newChatService(input: ChatServiceInput): ChatService {
             });
             skillSync = syncSkillsForAgent({
                 cwd: project.repo,
-                agent: chatAgentSkills(project),
+                agent: { name: chatAgent.name, skills: chatAgent.skills },
                 projectPath: project.repo,
                 runner,
             });
@@ -171,6 +175,7 @@ export function newChatService(input: ChatServiceInput): ChatService {
                         AKOSO_WORKTREE: project.repo,
                         AKOSO_RUN_DIR: artifactDir,
                     },
+                    ...(Object.keys(mcp).length ? { mcp } : {}),
                     resumeSession: resumeSession ?? undefined,
                     project: project.project,
                     task: 'chat',

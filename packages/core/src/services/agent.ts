@@ -62,6 +62,7 @@ export function newAgentService(input: AgentServiceInput): AgentService {
                 timeoutMin: file.timeout_min,
                 heartbeatMin: file.heartbeat_min,
                 wakeTriggers: file.wake_triggers,
+                mcp: file.mcp,
                 instructions: file.instructions,
                 source: 'file',
             });
@@ -80,6 +81,7 @@ export function newAgentService(input: AgentServiceInput): AgentService {
                 timeoutMin: spec.timeout_min,
                 heartbeatMin: 0,
                 wakeTriggers: [],
+                mcp: {},
                 instructions: '',
                 source: 'config',
             });

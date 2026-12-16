@@ -12,7 +12,9 @@ import {
     formatAgentFile,
     getProject,
     loadProject,
+    type McpConfig,
     parseAgentText,
+    validateMcpConfig,
     WAKE_TRIGGERS,
     writeAgentFileContent,
 } from '@akoso/config';
@@ -131,6 +133,16 @@ export function normalizeAgentProposal(payload: Record<string, unknown>): AgentS
     );
     const instructionsRaw = source.instructions ?? payload.instructions;
     const instructions = typeof instructionsRaw === 'string' ? instructionsRaw.trim() : '';
+    let mcp: McpConfig | undefined;
+    const mcpRaw = source.mcp ?? payload.mcp;
+    if (mcpRaw !== undefined) {
+        try {
+            const parsed = validateMcpConfig(mcpRaw, `agent ${name} mcp`);
+            if (Object.keys(parsed).length) mcp = parsed;
+        } catch (error) {
+            throw appError('approval/invalid', error instanceof Error ? error.message : `agent ${name} mcp is invalid`);
+        }
+    }
     return {
         name,
         role,
@@ -141,6 +153,7 @@ export function normalizeAgentProposal(payload: Record<string, unknown>): AgentS
         timeoutMin: timeoutNum,
         heartbeatMin: heartbeatNum,
         wakeTriggers,
+        ...(mcp ? { mcp } : {}),
         instructions,
         source: 'file',
     };
@@ -156,6 +169,7 @@ function renderAgentFile(input: AgentSyncInput): string {
         timeout_min: input.timeoutMin,
         heartbeat_min: input.heartbeatMin,
         wake_triggers: input.wakeTriggers,
+        mcp: input.mcp,
         instructions: input.instructions,
     });
     // Validate the exact content before anything touches disk.

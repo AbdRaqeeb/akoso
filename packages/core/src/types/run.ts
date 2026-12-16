@@ -1,4 +1,4 @@
-import type { AgentRole, RunnerAdapter, RunnerEvent, RunResult } from '@akoso/adapter-sdk';
+import type { AgentRole, McpConfig, RunnerAdapter, RunnerEvent, RunResult } from '@akoso/adapter-sdk';
 import type { Database } from '@akoso/db';
 import type { HostOptions } from '../runner-host';
 
@@ -116,6 +116,8 @@ export interface AgentSessionInput {
     extraDirs?: string[];
     timeoutMs: number;
     env?: Record<string, string>;
+    /** Agent MCP servers (may reference `${secret:NAME}`); resolved from project secrets at spawn. */
+    mcp?: McpConfig;
     resumeSession?: string;
     signal?: AbortSignal;
     host?: HostOptions;

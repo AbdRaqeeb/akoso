@@ -62,6 +62,10 @@ function addRepo(name: string): string {
             'model: review-model',
             'skills: [security]',
             'timeout_min: 25',
+            'mcp:',
+            '  docs:',
+            '    command: docs-mcp',
+            `    args: ["--token", "\${secret:DOCS_TOKEN}"]`,
             '---',
             '',
             'Review carefully.',
@@ -98,6 +102,7 @@ describe('agents API', () => {
             instructions: string;
             paused: boolean;
             source: string;
+            mcp?: Record<string, unknown>;
         }[];
         expect(agents.map((a) => a.name)).toEqual(['builder', 'lead', 'researcher', 'reviewer']);
         expect(agents.find((a) => a.name === 'builder')).toMatchObject({
@@ -117,6 +122,7 @@ describe('agents API', () => {
             manager: null,
             skills: ['security'],
             timeoutMin: 25,
+            mcp: { docs: { command: 'docs-mcp', args: ['--token', `\${secret:DOCS_TOKEN}`] } },
         });
 
         const one = await server.call('GET', '/api/projects/team/agents/builder');

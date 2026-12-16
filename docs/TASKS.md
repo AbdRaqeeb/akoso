@@ -22,9 +22,9 @@ Rules for every task:
 
 ## State when this was written
 
-- T1–T37 and T7b are done and on `main`: Phases 0–5 complete (portfolios, org UI,
-  templates, plugins API v2 and example plugin).
-- Next are T38–T40 (MCP per agent, OpenTelemetry, release 1.0) starting with T38.
+- T1–T38 and T7b are done and on `main`: Phases 0–5 complete; Phase 6 has plugin API v2
+  and per-agent MCP configs with secret references.
+- Next is T39 (OpenTelemetry), then T40 release 1.0.
 
 ---
 
@@ -883,7 +883,7 @@ Plugin API v2 in `packages/plugin-sdk`:
 
 Add an example plugin in `plugins/example` with a panel and a route, plus tests.
 
-## T38. MCP per agent (P6.2)
+## T38. MCP per agent (P6.2) — DONE
 
 Named agents get `mcp: { <name>: { command, args, env } }`. It is written to the
 runner's MCP config for that run (claude `--mcp-config`, opencode config). The akoso

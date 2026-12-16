@@ -158,6 +158,9 @@ describe('store', () => {
             expect(hit('runs_fts', '"flaky"*')).toHaveLength(1);
             expect(hit('comments_fts', '"rollback"*')).toHaveLength(1);
             expect(hit('agents_fts', '"typescript"*')).toHaveLength(1);
+            expect(db.query("SELECT mcp FROM agents WHERE project = 'legacy' AND name = 'builder'").get()).toEqual({
+                mcp: '{}',
+            });
             db.run("UPDATE issues SET title = 'Renamed issue' WHERE id = ?", [issueId]);
             expect(hit('issues_fts', '"authentication"*')).toHaveLength(0);
             expect(hit('issues_fts', '"renamed"*')).toHaveLength(1);

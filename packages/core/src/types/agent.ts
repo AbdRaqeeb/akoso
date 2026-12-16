@@ -1,13 +1,14 @@
 /** Named agents: synced project agents, their pause state and heartbeat wake markers. */
 
-import type { WakeTrigger } from '@akoso/config';
+import type { McpConfig, WakeTrigger } from '@akoso/config';
 import type { Database } from '@akoso/db';
 import type { ActivityRepository } from './activity';
 import type { EventBus } from './events';
 import type { Issue, IssueRepository } from './issue';
 import type { RunRepository } from './run';
 
-export type { WakeTrigger };
+export type { McpServerConfig } from '@akoso/adapter-sdk';
+export type { McpConfig, WakeTrigger };
 export type AgentSource = 'file' | 'config';
 
 export interface Agent {
@@ -23,6 +24,8 @@ export interface Agent {
     heartbeatMin: number;
     /** Events that wake the agent even between heartbeats. */
     wakeTriggers: WakeTrigger[];
+    /** Extra MCP servers for this agent's runs; `akoso` itself is added by adapters. */
+    mcp: McpConfig;
     instructions: string;
     paused: boolean;
     source: AgentSource;
@@ -46,6 +49,7 @@ export interface AgentSyncInput {
     timeoutMin: number;
     heartbeatMin: number;
     wakeTriggers: WakeTrigger[];
+    mcp?: McpConfig;
     instructions: string;
     source: AgentSource;
 }

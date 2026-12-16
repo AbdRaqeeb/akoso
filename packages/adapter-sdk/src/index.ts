@@ -1,4 +1,5 @@
 export * from './channel';
+export * from './mcp';
 export * from './runner';
 export * from './source';
 

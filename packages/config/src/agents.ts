@@ -3,7 +3,8 @@
  *
  * Each file has a small YAML-like frontmatter block (`role`, `runner`, `model`,
  * `skills[]`, optional `manager` and `timeout_min`, plus the optional heartbeat
- * settings `heartbeat` every N minutes and `wake_on: [assigned, commented, approved]`)
+ * settings `heartbeat` every N minutes and `wake_on: [assigned, commented, approved]`,
+ * plus optional per-agent MCP servers `mcp: { <name>: { command, args, env } }`)
  * and a body of instructions that is added to every prompt for that agent. The
  * parser is intentionally tiny and strict so typos get a clear error instead of
  * being ignored.
@@ -22,7 +23,27 @@ export const DEFAULT_AGENT_NAMES = ['builder', 'verifier', 'researcher', 'lead']
 export type DefaultAgentName = (typeof DEFAULT_AGENT_NAMES)[number];
 
 const NAME = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
-const AGENT_KEYS = new Set(['role', 'runner', 'model', 'skills', 'manager', 'timeout_min', 'heartbeat', 'wake_on']);
+const MCP_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
+const AGENT_KEYS = new Set([
+    'role',
+    'runner',
+    'model',
+    'skills',
+    'manager',
+    'timeout_min',
+    'heartbeat',
+    'wake_on',
+    'mcp',
+]);
+
+/** One MCP server launched by the runner for a named agent. */
+export interface McpServerConfig {
+    command: string;
+    args?: string[];
+    env?: Record<string, string>;
+}
+
+export type McpConfig = Record<string, McpServerConfig>;
 const DEFAULT_TIMEOUT_MIN = 45;
 export const WAKE_TRIGGERS = ['assigned', 'commented', 'approved'] as const;
 export type WakeTrigger = (typeof WAKE_TRIGGERS)[number];
@@ -37,6 +58,7 @@ export interface AgentFile {
     timeout_min: number;
     heartbeat_min: number;
     wake_triggers: WakeTrigger[];
+    mcp: McpConfig;
     instructions: string;
     file: string;
 }
@@ -50,6 +72,7 @@ export interface AgentFileInput {
     timeout_min: number;
     heartbeat_min?: number;
     wake_triggers?: WakeTrigger[];
+    mcp?: McpConfig;
     instructions: string;
 }
 
@@ -68,12 +91,189 @@ function unquote(value: string): string {
     if (trimmed.length >= 2) {
         const first = trimmed[0];
         const last = trimmed[trimmed.length - 1];
-        if ((first === '"' && last === '"') || (first === "'" && last === "'")) {
-            const inner = trimmed.slice(1, -1);
-            return first === '"' ? inner.replace(/\\"/g, '"').replace(/\\\\/g, '\\') : inner.replace(/''/g, "'");
+        if (first === '"' && last === '"') {
+            try {
+                const parsed = JSON.parse(trimmed) as unknown;
+                if (typeof parsed === 'string') return parsed;
+            } catch {
+                /* fall back to simple unescaping */
+            }
+            return trimmed.slice(1, -1).replace(/\\"/g, '"').replace(/\\\\/g, '\\');
         }
+        if (first === "'" && last === "'") return trimmed.slice(1, -1).replace(/''/g, "'");
     }
     return trimmed;
+}
+
+const isPlainObject = (value: unknown): value is Record<string, unknown> =>
+    typeof value === 'object' && value !== null && !Array.isArray(value);
+
+/**
+ * Validate and canonicalize an MCP server mapping (frontmatter, templates and
+ * database rows). Throws a plain Error; callers wrap it in their own error type.
+ */
+export function validateMcpConfig(value: unknown, where = 'mcp'): McpConfig {
+    if (!isPlainObject(value)) {
+        throw new Error(`${where} must be a mapping of server names to { command, args, env }`);
+    }
+    const out: McpConfig = {};
+    for (const [name, rawSpec] of Object.entries(value)) {
+        if (!MCP_NAME.test(name)) {
+            throw new Error(`${where}: invalid MCP server name "${name}" (use letters, digits, . _ -)`);
+        }
+        if (name.toLowerCase() === 'akoso') {
+            throw new Error(`${where}: MCP server name "${name}" is reserved; Akoso's own server is always included`);
+        }
+        if (!isPlainObject(rawSpec)) {
+            throw new Error(`${where}.${name} must be an object with command, optional args and env`);
+        }
+        for (const key of Object.keys(rawSpec)) {
+            if (key !== 'command' && key !== 'args' && key !== 'env') {
+                throw new Error(`${where}.${name}: unknown field "${key}" (allowed: command, args, env)`);
+            }
+        }
+        const { command, args, env } = rawSpec;
+        if (typeof command !== 'string' || !command.trim()) {
+            throw new Error(`${where}.${name} needs a non-empty command`);
+        }
+        const spec: McpServerConfig = { command };
+        if (args !== undefined) {
+            if (!Array.isArray(args) || args.some((item) => typeof item !== 'string')) {
+                throw new Error(`${where}.${name}.args must be a list of strings`);
+            }
+            spec.args = [...(args as string[])];
+        }
+        if (env !== undefined) {
+            if (!isPlainObject(env)) {
+                throw new Error(`${where}.${name}.env must be a mapping of names to strings`);
+            }
+            const values: Record<string, string> = {};
+            for (const [key, item] of Object.entries(env)) {
+                if (typeof item !== 'string') {
+                    throw new Error(`${where}.${name}.env.${key} must be a string`);
+                }
+                values[key] = item;
+            }
+            spec.env = values;
+        }
+        out[name] = spec;
+    }
+    return out;
+}
+
+interface McpBlockLine {
+    indent: number;
+    text: string;
+    lineNo: number;
+}
+
+function lineIndent(raw: string, source: string, lineNo: number): number {
+    let indent = 0;
+    for (const ch of raw) {
+        if (ch === ' ') indent++;
+        else if (ch === '\t') throw configError(`${source}: line ${lineNo}: tabs are not allowed for indentation`);
+        else break;
+    }
+    return indent;
+}
+
+function parseMcpScalar(text: string, source: string, lineNo: number): unknown {
+    const trimmed = text.trim();
+    if (!trimmed) return '';
+    if (trimmed.startsWith('{') || trimmed.startsWith('[')) {
+        try {
+            return JSON.parse(trimmed) as unknown;
+        } catch {
+            if (trimmed.startsWith('[')) {
+                try {
+                    return parseInlineList(trimmed, source, 'mcp');
+                } catch {
+                    /* report with the line number below */
+                }
+            }
+            throw configError(`${source}: line ${lineNo}: invalid inline JSON value`);
+        }
+    }
+    return unquote(trimmed);
+}
+
+function parseMcpList(
+    lines: McpBlockLine[],
+    start: number,
+    indent: number,
+    source: string
+): { value: unknown[]; next: number } {
+    const out: unknown[] = [];
+    let i = start;
+    while (i < lines.length) {
+        const line = lines[i] as McpBlockLine;
+        if (line.indent < indent) break;
+        if (line.indent > indent) {
+            throw configError(`${source}: line ${line.lineNo}: unexpected indentation`);
+        }
+        if (!line.text.startsWith('-')) break;
+        const item = line.text.slice(1).trim();
+        if (!item) throw configError(`${source}: line ${line.lineNo}: empty list entry`);
+        out.push(parseMcpScalar(item, source, line.lineNo));
+        i++;
+    }
+    return { value: out, next: i };
+}
+
+function parseMcpMap(
+    lines: McpBlockLine[],
+    start: number,
+    indent: number,
+    source: string
+): { value: Record<string, unknown>; next: number } {
+    const out: Record<string, unknown> = {};
+    let i = start;
+    while (i < lines.length) {
+        const line = lines[i] as McpBlockLine;
+        if (line.indent < indent) break;
+        if (line.indent > indent) {
+            throw configError(`${source}: line ${line.lineNo}: unexpected indentation`);
+        }
+        if (line.text.startsWith('-')) {
+            throw configError(`${source}: line ${line.lineNo}: unexpected list item without a key`);
+        }
+        const colon = line.text.indexOf(':');
+        if (colon <= 0) throw configError(`${source}: line ${line.lineNo}: expected "key: value"`);
+        const key = unquote(line.text.slice(0, colon));
+        if (!key) throw configError(`${source}: line ${line.lineNo}: empty key`);
+        if (Object.hasOwn(out, key)) throw configError(`${source}: line ${line.lineNo}: duplicate key "${key}"`);
+        const rest = line.text.slice(colon + 1).trim();
+        i++;
+        if (rest === '') {
+            if (i < lines.length && (lines[i] as McpBlockLine).indent > indent) {
+                const childIndent = (lines[i] as McpBlockLine).indent;
+                if ((lines[i] as McpBlockLine).text.startsWith('-')) {
+                    const list = parseMcpList(lines, i, childIndent, source);
+                    out[key] = list.value;
+                    i = list.next;
+                } else {
+                    const map = parseMcpMap(lines, i, childIndent, source);
+                    out[key] = map.value;
+                    i = map.next;
+                }
+            } else {
+                out[key] = null;
+            }
+        } else {
+            out[key] = parseMcpScalar(rest, source, line.lineNo);
+        }
+    }
+    return { value: out, next: i };
+}
+
+function parseMcpBlock(lines: McpBlockLine[], source: string): McpConfig {
+    const parsed = parseMcpMap(lines, 0, (lines[0] as McpBlockLine).indent, source);
+    try {
+        return validateMcpConfig(parsed.value, 'mcp');
+    } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        throw configError(`${source}: ${message}`);
+    }
 }
 
 function parseInlineList(value: string, source: string, key: string): string[] {
@@ -152,6 +352,8 @@ export function parseAgentText(text: string, name: string, source = `.akoso/agen
         .trim();
 
     const values = new Map<string, string | string[]>();
+    const seenKeys = new Set<string>();
+    let mcp: McpConfig = {};
     for (let i = 0; i < frontmatter.length; i++) {
         const raw = frontmatter[i] ?? '';
         const line = raw.trim();
@@ -164,11 +366,49 @@ export function parseAgentText(text: string, name: string, source = `.akoso/agen
         const key = line.slice(0, colon).trim();
         if (!AGENT_KEYS.has(key)) {
             throw configError(
-                `${source}: line ${i + 2}: unknown frontmatter key "${key}" (allowed: role, runner, model, skills, manager, timeout_min, heartbeat, wake_on)`
+                `${source}: line ${i + 2}: unknown frontmatter key "${key}" (allowed: role, runner, model, skills, manager, timeout_min, heartbeat, wake_on, mcp)`
             );
         }
-        if (values.has(key)) throw configError(`${source}: line ${i + 2}: duplicate key "${key}"`);
+        if (seenKeys.has(key)) throw configError(`${source}: line ${i + 2}: duplicate key "${key}"`);
+        seenKeys.add(key);
         const rest = line.slice(colon + 1).trim();
+        if (key === 'mcp') {
+            if (rest) {
+                if (!rest.startsWith('{')) {
+                    throw configError(
+                        `${source}: line ${i + 2}: mcp must be a block mapping or an inline JSON object like {}`
+                    );
+                }
+                let parsed: unknown;
+                try {
+                    parsed = JSON.parse(rest) as unknown;
+                } catch {
+                    throw configError(`${source}: line ${i + 2}: mcp is not valid inline JSON`);
+                }
+                try {
+                    mcp = validateMcpConfig(parsed, 'mcp');
+                } catch (error) {
+                    const message = error instanceof Error ? error.message : String(error);
+                    throw configError(`${source}: ${message}`);
+                }
+                continue;
+            }
+            const baseIndent = lineIndent(raw, source, i + 2);
+            const block: McpBlockLine[] = [];
+            let j = i + 1;
+            for (; j < frontmatter.length; j++) {
+                const blockRaw = frontmatter[j] ?? '';
+                const blockText = blockRaw.trim();
+                if (!blockText || blockText.startsWith('#')) continue;
+                const indent = lineIndent(blockRaw, source, j + 2);
+                if (indent <= baseIndent) break;
+                block.push({ indent, text: blockText, lineNo: j + 2 });
+            }
+            if (!block.length) throw configError(`${source}: line ${i + 2}: mcp needs a server mapping or {}`);
+            mcp = parseMcpBlock(block, source);
+            i = j - 1;
+            continue;
+        }
         if ((key === 'skills' || key === 'wake_on') && rest === '') {
             const items: string[] = [];
             let j = i + 1;
@@ -235,6 +475,7 @@ export function parseAgentText(text: string, name: string, source = `.akoso/agen
         timeout_min: timeoutMin,
         heartbeat_min: heartbeatMin,
         wake_triggers: wakeTriggers,
+        mcp,
         instructions,
         file: source,
     };
@@ -292,6 +533,27 @@ function yamlString(value: string): string {
     return JSON.stringify(value);
 }
 
+function formatMcpBlock(mcp: McpConfig): string[] {
+    const lines = ['mcp:'];
+    for (const [name, server] of Object.entries(mcp)) {
+        lines.push(`  ${yamlString(name)}:`);
+        lines.push(`    command: ${yamlString(server.command)}`);
+        if (server.args !== undefined) {
+            lines.push(`    args: [${server.args.map(yamlString).join(', ')}]`);
+        }
+        if (server.env !== undefined) {
+            const entries = Object.entries(server.env);
+            if (!entries.length) {
+                lines.push('    env: {}');
+            } else {
+                lines.push('    env:');
+                for (const [key, value] of entries) lines.push(`      ${yamlString(key)}: ${yamlString(value)}`);
+            }
+        }
+    }
+    return lines;
+}
+
 /** Render an agent file in the canonical format. */
 export function formatAgentFile(agent: AgentFileInput): string {
     const lines = [
@@ -305,6 +567,7 @@ export function formatAgentFile(agent: AgentFileInput): string {
     lines.push(`timeout_min: ${agent.timeout_min}`);
     if (agent.heartbeat_min && agent.heartbeat_min > 0) lines.push(`heartbeat: ${agent.heartbeat_min}`);
     if (agent.wake_triggers?.length) lines.push(`wake_on: [${agent.wake_triggers.map(yamlString).join(', ')}]`);
+    if (agent.mcp && Object.keys(agent.mcp).length > 0) lines.push(...formatMcpBlock(agent.mcp));
     lines.push('---', '');
     const body = agent.instructions.trim();
     lines.push(body ? `${body}\n` : '');
@@ -380,6 +643,7 @@ export function updateAgentFileSpec(
         timeout_min: changes.timeout_min ?? chosen.timeout_min,
         heartbeat_min: chosen.heartbeat_min,
         wake_triggers: chosen.wake_triggers,
+        mcp: chosen.mcp,
         instructions: chosen.instructions,
     };
     const path = join(repo, AGENTS_DIR, `${chosen.name}.md`);

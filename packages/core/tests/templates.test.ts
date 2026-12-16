@@ -104,6 +104,12 @@ describe('project template export/import', () => {
                 'timeout_min: 22',
                 'heartbeat: 15',
                 'wake_on: [assigned, approved]',
+                'mcp:',
+                '  github:',
+                '    command: npx',
+                '    args: ["-y", "server-github"]',
+                '    env:',
+                `      GITHUB_TOKEN: \${secret:GITHUB_TOKEN}`,
                 '---',
                 '',
                 'Review carefully.',
@@ -173,6 +179,13 @@ describe('project template export/import', () => {
             timeout_min: 22,
             heartbeat: 15,
             wake_on: ['assigned', 'approved'],
+            mcp: {
+                github: {
+                    command: 'npx',
+                    args: ['-y', 'server-github'],
+                    env: { GITHUB_TOKEN: `\${secret:GITHUB_TOKEN}` },
+                },
+            },
             instructions: 'Review carefully.',
         });
         expect(template.agents.map((agent) => agent.name)).toContain('builder');
@@ -248,6 +261,8 @@ describe('project template export/import', () => {
         expect(reviewerText).toContain('role: verifier');
         expect(reviewerText).toContain('heartbeat: 15');
         expect(reviewerText).toContain('wake_on: [assigned, approved]');
+        expect(reviewerText).toContain('server-github');
+        expect(reviewerText).toContain(`\${secret:GITHUB_TOKEN}`);
         expect(reviewerText).toContain('Review carefully.');
         const synced = newAgentRepository({ DB: db }).get('beta', 'reviewer');
         expect(synced).toMatchObject({
@@ -255,6 +270,13 @@ describe('project template export/import', () => {
             manager: 'lead',
             heartbeatMin: 15,
             wakeTriggers: ['assigned', 'approved'],
+            mcp: {
+                github: {
+                    command: 'npx',
+                    args: ['-y', 'server-github'],
+                    env: { GITHUB_TOKEN: `\${secret:GITHUB_TOKEN}` },
+                },
+            },
             instructions: 'Review carefully.',
         });
 

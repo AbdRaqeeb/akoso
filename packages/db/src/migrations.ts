@@ -841,6 +841,14 @@ export const MIGRATIONS: Migration[] = [
         END;
         `,
     },
+    {
+        version: 18,
+        sql: `
+        -- Per-agent MCP servers (T38): JSON object mapping server name to
+        -- { command, args, env } with optional \${secret:NAME} references.
+        ALTER TABLE agents ADD COLUMN mcp TEXT NOT NULL DEFAULT '{}';
+        `,
+    },
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.at(-1)?.version ?? 0;

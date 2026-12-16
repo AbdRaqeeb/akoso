@@ -8,6 +8,7 @@ import type {
     AgentStore,
     AgentSyncInput,
     AgentWakeClaim,
+    McpConfig,
     WakeTrigger,
 } from '../types/agent';
 
@@ -22,6 +23,7 @@ interface AgentRow {
     timeout_min: number;
     heartbeat_min: number;
     wake_triggers: string;
+    mcp: string;
     instructions: string;
     paused: number;
     source: AgentSource;
@@ -45,6 +47,7 @@ const toAgent = (row: AgentRow): Agent => ({
     timeoutMin: row.timeout_min,
     heartbeatMin: row.heartbeat_min ?? 0,
     wakeTriggers: loads<WakeTrigger[]>(row.wake_triggers, []),
+    mcp: loads<McpConfig>(row.mcp, {}),
     instructions: row.instructions,
     paused: Boolean(row.paused),
     source: row.source,
@@ -67,6 +70,7 @@ function sameFields(row: AgentRow, input: AgentSyncInput): boolean {
         row.timeout_min === input.timeoutMin &&
         row.heartbeat_min === input.heartbeatMin &&
         dumps(loads<WakeTrigger[]>(row.wake_triggers, [])) === dumps(input.wakeTriggers) &&
+        dumps(loads<McpConfig>(row.mcp, {})) === dumps(input.mcp ?? {}) &&
         row.instructions === input.instructions &&
         row.source === input.source
     );
@@ -92,8 +96,8 @@ export function newAgentRepository({ DB }: AgentStore): AgentRepository {
         db.run(
             `INSERT INTO agents (
                 project, name, role, runner, model, skills, manager, timeout_min,
-                heartbeat_min, wake_triggers, instructions, paused, source, created_at, updated_at
-             ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?)
+                heartbeat_min, wake_triggers, mcp, instructions, paused, source, created_at, updated_at
+             ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?)
              ON CONFLICT(project, name) DO UPDATE SET
                 role = excluded.role,
                 runner = excluded.runner,
@@ -103,6 +107,7 @@ export function newAgentRepository({ DB }: AgentStore): AgentRepository {
                 timeout_min = excluded.timeout_min,
                 heartbeat_min = excluded.heartbeat_min,
                 wake_triggers = excluded.wake_triggers,
+                mcp = excluded.mcp,
                 instructions = excluded.instructions,
                 source = excluded.source,
                 updated_at = excluded.updated_at`,
@@ -117,6 +122,7 @@ export function newAgentRepository({ DB }: AgentStore): AgentRepository {
                 input.timeoutMin,
                 input.heartbeatMin,
                 dumps(input.wakeTriggers),
+                dumps(input.mcp ?? {}),
                 input.instructions,
                 input.source,
                 now,
@@ -180,8 +186,8 @@ export function newAgentRepository({ DB }: AgentStore): AgentRepository {
                     db.run(
                         `INSERT INTO agents (
                             project, name, role, runner, model, skills, manager, timeout_min,
-                            heartbeat_min, wake_triggers, instructions, paused, source, created_at, updated_at
-                         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?)`,
+                            heartbeat_min, wake_triggers, mcp, instructions, paused, source, created_at, updated_at
+                         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?)`,
                         [
                             project,
                             input.name,
@@ -193,6 +199,7 @@ export function newAgentRepository({ DB }: AgentStore): AgentRepository {
                             input.timeoutMin,
                             input.heartbeatMin,
                             dumps(input.wakeTriggers),
+                            dumps(input.mcp ?? {}),
                             input.instructions,
                             input.source,
                             now,
@@ -203,7 +210,7 @@ export function newAgentRepository({ DB }: AgentStore): AgentRepository {
                     db.run(
                         `UPDATE agents SET
                             role = ?, runner = ?, model = ?, skills = ?, manager = ?, timeout_min = ?,
-                            heartbeat_min = ?, wake_triggers = ?, instructions = ?, source = ?, updated_at = ?
+                            heartbeat_min = ?, wake_triggers = ?, mcp = ?, instructions = ?, source = ?, updated_at = ?
                          WHERE project = ? AND name = ?`,
                         [
                             input.role,
@@ -214,6 +221,7 @@ export function newAgentRepository({ DB }: AgentStore): AgentRepository {
                             input.timeoutMin,
                             input.heartbeatMin,
                             dumps(input.wakeTriggers),
+                            dumps(input.mcp ?? {}),
                             input.instructions,
                             input.source,
                             now,
