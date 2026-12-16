@@ -17,7 +17,11 @@ export function settingsHttpService(server: Server) {
         return {
             project: name,
             agents: cfg.agents,
-            limits: { autopilot: cfg.limits.autopilot, auto_merge: cfg.limits.auto_merge },
+            limits: {
+                autopilot: cfg.limits.autopilot,
+                auto_merge: cfg.limits.auto_merge,
+                session_max_age_min: cfg.limits.session_max_age_min,
+            },
             fallbacks: cfg.fallbacks,
             policy: cfg.policy,
             runners: [...server.registry.runners.keys()],
@@ -67,6 +71,11 @@ export function settingsHttpService(server: Server) {
                 setConfigKey(row.path, 'limits.auto_merge', input.auto_merge, {
                     ...base,
                     action: 'set limits.auto_merge',
+                });
+            if (input.session_max_age_min !== undefined)
+                setConfigKey(row.path, 'limits.session_max_age_min', input.session_max_age_min, {
+                    ...base,
+                    action: 'set limits.session_max_age_min',
                 });
             if (input.fallbacks !== undefined)
                 setConfigKey(row.path, 'fallbacks', input.fallbacks, { ...base, action: 'set fallbacks' });

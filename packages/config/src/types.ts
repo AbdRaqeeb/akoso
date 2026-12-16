@@ -52,6 +52,8 @@ export interface ProjectConfig {
         builders: number;
         verifiers: number;
         requeue_attempts: number;
+        /** Stored runner sessions older than this many minutes start fresh (T30). */
+        session_max_age_min: number;
     };
     /** Models to rotate to on quota, rate-limit or model-unavailable errors, in order. */
     fallbacks: FallbackSpec[];

@@ -8,6 +8,9 @@ export const CONFIG_DIR = '.akoso';
 export const CONFIG_FILE = '.akoso/config.json';
 export const LEGACY_CONFIG_FILE = '.agent/config.json';
 
+/** Default freshness limit for stored runner sessions (24 hours). */
+export const DEFAULT_SESSION_MAX_AGE_MIN = 1440;
+
 export function defaultProject(): ProjectConfig {
     return {
         project: '',
@@ -40,6 +43,7 @@ export function defaultProject(): ProjectConfig {
             builders: 1,
             verifiers: 2,
             requeue_attempts: 2,
+            session_max_age_min: DEFAULT_SESSION_MAX_AGE_MIN,
         },
         fallbacks: [],
         research: {

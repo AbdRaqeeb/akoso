@@ -41,6 +41,7 @@ describe('store', () => {
                 'costs',
                 'activity',
                 'approvals',
+                'agent_sessions',
             ]) {
                 expect(tables).toContain(t);
             }

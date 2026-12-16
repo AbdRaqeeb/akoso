@@ -9,11 +9,12 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { RunResult } from '@akoso/adapter-sdk';
-import type { ResolvedProject } from '@akoso/config';
+import { DEFAULT_SESSION_MAX_AGE_MIN, type ResolvedProject } from '@akoso/config';
 import { dataDir, logger, nowIso, parseIso, pidAlive, slug } from '@akoso/shared';
 import { heartbeatPrompt } from '../pipeline/prompts';
 import { newActivityRepository } from '../repositories/activity';
 import { newAgentRepository } from '../repositories/agent';
+import { newAgentSessionRepository } from '../repositories/agent-session';
 import { newApprovalRepository } from '../repositories/approval';
 import { newRunRepository } from '../repositories/run';
 import type { Agent, AgentWakeState, WakeTrigger } from '../types/agent';
@@ -29,6 +30,7 @@ import type {
 } from '../types/heartbeat';
 import { CLOSED_STATUSES, type Issue } from '../types/issue';
 import { newAgentService } from './agent';
+import { newAgentSessionService } from './agent-session';
 import { newIssueServiceFromDb } from './issue';
 import { runAgentSession } from './run';
 
@@ -379,22 +381,51 @@ export function newHeartbeatService(input: HeartbeatServiceInput): HeartbeatServ
             mkdirSync(artifactDir, { recursive: true });
             writeFileSync(join(artifactDir, 'heartbeat.md'), fullPrompt);
             const runner = input.registry.runner(agent.runner);
-            const result: RunResult = await runAgentSession(db, {
-                run,
-                role: 'heartbeat',
-                agent: agent.name,
-                runner,
-                model: agent.model || undefined,
-                prompt: fullPrompt,
-                cwd: project.repo,
-                artifactDir,
-                extraDirs: [],
-                timeoutMs: agent.timeoutMin * 60_000,
-                env: { AKOSO_AGENT: agent.name, AKOSO_HEARTBEAT: '1' },
-                signal: opts.signal,
-                host: { envScript: project.isolation.env_script || undefined },
-                onEvent: opts.onEvent,
+            const sessions = newAgentSessionService({
+                agentSessions: newAgentSessionRepository({ DB: db }),
             });
+            const maxAgeRaw = Number(project.limits.session_max_age_min);
+            const maxAgeMin = Number.isFinite(maxAgeRaw) ? maxAgeRaw : DEFAULT_SESSION_MAX_AGE_MIN;
+            const outcome = await sessions.runWithResume({
+                project: project.project,
+                agent: agent.name,
+                issueKey: '',
+                maxAgeMin,
+                runner: runner.id,
+                model: agent.model || '',
+                resume: true,
+                canResume: runner.capabilities.resume,
+                nowMs: Date.now(),
+                signal: opts.signal,
+                run: async (resumeSession) => {
+                    const result: RunResult = await runAgentSession(db, {
+                        run,
+                        role: 'heartbeat',
+                        agent: agent.name,
+                        runner,
+                        model: agent.model || undefined,
+                        prompt: fullPrompt,
+                        cwd: project.repo,
+                        artifactDir,
+                        extraDirs: [],
+                        timeoutMs: agent.timeoutMin * 60_000,
+                        env: { AKOSO_AGENT: agent.name, AKOSO_HEARTBEAT: '1' },
+                        resumeSession,
+                        signal: opts.signal,
+                        host: { envScript: project.isolation.env_script || undefined },
+                        onEvent: opts.onEvent,
+                    });
+                    const data = runsRepo.get(run.id)?.data;
+                    const roleValue = data?.heartbeat_session;
+                    const direct = data?.session_id;
+                    const observed =
+                        (typeof roleValue === 'string' && roleValue.trim()) ||
+                        (typeof direct === 'string' && direct.trim()) ||
+                        undefined;
+                    return { result, observedSessionId: observed };
+                },
+            });
+            const result = outcome.result;
             if (result.ok) {
                 return finish('done', {
                     error: null,

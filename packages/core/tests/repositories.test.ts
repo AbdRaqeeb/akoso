@@ -26,6 +26,7 @@ describe('repositories and services', () => {
         expect(Object.keys(repo).sort()).toEqual([
             'access',
             'activity',
+            'agentSessions',
             'agents',
             'approvals',
             'budgets',
@@ -46,6 +47,7 @@ describe('repositories and services', () => {
         const services = createServices(repo, {});
         expect(Object.keys(services).sort()).toEqual([
             'access',
+            'agentSessions',
             'agents',
             'approvals',
             'budget',

@@ -150,6 +150,7 @@ export const routinePatchSchema = z.object({
 export const settingsPatchSchema = z.object({
     autopilot: z.boolean().optional(),
     auto_merge: z.boolean().optional(),
+    session_max_age_min: z.number().finite().nonnegative().optional(),
     fallbacks: z.array(z.object({ runner: z.string(), model: z.string() })).optional(),
     agents: z.record(z.object({ runner: z.string().optional(), model: z.string().optional() })).optional(),
     policy: z.record(z.string(), z.array(z.string().trim().min(1, 'stage names must not be empty'))).optional(),

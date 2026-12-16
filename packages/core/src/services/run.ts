@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import type { RunnerEvent, RunResult } from '@akoso/adapter-sdk';
 import type { Database } from '@akoso/db';
 import { nowIso } from '@akoso/shared';
+import { newAgentSessionRepository } from '../repositories/agent-session';
 import { newCostRepository } from '../repositories/cost';
 import { newRunRepository } from '../repositories/run';
 import { startRun } from '../runner-host';
@@ -190,6 +191,26 @@ export async function runAgentSession(db: Database, s: AgentSessionInput): Promi
                 last_duration_s: seconds,
             },
         });
+        // Store the session per agent + issue (T30) so later wakes, replies
+        // and fix rounds can resume it. A paused wait is a usable session;
+        // a stopped process is not a failed session.
+        const sessionRepo = newAgentSessionRepository({ DB: db });
+        const sessionAgent = s.agent?.trim() || s.role;
+        const sessionIssue = (s.run.task ?? '').trim();
+        if (waiting || result.ok) {
+            if (sessionId?.trim()) {
+                sessionRepo.save({
+                    project: s.run.project,
+                    agent: sessionAgent,
+                    issueKey: sessionIssue,
+                    runner: s.runner.id,
+                    model: s.model ?? '',
+                    sessionId: sessionId.trim(),
+                });
+            }
+        } else if (result.error?.kind !== 'stopped') {
+            sessionRepo.markFailed(s.run.project, sessionAgent, sessionIssue);
+        }
         return result;
     } finally {
         clearInterval(watcher);

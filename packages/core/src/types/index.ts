@@ -1,6 +1,7 @@
 export * from './access';
 export * from './activity';
 export * from './agent';
+export * from './agent-session';
 export * from './agent-tools';
 export * from './approval';
 export * from './budget';

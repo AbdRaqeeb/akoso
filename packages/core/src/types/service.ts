@@ -1,5 +1,6 @@
 import type { AccessService } from './access';
 import type { AgentService } from './agent';
+import type { AgentSessionService } from './agent-session';
 import type { ApprovalService } from './approval';
 import type { BudgetService } from './budget';
 import type { ConfigHistoryService } from './config-history';
@@ -14,6 +15,7 @@ import type { SessionService } from './session';
 export interface Services {
     access: AccessService;
     agents: AgentService;
+    agentSessions: AgentSessionService;
     approvals: ApprovalService;
     budget: BudgetService;
     cost: CostService;

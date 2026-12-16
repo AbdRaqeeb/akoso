@@ -13,7 +13,7 @@
 import { existsSync, mkdirSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 import type { AgentRole, RunnerAdapter } from '@akoso/adapter-sdk';
-import type { ResolvedProject } from '@akoso/config';
+import { DEFAULT_SESSION_MAX_AGE_MIN, type ResolvedProject } from '@akoso/config';
 import type { Database, IssueStatus } from '@akoso/db';
 import {
     abortMerge,
@@ -32,7 +32,7 @@ import {
     squashMerge,
     worktreeExists,
 } from '@akoso/git';
-import { appError, dataDir, isAppError, nowIso, pidAlive, readJson, slug } from '@akoso/shared';
+import { appError, dataDir, isAppError, nowIso, parseIso, pidAlive, readJson, slug } from '@akoso/shared';
 import { answerPrompt, builderPrompt, researcherPrompt, stagePrompt, verifierPrompt } from '../pipeline/prompts';
 import {
     type CheckResult,
@@ -54,6 +54,7 @@ import {
 import { createRepositories } from '../repositories';
 import { newActivityRepository } from '../repositories/activity';
 import { newAgentRepository } from '../repositories/agent';
+import { newAgentSessionRepository } from '../repositories/agent-session';
 import { newApprovalRepository } from '../repositories/approval';
 import { lockOwner } from '../repositories/issue';
 import { newRunRepository } from '../repositories/run';
@@ -70,6 +71,7 @@ import type {
 } from '../types/pipeline';
 import type { Run } from '../types/run';
 import { newAgentService } from './agent';
+import { newAgentSessionService } from './agent-session';
 import { newGoalServiceFromDb } from './goal';
 import { newIssueService, newIssueServiceFromDb } from './issue';
 import { recordPushState } from './push-state';
@@ -250,6 +252,91 @@ function sessionIdFor(run: Run | undefined, role: AgentRole): string | undefined
     return undefined;
 }
 
+function sessionMaxAgeMin(project: ResolvedProject): number {
+    const value = Number(project.limits.session_max_age_min);
+    return Number.isFinite(value) ? value : DEFAULT_SESSION_MAX_AGE_MIN;
+}
+
+function runSessionId(db: Database, runId: number, role: AgentRole): string | undefined {
+    const data = newRunRepository({ DB: db }).get(runId)?.data;
+    if (!data) return undefined;
+    const roleValue = data[`${role}_session`];
+    if (typeof roleValue === 'string' && roleValue.trim()) return roleValue.trim();
+    const direct = data.session_id;
+    if (typeof direct === 'string' && direct.trim()) return direct.trim();
+    return undefined;
+}
+
+function runUpdatedMs(run: Pick<Run, 'updatedAt'>): number | undefined {
+    const seconds = parseIso(run.updatedAt);
+    return seconds === null ? undefined : seconds * 1000;
+}
+
+interface ExecuteSessionSpec {
+    role: AgentRole;
+    agentName: string;
+    runner: RunnerAdapter;
+    model?: string;
+    prompt: string;
+    cwd: string;
+    timeoutMs: number;
+    env: Record<string, string>;
+    resume: boolean;
+    fallbackSessionId?: string;
+    fallbackUpdatedMs?: number;
+}
+
+async function executeSession(c: RunControl, spec: ExecuteSessionSpec) {
+    const db = c.ctx.db;
+    const sessions = newAgentSessionService({
+        agentSessions: newAgentSessionRepository({ DB: db }),
+    });
+    const issueKey = c.run.kind === 'heartbeat' ? '' : c.run.task;
+    const outcome = await sessions.runWithResume({
+        project: c.run.project,
+        agent: spec.agentName,
+        issueKey,
+        maxAgeMin: sessionMaxAgeMin(c.ctx.project),
+        runner: spec.runner.id,
+        model: spec.model ?? '',
+        resume: spec.resume,
+        canResume: spec.runner.capabilities.resume,
+        fallbackSessionId: spec.fallbackSessionId,
+        fallbackUpdatedMs: spec.fallbackUpdatedMs,
+        nowMs: Date.now(),
+        signal: c.ctx.signal,
+        run: async (resumeSession) => {
+            const result = await runAgentSession(db, {
+                run: c.run,
+                role: spec.role,
+                agent: spec.agentName,
+                runner: spec.runner,
+                model: spec.model,
+                prompt: spec.prompt,
+                cwd: spec.cwd,
+                artifactDir: c.dir,
+                extraDirs: [c.ctx.project.repo],
+                timeoutMs: spec.timeoutMs,
+                env: spec.env,
+                resumeSession,
+                signal: c.ctx.signal,
+                host: { envScript: c.ctx.project.isolation.env_script || undefined },
+                onEvent: c.ctx.log ? (e) => c.ctx.log?.(`${c.run.task} ${e.actor}: ${e.text}`) : undefined,
+            });
+            const waiting = runIsWaiting(db, c.run.id);
+            return {
+                // A question stops the process on purpose; its session is still usable.
+                result: waiting ? { ...result, ok: true, error: undefined } : result,
+                observedSessionId: runSessionId(db, c.run.id, spec.role),
+            };
+        },
+    });
+    // `akoso agent ask` pauses the run in the database from inside the agent
+    // process; leave it waiting instead of continuing the pipeline.
+    throwIfWaiting(db, c.run.id);
+    return outcome.result;
+}
+
 async function session(
     c: RunControl,
     role: AgentRole,
@@ -257,31 +344,23 @@ async function session(
     cwd: string,
     opts: RunTaskOptions,
     extra: Record<string, string> = {},
-    sessionOpts: { resumeSession?: string } = {}
+    sessionOpts: { resume?: boolean; fallbackSessionId?: string; fallbackUpdatedMs?: number } = {}
 ) {
     const issue = c.issues.get(c.run.project, c.run.task) ?? undefined;
     const agent = agentFor(c.ctx, role, opts.overrides, issue);
-    const result = await runAgentSession(c.ctx.db, {
-        run: c.run,
+    return executeSession(c, {
         role,
-        agent: agent.name,
+        agentName: agent.name,
         runner: agent.runner,
         model: agent.model,
         prompt: withAgentInstructions(prompt, agent),
         cwd,
-        artifactDir: c.dir,
-        extraDirs: [c.ctx.project.repo],
         timeoutMs: agent.timeoutMs,
         env: { AKOSO_ROUND: String(c.data.round ?? 1), AKOSO_AGENT: agent.name, ...extra },
-        resumeSession: sessionOpts.resumeSession,
-        signal: c.ctx.signal,
-        host: { envScript: c.ctx.project.isolation.env_script || undefined },
-        onEvent: c.ctx.log ? (e) => c.ctx.log?.(`${c.run.task} ${e.actor}: ${e.text}`) : undefined,
+        resume: sessionOpts.resume === true,
+        fallbackSessionId: sessionOpts.fallbackSessionId,
+        fallbackUpdatedMs: sessionOpts.fallbackUpdatedMs,
     });
-    // `akoso agent ask` pauses the run in the database from inside the agent
-    // process; leave it waiting instead of continuing the pipeline.
-    throwIfWaiting(c.ctx.db, c.run.id);
-    return result;
 }
 
 async function namedSession(
@@ -295,24 +374,17 @@ async function namedSession(
 ) {
     const override = opts.overrides?.verifier ?? {};
     const runner = c.ctx.registry.runner(override.runner || agent.runner);
-    const result = await runAgentSession(c.ctx.db, {
-        run: c.run,
+    return executeSession(c, {
         role,
-        agent: agent.name,
+        agentName: agent.name,
         runner,
         model: override.model || agent.model || undefined,
         prompt: withAgentInstructions(prompt, agent),
         cwd,
-        artifactDir: c.dir,
-        extraDirs: [c.ctx.project.repo],
         timeoutMs: agent.timeoutMin * 60_000,
         env: { AKOSO_ROUND: String(c.data.round ?? 1), AKOSO_AGENT: agent.name, ...extra },
-        signal: c.ctx.signal,
-        host: { envScript: c.ctx.project.isolation.env_script || undefined },
-        onEvent: c.ctx.log ? (e) => c.ctx.log?.(`${c.run.task} ${e.actor}: ${e.text}`) : undefined,
+        resume: false,
     });
-    throwIfWaiting(c.ctx.db, c.run.id);
-    return result;
 }
 
 async function runChecks(c: RunControl, worktree: string, includeE2e: boolean, actor = 'checks'): Promise<boolean> {
@@ -759,6 +831,7 @@ export async function runTask(ctx: PipelineContext, key: string, opts: RunTaskOp
                     ? `## Resume\n\nThis worktree already contains work from a previous attempt. Do **not** discard it. Run \`git status\` and \`git diff\`, keep the useful edits, finish the task, run the checks, and commit everything that belongs to this task.\n${opts.note ? `\nInstruction: ${opts.note}\n` : ''}`
                     : '';
             const answerRound = Boolean(opts.answer) && round === 1;
+            const resumeBuilder = answerRound || round > 1 || (Boolean(opts.resume) && round === 1 && !opts.fresh);
             const built = await session(
                 c,
                 'builder',
@@ -796,7 +869,15 @@ export async function runTask(ctx: PipelineContext, key: string, opts: RunTaskOp
                 worktree,
                 opts,
                 {},
-                { resumeSession: answerRound ? answerSession : undefined }
+                {
+                    resume: resumeBuilder,
+                    ...(answerRound
+                        ? {
+                              fallbackSessionId: answerSession,
+                              fallbackUpdatedMs: runUpdatedMs(c.run),
+                          }
+                        : {}),
+                }
             );
             if (!built.ok) {
                 throw pipelineError(

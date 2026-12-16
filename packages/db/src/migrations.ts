@@ -582,6 +582,32 @@ export const MIGRATIONS: Migration[] = [
         CREATE INDEX config_history_created ON config_history(created_at);
         `,
     },
+    {
+        version: 14,
+        sql: `
+        -- Stored runner sessions (T30): one row per project + agent + issue key.
+        -- issue_key is '' for agent-wide sessions (heartbeats); SQLite treats NULL
+        -- values as distinct in UNIQUE constraints, so the empty string keeps the
+        -- uniqueness reliable. status marks a session failed after a resumed run
+        -- did not work; freshness compares updated_at/last_used_at with the
+        -- project's limits.session_max_age_min.
+        CREATE TABLE agent_sessions (
+            id           INTEGER PRIMARY KEY,
+            project      TEXT NOT NULL REFERENCES projects(name) ON DELETE CASCADE ON UPDATE CASCADE,
+            agent        TEXT NOT NULL,
+            issue_key    TEXT NOT NULL DEFAULT '',
+            runner       TEXT NOT NULL,
+            model        TEXT NOT NULL DEFAULT '',
+            session_id   TEXT NOT NULL,
+            status       TEXT NOT NULL DEFAULT 'usable' CHECK (status IN ('usable','failed')),
+            created_at   TEXT NOT NULL,
+            updated_at   TEXT NOT NULL,
+            last_used_at TEXT,
+            UNIQUE (project, agent, issue_key)
+        );
+        CREATE INDEX agent_sessions_project_agent ON agent_sessions(project, agent);
+        `,
+    },
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.at(-1)?.version ?? 0;

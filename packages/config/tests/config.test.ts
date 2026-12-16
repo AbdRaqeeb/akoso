@@ -203,6 +203,14 @@ describe('init and project config', () => {
         expect({ ...after, agents: before.agents }).toEqual(before);
     });
 
+    test('session_max_age_min defaults to 24 hours and a config file overrides it', () => {
+        const repo = makeRepo(box.root, 'sessions');
+        initProject(db, repo);
+        expect(loadProject(repo).limits.session_max_age_min).toBe(1440);
+        setConfigKey(repo, 'limits.session_max_age_min', 30);
+        expect(loadProject(repo).limits.session_max_age_min).toBe(30);
+    });
+
     test('updateAgents validates and commits the config when it is the only change', () => {
         const repo = makeRepo(box.root, 'agents');
         initProject(db, repo);

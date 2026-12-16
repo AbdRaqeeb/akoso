@@ -22,10 +22,10 @@ Rules for every task:
 
 ## State when this was written
 
-- T1–T29 and T7b are done and on `main`: Phases 0–3 complete; Phase 4 has more runners
-  (codex, gemini, cursor, process, http with fixtures and doctor listing).
-- Next are T30–T32 (session resume across heartbeats, skills manager, secrets), then
-  Phase 5/6 (T33–T40) in order, starting with T30.
+- T1–T30 and T7b are done and on `main`: Phases 0–3 complete; Phase 4 has more runners
+  and agent_sessions resume/fallback across heartbeats, replies and fix rounds.
+- Next are T31–T32 (skills manager, secrets), then Phase 5/6 (T33–T40) in order,
+  starting with T31.
 
 ---
 
@@ -811,7 +811,7 @@ Add adapters under `adapters/runners/`. Each one is a `defineCliRunner` with a
 Read each CLI's own docs or `--help` for the flags. Never run them in tests. `doctor`
 lists them all.
 
-## T30. Session resume across heartbeats (P4.2)
+## T30. Session resume across heartbeats (P4.2) — DONE
 
 Store the runner session per agent and issue (`agent_sessions`). Heartbeats, T18 replies
 and fix rounds resume it when the runner supports it (add `capabilities.resume` to the
