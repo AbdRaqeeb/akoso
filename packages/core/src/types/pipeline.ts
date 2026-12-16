@@ -19,6 +19,7 @@ export type RunState =
     | 'merging'
     | 'merged'
     | 'needs-human'
+    | 'waiting'
     | 'failed'
     | 'stopped';
 

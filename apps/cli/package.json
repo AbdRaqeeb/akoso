@@ -20,6 +20,7 @@
         "@akoso/adapter-sdk": "workspace:*",
         "@akoso/server": "workspace:*",
         "@akoso/runner-claude": "workspace:*",
-        "@akoso/runner-opencode": "workspace:*"
+        "@akoso/runner-opencode": "workspace:*",
+        "@akoso/mcp": "workspace:*"
     }
 }

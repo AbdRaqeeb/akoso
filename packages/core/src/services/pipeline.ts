@@ -32,7 +32,7 @@ import {
     squashMerge,
     worktreeExists,
 } from '@akoso/git';
-import { dataDir, isAppError, nowIso, pidAlive, readJson, slug } from '@akoso/shared';
+import { appError, dataDir, isAppError, nowIso, pidAlive, readJson, slug } from '@akoso/shared';
 import { builderPrompt, researcherPrompt, verifierPrompt } from '../pipeline/prompts';
 import {
     type CheckResult,
@@ -96,6 +96,7 @@ export const ISSUE_STATUS_FOR: Record<RunState, IssueStatus> = {
     merging: 'in_review',
     merged: 'done',
     'needs-human': 'blocked',
+    waiting: 'in_review',
     failed: 'blocked',
     stopped: 'todo',
 };
@@ -224,6 +225,17 @@ function withAgentInstructions(prompt: string, agent: { name: string; instructio
     return `## Agent instructions: ${agent.name}\n\n${text}\n\n---\n\n${prompt}`;
 }
 
+/** True while the latest row for this run is waiting on an `akoso agent ask` reply. */
+export function runIsWaiting(db: Database, runId: number): boolean {
+    return newRunRepository({ DB: db }).get(runId)?.state === 'waiting';
+}
+
+function throwIfWaiting(db: Database, runId: number): void {
+    if (runIsWaiting(db, runId)) {
+        throw appError('pipeline/waiting', 'waiting for a person to answer the question');
+    }
+}
+
 async function session(
     c: RunControl,
     role: AgentRole,
@@ -234,7 +246,7 @@ async function session(
 ) {
     const issue = c.issues.get(c.run.project, c.run.task) ?? undefined;
     const agent = agentFor(c.ctx, role, opts.overrides, issue);
-    return runAgentSession(c.ctx.db, {
+    const result = await runAgentSession(c.ctx.db, {
         run: c.run,
         role,
         runner: agent.runner,
@@ -244,11 +256,15 @@ async function session(
         artifactDir: c.dir,
         extraDirs: [c.ctx.project.repo],
         timeoutMs: agent.timeoutMs,
-        env: { AKOSO_ROUND: String(c.data.round ?? 1), ...extra },
+        env: { AKOSO_ROUND: String(c.data.round ?? 1), AKOSO_AGENT: agent.name, ...extra },
         signal: c.ctx.signal,
         host: { envScript: c.ctx.project.isolation.env_script || undefined },
         onEvent: c.ctx.log ? (e) => c.ctx.log?.(`${c.run.task} ${e.actor}: ${e.text}`) : undefined,
     });
+    // `akoso agent ask` pauses the run in the database from inside the agent
+    // process; leave it waiting instead of continuing the pipeline.
+    throwIfWaiting(c.ctx.db, c.run.id);
+    return result;
 }
 
 async function runChecks(c: RunControl, worktree: string, includeE2e: boolean, actor = 'checks'): Promise<boolean> {
@@ -643,6 +659,13 @@ export async function runTask(ctx: PipelineContext, key: string, opts: RunTaskOp
         }
         return c.run;
     } catch (error) {
+        const latest = runs.get(c.run.id);
+        if (latest?.state === 'waiting') {
+            c.run = latest;
+            finalStatus = 'in_review';
+            c.event('akoso', 'log', 'waiting for a reply');
+            return c.run;
+        }
         const aborted = ctx.signal?.aborted;
         const message = error instanceof Error ? error.message : String(error);
         if (aborted) {
@@ -781,6 +804,12 @@ export async function verifyTask(ctx: PipelineContext, key: string, opts: Verify
             }
             return c.run;
         } catch (error) {
+            const latest = runs.get(c.run.id);
+            if (latest?.state === 'waiting') {
+                c.run = latest;
+                c.event('akoso', 'log', 'waiting for a reply');
+                return c.run;
+            }
             const message = error instanceof Error ? error.message : String(error);
             const kind = pipelineErrorKind(error) ?? null;
             c.state('failed', 'verifier error', { error: message.slice(0, 3000), error_kind: kind }, true);

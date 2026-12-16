@@ -13,6 +13,7 @@ import {
     integrationGate,
     isTransient,
     mergeTask,
+    newAgentTools,
     newEventBus,
     newIssueServiceFromDb,
     newRegistry,
@@ -371,5 +372,44 @@ describe('resume and failure kinds', () => {
         const plain = await runTask(ctx, 'M1.3');
         expect(plain.data.error_kind).toBe('other');
         expect(isTransient(plain)).toBe(false);
+    });
+
+    test('a builder that asks a question leaves the run waiting instead of failing', async () => {
+        const asking = {
+            ...mockRunner,
+            id: 'asker',
+            start(req: Parameters<typeof mockRunner.start>[0]) {
+                newAgentTools({ DB: db, env: req.env }).ask('Which database should this use?');
+                return {
+                    events: (async function* () {})(),
+                    result: Promise.resolve({
+                        ok: true,
+                        exitCode: 0,
+                        finalText: '',
+                        usage: { inputTokens: 0, outputTokens: 0, cacheTokens: 0, costUsd: 0 },
+                    }),
+                    stop() {},
+                };
+            },
+        } as typeof mockRunner;
+        ctx.registry.registerRunner(asking);
+        project.agents.builder = { runner: 'asker', model: '', timeout_min: 1 };
+        const run = await runTask(ctx, 'M1.1');
+        expect(run).toMatchObject({
+            state: 'waiting',
+            step: 'question',
+            data: { question: 'Which database should this use?' },
+        });
+        expect(run.data.error).toBeUndefined();
+        const issues = newIssueServiceFromDb({ DB: db });
+        const issue = issues.require('app', 'M1.1');
+        expect(issue.status).toBe('in_review');
+        expect(issue.lockedBy).toBeNull();
+        expect(issues.comments('app', 'M1.1').at(-1)).toMatchObject({
+            author: 'builder',
+            authorKind: 'agent',
+            body: 'Which database should this use?',
+            runId: run.id,
+        });
     });
 });

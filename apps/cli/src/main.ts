@@ -18,6 +18,7 @@ import { importCommand } from './commands/import';
 import { install, uninstall } from './commands/install';
 import { issue } from './commands/issue';
 import { key } from './commands/keys';
+import { mcp } from './commands/mcp';
 import { add, init, projects, remove, rename, track } from './commands/projects';
 import { clean, merge, run, runs } from './commands/run';
 import { pause, start, supervise, verify } from './commands/supervise';
@@ -67,7 +68,11 @@ const COMMANDS: Record<string, Command> = {
     },
     clean: { run: clean, help: 'clean <task>                Remove the task worktree and branch; back to To do' },
     runs: { run: runs, help: 'runs [-p P] [--all]         Recent runs' },
-    agent: { run: agent, help: 'agent <runner> "prompt"     Run one agent session by hand and watch it' },
+    agent: {
+        run: agent,
+        help: 'agent <runner> "prompt" | agent issue|comment|block|ask  Run an agent or its tools',
+    },
+    mcp: { run: mcp, help: 'mcp                         Run the MCP stdio server for agent tools' },
     agents: { run: agents, help: 'agents [-p P] | agents show <name>  List or show named agents' },
     adapters: { run: adapters, help: 'adapters                    List runners and task sources' },
     doctor: { run: doctor, help: 'doctor                      Check database, git, bash, runners, projects' },

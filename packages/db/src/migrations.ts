@@ -6,6 +6,8 @@
 export interface Migration {
     version: number;
     sql: string;
+    /** Table rebuilds must run with foreign key enforcement off so dropping the old table cannot cascade. */
+    disableForeignKeys?: boolean;
 }
 
 export const ISSUE_STATUSES = ['backlog', 'todo', 'in_progress', 'in_review', 'done', 'blocked', 'cancelled'] as const;
@@ -387,6 +389,74 @@ export const MIGRATIONS: Migration[] = [
             PRIMARY KEY (project, name)
         );
         CREATE INDEX agents_project_role ON agents(project, role);
+        `,
+    },
+    {
+        version: 8,
+        disableForeignKeys: true,
+        sql: `
+        -- Agent attribution (T17): agents are not dashboard users, so created_by,
+        -- updated_by and activity.actor hold a free-text name (agent, role or
+        -- system label) as well as a user id. Rebuild the two tables to drop the
+        -- REFERENCES "user"(id) foreign keys; children of issues keep pointing at
+        -- the renamed table.
+        CREATE TABLE issues_new (
+            id          INTEGER PRIMARY KEY,
+            project     TEXT NOT NULL REFERENCES projects(name) ON DELETE CASCADE ON UPDATE CASCADE,
+            key         TEXT NOT NULL,
+            title       TEXT NOT NULL,
+            body        TEXT NOT NULL DEFAULT '',
+            acceptance  TEXT NOT NULL DEFAULT '[]',
+            status      TEXT NOT NULL DEFAULT 'todo' CHECK (status IN (${list(ISSUE_STATUSES)})),
+            priority    INTEGER NOT NULL DEFAULT 2 CHECK (priority BETWEEN 0 AND 4),
+            assignee    TEXT,
+            parent_id   INTEGER REFERENCES issues(id) ON DELETE SET NULL,
+            source      TEXT NOT NULL DEFAULT 'native',
+            source_ref  TEXT,
+            position    INTEGER NOT NULL DEFAULT 0,
+            locked_by   TEXT,
+            locked_at   TEXT,
+            created_at  TEXT NOT NULL,
+            updated_at  TEXT NOT NULL,
+            closed_at   TEXT,
+            source_state TEXT,
+            created_by  TEXT,
+            updated_by  TEXT,
+            blocked_reason TEXT,
+            blocked_at  TEXT,
+            UNIQUE (project, key)
+        );
+        INSERT INTO issues_new (
+            id, project, key, title, body, acceptance, status, priority, assignee, parent_id,
+            source, source_ref, position, locked_by, locked_at, created_at, updated_at, closed_at,
+            source_state, created_by, updated_by, blocked_reason, blocked_at
+        )
+        SELECT
+            id, project, key, title, body, acceptance, status, priority, assignee, parent_id,
+            source, source_ref, position, locked_by, locked_at, created_at, updated_at, closed_at,
+            source_state, created_by, updated_by, blocked_reason, blocked_at
+        FROM issues;
+        DROP TABLE issues;
+        ALTER TABLE issues_new RENAME TO issues;
+        CREATE INDEX issues_project_status ON issues(project, status, position);
+        CREATE INDEX issues_parent ON issues(parent_id);
+
+        CREATE TABLE activity_new (
+            id       INTEGER PRIMARY KEY,
+            ts       TEXT NOT NULL,
+            project  TEXT,
+            task     TEXT,
+            kind     TEXT NOT NULL,
+            message  TEXT NOT NULL DEFAULT '',
+            data     TEXT NOT NULL DEFAULT '{}',
+            actor    TEXT
+        );
+        INSERT INTO activity_new (id, ts, project, task, kind, message, data, actor)
+        SELECT id, ts, project, task, kind, message, data, actor FROM activity;
+        DROP TABLE activity;
+        ALTER TABLE activity_new RENAME TO activity;
+        CREATE INDEX activity_ts ON activity(ts);
+        CREATE INDEX activity_project_ts ON activity(project, ts);
         `,
     },
 ];

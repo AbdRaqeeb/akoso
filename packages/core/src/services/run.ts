@@ -109,6 +109,8 @@ export async function runAgentSession(db: Database, s: AgentSessionInput): Promi
                 AKOSO_RUN_ID: String(s.run.id),
                 AKOSO_WORKTREE: s.cwd,
                 AKOSO_RUN_DIR: s.artifactDir,
+                AKOSO_ROLE: s.role,
+                AKOSO_AGENT: s.role,
                 ...s.env,
             },
             resumeSession: s.resumeSession,

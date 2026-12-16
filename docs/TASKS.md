@@ -22,10 +22,11 @@ Rules for every task:
 
 ## State when this was written
 
-- T1–T16 and T7b are done and on `main`: Phase 0 is complete and Phase 1 has started
-  (named agents files/table/pipeline/CLI/API/Agents tab + card-sheet picker).
-- Next are T17–T20 (Agent tools + MCP, threads that resume runs, costs, retention/prune/
-  backup) in order, starting with T17.
+- T1–T17 and T7b are done and on `main`: Phase 0 is complete; named agents and the
+  in-run agent tools (`issue new`, `comment`, `block`, `ask`), CLI tools, MCP server,
+  Claude `--mcp-config` and builder prompt mentions are in place.
+- Next are T18–T20 (threads that resume runs, costs, retention/prune/backup) in order,
+  starting with T18.
 
 ---
 
@@ -661,7 +662,7 @@ shows the same open, done and blocked tasks as aroom's dashboard.
 - CLI: `akoso agents [-p]` and `akoso agents show <name>`.
 - API and web: an agents page per project, and an agent picker on the card sheet.
 
-## T17. Agent tools (P1.2)
+## T17. Agent tools (P1.2) — DONE
 
 From inside a run (where `AKOSO_PROJECT`, `AKOSO_TASK` and `AKOSO_RUN_ID` are set), an agent can call:
 

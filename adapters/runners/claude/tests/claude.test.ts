@@ -1,4 +1,7 @@
 import { describe, expect, test } from 'bun:test';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import claude, { parseClaudeLine } from '../src';
 
 const line = (o: unknown) => JSON.stringify(o);
@@ -94,36 +97,55 @@ describe('claude stream-json', () => {
     });
 
     test('command line', () => {
-        const cmd = claude.command({
-            role: 'builder',
-            prompt: 'Do it',
-            cwd: '/w',
-            artifactDir: '/runs/1',
-            extraDirs: ['/repo'],
-            model: 'sonnet',
-            timeoutMs: 1000,
-            env: {},
-            resumeSession: 'abc',
-            project: 'p',
-            task: 'T-1',
-            runId: 1,
-        });
-        expect(cmd.bin).toBe('claude');
-        expect(cmd.args).toEqual([
-            '-p',
-            'Do it',
-            '--output-format',
-            'stream-json',
-            '--verbose',
-            '--dangerously-skip-permissions',
-            '--add-dir',
-            '/runs/1',
-            '--add-dir',
-            '/repo',
-            '--model',
-            'sonnet',
-            '--resume',
-            'abc',
-        ]);
+        const root = mkdtempSync(join(tmpdir(), 'akoso-claude-'));
+        try {
+            const artifactDir = join(root, 'run-1');
+            const cmd = claude.command({
+                role: 'builder',
+                prompt: 'Do it',
+                cwd: '/w',
+                artifactDir,
+                extraDirs: ['/repo'],
+                model: 'sonnet',
+                timeoutMs: 1000,
+                env: { AKOSO_PROJECT: 'p', AKOSO_TASK: 'T-1', AKOSO_RUN_ID: '1' },
+                resumeSession: 'abc',
+                project: 'p',
+                task: 'T-1',
+                runId: 1,
+            });
+            expect(cmd.bin).toBe('claude');
+            const configPath = join(artifactDir, 'akoso-mcp.json');
+            expect(cmd.args).toEqual([
+                '-p',
+                'Do it',
+                '--output-format',
+                'stream-json',
+                '--verbose',
+                '--dangerously-skip-permissions',
+                '--add-dir',
+                artifactDir,
+                '--add-dir',
+                '/repo',
+                '--model',
+                'sonnet',
+                '--resume',
+                'abc',
+                '--mcp-config',
+                configPath,
+            ]);
+            const config = JSON.parse(readFileSync(configPath, 'utf8')) as {
+                mcpServers: { akoso: { command: string; args: string[]; env: Record<string, string> } };
+            };
+            expect(config.mcpServers.akoso.command.length).toBeGreaterThan(0);
+            expect(config.mcpServers.akoso.args.at(-1)).toBe('mcp');
+            expect(config.mcpServers.akoso.env).toMatchObject({
+                AKOSO_PROJECT: 'p',
+                AKOSO_TASK: 'T-1',
+                AKOSO_RUN_ID: '1',
+            });
+        } finally {
+            rmSync(root, { recursive: true, force: true });
+        }
     });
 });

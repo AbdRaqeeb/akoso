@@ -11,6 +11,7 @@ import { newSessionService } from './sessions';
 
 export * from './access';
 export * from './agent';
+export * from './agent-tools';
 export * from './chat';
 export * from './conflict';
 export * from './diagnosis';

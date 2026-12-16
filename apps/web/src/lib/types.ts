@@ -73,6 +73,7 @@ export type RunState =
     | 'passed'
     | 'merged'
     | 'needs-human'
+    | 'waiting'
     | 'failed'
     | 'stopped';
 

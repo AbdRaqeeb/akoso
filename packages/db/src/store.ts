@@ -93,12 +93,17 @@ export function migrate(db: Database): number {
     }
     for (const migration of MIGRATIONS) {
         if (migration.version <= found) continue;
-        writeTx(db, () => {
-            // Another process may have applied it while we waited for the lock.
-            if (currentVersion(db) >= migration.version) return;
-            db.run(migration.sql);
-            db.run('INSERT INTO schema_version (version, applied_at) VALUES (?, ?)', [migration.version, nowIso()]);
-        });
+        if (migration.disableForeignKeys) db.run('PRAGMA foreign_keys = OFF');
+        try {
+            writeTx(db, () => {
+                // Another process may have applied it while we waited for the lock.
+                if (currentVersion(db) >= migration.version) return;
+                db.run(migration.sql);
+                db.run('INSERT INTO schema_version (version, applied_at) VALUES (?, ?)', [migration.version, nowIso()]);
+            });
+        } finally {
+            if (migration.disableForeignKeys) db.run('PRAGMA foreign_keys = ON');
+        }
     }
     return currentVersion(db);
 }

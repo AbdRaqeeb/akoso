@@ -110,7 +110,7 @@ export function runStateTone(state?: string): Tone {
     if (!state) return 'idle';
     if (['merged', 'passed'].includes(state)) return 'done';
     if (state === 'failed') return 'bad';
-    if (['needs-human', 'stalled', 'blocked'].includes(state)) return 'wait';
+    if (['needs-human', 'waiting', 'stalled', 'blocked'].includes(state)) return 'wait';
     if (state === 'merging') return 'merge';
     if (['queued', 'built', 'stopped'].includes(state)) return 'idle';
     return 'live';
@@ -129,6 +129,7 @@ export const RUN_STATE_LABEL: Record<string, string> = {
     passed: 'Ready to merge',
     merged: 'Merged',
     'needs-human': 'Needs you',
+    waiting: 'Waiting for a reply',
     failed: 'Failed',
     stopped: 'Stopped',
 };

@@ -38,6 +38,17 @@ Branch: \`${v.BRANCH}\` · base: \`${v.BASE}\` at \`${v.BASE_SHA}\`
 
 Implement the task exactly as described. Write or update tests for the new behaviour, including failure paths. While iterating, run only the narrow tests for the files you touch; run the full checks once before you finish. Commit in the project's style with the task id.
 
+## Akoso tools
+
+\`AKOSO_PROJECT\`, \`AKOSO_TASK\` and \`AKOSO_RUN_ID\` are set in this run, so you can talk to Akoso:
+
+- \`akoso agent issue new "title" --body "..." --label bug --blocks T-5\` — file a follow-up issue instead of doing out-of-scope work now (it is blocked by any \`--blocks\` key).
+- \`akoso agent comment "text"\` — post a note on this task's thread.
+- \`akoso agent block KEY\` — mark this task blocked by another issue.
+- \`akoso agent ask "question"\` — ask a person a blocking question; this posts it and pauses the run until they reply.
+
+Use \`comment\` for useful decisions or progress, \`issue new\` for follow-ups, and \`ask\` when a person must decide something. The same tools are available as MCP tools (\`issue_new\`, \`comment\`, \`block\`, \`ask\`) when the runner has the Akoso MCP server configured.
+
 ## Rules
 
 - You may edit only: ${v.ALLOW}
@@ -46,7 +57,7 @@ Implement the task exactly as described. Write or update tests for the new behav
 - Use the project's package manager and conventions. Do not install new dependencies unless the task requires it.
 - Do not push, do not open a PR, do not merge.
 - Keep unrelated changes out. One concern per commit. Do not gold-plate: implement the acceptance criteria, tests and checks, then stop. Skip unrelated refactors and extra polish.
-- If a decision is genuinely blocking, write the question to \`${v.NOTES}\` and stop with a clear explanation. Otherwise choose the smallest reasonable option and keep going.
+- If a decision is genuinely blocking, ask a person with \`akoso agent ask "…"\` (or write the question to \`${v.NOTES}\`) and stop with a clear explanation. Otherwise choose the smallest reasonable option and keep going.
 
 ${v.RESEARCH_SECTION}
 
