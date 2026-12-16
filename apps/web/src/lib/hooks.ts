@@ -33,6 +33,8 @@ export const keys = {
     runFile: (id: number, name: string) => ['run-file', id, name] as const,
     problems: (project?: string) => (project ? (['problems', project] as const) : (['problems'] as const)),
     problem: (id: string) => ['problem', id] as const,
+    conflicts: (project: string, key: string) => ['conflicts', project, key] as const,
+    conflictFile: (project: string, key: string, path: string) => ['conflict-file', project, key, path] as const,
 };
 
 export const useSetupStatus = () =>
@@ -212,6 +214,28 @@ export const useProblem = (id: string | undefined, enabled = true) =>
         queryKey: keys.problem(id ?? ''),
         queryFn: () => api.problem(id as string),
         enabled: Boolean(id) && enabled,
+        retry: false,
+    });
+
+export const useConflictStatus = (project: string | undefined, key: string | undefined, enabled = true) =>
+    useQuery({
+        queryKey: keys.conflicts(project ?? '', key ?? ''),
+        queryFn: () => api.conflictStatus(project as string, key as string),
+        enabled: Boolean(project && key) && enabled,
+        retry: false,
+        refetchInterval: 4000,
+    });
+
+export const useConflictFile = (
+    project: string | undefined,
+    key: string | undefined,
+    path: string | undefined,
+    enabled = true
+) =>
+    useQuery({
+        queryKey: keys.conflictFile(project ?? '', key ?? '', path ?? ''),
+        queryFn: () => api.conflictFile(project as string, key as string, path as string),
+        enabled: Boolean(project && key && path) && enabled,
         retry: false,
     });
 

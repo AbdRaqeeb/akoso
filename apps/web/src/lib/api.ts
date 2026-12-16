@@ -2,6 +2,9 @@ import type {
     ActivityEvent,
     ApiKeySummary,
     Comment,
+    ConflictFileDetail,
+    ConflictResolution,
+    ConflictStatus,
     CreatedApiKey,
     CreatedInvite,
     GitState,
@@ -84,6 +87,8 @@ async function signIn(email: string, password: string): Promise<void> {
 
 const enc = encodeURIComponent;
 const issuePath = (project: string, key: string) => `/api/projects/${enc(project)}/issues/${enc(key)}`;
+const conflictsPath = (project: string, key: string) => `${issuePath(project, key)}/conflicts`;
+const encodeFilePath = (path: string) => path.split('/').map(enc).join('/');
 
 export const api = {
     setupStatus: () => request<SetupStatus>('GET', '/api/setup'),
@@ -148,6 +153,21 @@ export const api = {
             ...(note === undefined ? {} : { note }),
             ...(message === undefined ? {} : { message }),
         }),
+    conflictStatus: (project: string, key: string) => request<ConflictStatus>('GET', conflictsPath(project, key)),
+    conflictFile: (project: string, key: string, path: string) =>
+        request<ConflictFileDetail>('GET', `${conflictsPath(project, key)}/files/${encodeFilePath(path)}`),
+    resolveConflict: (
+        project: string,
+        key: string,
+        path: string,
+        input: { resolution: ConflictResolution; content?: string }
+    ) => request<ConflictStatus>('PUT', `${conflictsPath(project, key)}/files/${encodeFilePath(path)}`, input),
+    startConflict: (project: string, key: string) =>
+        request<ConflictStatus>('POST', `${conflictsPath(project, key)}/start`),
+    finishConflict: (project: string, key: string, input?: { message?: string; next?: 'merge' | 'verify' }) =>
+        request<ConflictStatus>('POST', `${conflictsPath(project, key)}/finish`, input),
+    abortConflict: (project: string, key: string) =>
+        request<ConflictStatus>('POST', `${conflictsPath(project, key)}/abort`),
     runs: (project?: string, task?: string) => {
         const params = new URLSearchParams();
         if (project) params.set('project', project);

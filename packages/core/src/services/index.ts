@@ -6,6 +6,7 @@ import { newIssueService } from './issue';
 import { newRunService } from './run';
 
 export * from './access';
+export * from './conflict';
 export * from './diagnosis';
 export * from './issue';
 export * from './pipeline';

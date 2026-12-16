@@ -1,6 +1,7 @@
 export * from './activity';
 export * from './auth';
 export * from './changes';
+export * from './conflicts';
 export * from './git';
 export * from './issues';
 export * from './members';

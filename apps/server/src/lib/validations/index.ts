@@ -53,6 +53,28 @@ export const problemActionSchema = z.object({
     message: z.string().optional(),
 });
 
+export const conflictActionSchema = z.object({
+    action: z.enum(['start', 'finish', 'abort']),
+    message: z.string().optional(),
+    next: z.enum(['merge', 'verify']).optional(),
+});
+
+export const conflictFinishSchema = z.object({
+    message: z.string().optional(),
+    next: z.enum(['merge', 'verify']).optional(),
+});
+
+export const conflictFileSchema = z
+    .object({
+        resolution: z.enum(['ours', 'theirs', 'content', 'delete']).optional(),
+        mode: z.enum(['ours', 'theirs', 'content', 'delete']).optional(),
+        content: z.string().optional(),
+    })
+    .refine((value) => value.resolution !== undefined || value.mode !== undefined, {
+        message: 'resolution is required',
+        path: ['resolution'],
+    });
+
 export const settingsPatchSchema = z.object({
     autopilot: z.boolean().optional(),
     auto_merge: z.boolean().optional(),

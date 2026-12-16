@@ -22,13 +22,13 @@ Rules for every task:
 
 ## State when this was written
 
-- T1–T10 and T7b are done and on `main` (including better-auth users/workspaces/API keys,
-  per-project roles and access checks, CLI user/access/key commands and web
-  login/setup/invite/reset, Members tab, admin Users/API keys settings, and the full
-  "needs you" diagnosis API/inbox).
-- P0.13 was ticked too early and is unticked again: the conflict resolver, preview,
-  chat and external sessions are still missing (T11–T14).
-- Next are T11–T40 in order, starting with T11 (conflict resolver).
+- T1–T11 and T7b are done and on `main` (including better-auth users/workspaces/API keys,
+  per-project roles/access, CLI user/access/key commands, web login/setup/invite/reset,
+  Members tab, Users/API keys settings, needs-you diagnosis API/inbox, and the
+  worktree conflict resolver API/page).
+- P0.13 was ticked too early and is unticked again: live preview, project chat and
+  external sessions are still missing (T12–T14).
+- Next are T12–T40 in order, starting with T12 (live preview).
 
 ---
 
@@ -553,7 +553,7 @@ Port `aroom/agentroom/diagnose.py` (read all of it) to `packages/core/src/servic
 
 Tests: one per kind, each built from a real failing run made with the mock runner.
 
-## T11. Conflict resolver (P0.13)
+## T11. Conflict resolver (P0.13) — DONE
 
 Port `aroom/agentroom/conflicts.py`. Everything happens in the task's own worktree,
 never in the main checkout. The steps:

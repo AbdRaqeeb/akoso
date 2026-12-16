@@ -336,3 +336,40 @@ export interface ProblemDetail extends Problem {
     sections: ProblemSection[];
     labels: Record<string, string>;
 }
+
+export type ConflictResolution = 'ours' | 'theirs' | 'content' | 'delete';
+
+export interface ConflictStatusFile {
+    path: string;
+    markers: number;
+    resolved: boolean;
+}
+
+export interface ConflictStatus {
+    project: string;
+    task: string;
+    base: string;
+    branch: string | null;
+    worktree: string;
+    merging: boolean;
+    files: ConflictStatusFile[];
+    resolved: string[];
+    predicted: string[];
+    dirty: string;
+    base_dirty: boolean;
+    finished?: boolean;
+    clean?: boolean;
+    commit?: string | null;
+    next?: 'merge' | 'verify';
+}
+
+export interface ConflictFileDetail {
+    path: string;
+    ours: string | null;
+    theirs: string | null;
+    ancestor: string | null;
+    working: string | null;
+    markers: number;
+    binary: boolean;
+    too_big: boolean;
+}

@@ -142,6 +142,7 @@ export function createApplication(opts: ApplicationOptions): Server {
     httpServices.projectsHttpService(server).registerProjectRoutes(router);
     httpServices.membersHttpService(server).registerMemberRoutes(router);
     httpServices.issuesHttpService(server).registerIssueRoutes(router);
+    httpServices.conflictsHttpService(server).registerConflictRoutes(router);
     httpServices.problemsHttpService(server).registerProblemRoutes(router);
     httpServices.runsHttpService(server).registerRunRoutes(router);
     httpServices.activityHttpService(server).registerActivityRoutes(router);
