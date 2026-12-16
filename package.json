@@ -3,7 +3,7 @@
     "version": "1.0.0",
     "private": true,
     "type": "module",
-    "description": "Al\u00e1k\u00f2\u00f3so: a coordinator for teams of coding agents across many git repos",
+    "description": "Akoso: a coordinator for teams of coding agents across many git repos",
     "workspaces": [
         "apps/*",
         "packages/*",
@@ -19,7 +19,9 @@
         "check": "bun run lint && bun run typecheck && bun run test",
         "build": "bun run build:web && bun scripts/copy-web.ts && bun build apps/cli/src/main.ts --compile --outfile dist/akoso --asset dist/web",
         "build:web": "cd apps/web && bunx vite build",
-        "dev:web": "cd apps/web && bunx vite"
+        "dev:web": "cd apps/web && bunx vite",
+        "docs": "cd apps/docs && bun run start",
+        "docs:build": "cd apps/docs && bun run build"
     },
     "devDependencies": {
         "@biomejs/biome": "^2.6.11",

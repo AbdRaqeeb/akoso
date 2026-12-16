@@ -1,0 +1,29 @@
+{
+    "name": "@akoso/docs",
+    "version": "1.0.0",
+    "private": true,
+    "scripts": {
+        "start": "docusaurus start --port 4700",
+        "build": "docusaurus build",
+        "serve": "docusaurus serve --port 4700",
+        "clear": "docusaurus clear",
+        "seed": "bash scripts/seed-demo.sh",
+        "screenshots": "bun scripts/screenshots.ts"
+    },
+    "dependencies": {
+        "@docusaurus/core": "3.10.2",
+        "@docusaurus/plugin-content-docs": "3.10.2",
+        "@docusaurus/preset-classic": "3.10.2",
+        "@mdx-js/react": "^3.1.1",
+        "clsx": "^2.1.1",
+        "prism-react-renderer": "^2.4.1",
+        "react": "^19.3.1",
+        "react-dom": "^19.3.1"
+    },
+    "devDependencies": {
+        "@docusaurus/module-type-aliases": "3.10.2",
+        "@docusaurus/tsconfig": "3.10.2",
+        "@docusaurus/types": "3.10.2",
+        "playwright-core": "^1.66.0"
+    }
+}

@@ -1,0 +1,33 @@
+:root {
+    --ifm-color-primary: #1f4fb8;
+    --ifm-color-primary-dark: #1c47a6;
+    --ifm-color-primary-darker: #1a439c;
+    --ifm-color-primary-darkest: #153781;
+    --ifm-color-primary-light: #2257ca;
+    --ifm-color-primary-lighter: #245bd4;
+    --ifm-color-primary-lightest: #3a6edc;
+    --ifm-code-font-size: 92%;
+    --ifm-font-family-base: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+
+[data-theme="dark"] {
+    --ifm-color-primary: #7ea2f0;
+    --ifm-color-primary-dark: #6390ed;
+    --ifm-color-primary-darker: #5587eb;
+    --ifm-color-primary-darkest: #2c69e5;
+    --ifm-color-primary-light: #99b4f3;
+    --ifm-color-primary-lighter: #a7bef5;
+    --ifm-color-primary-lightest: #cfdcf9;
+}
+
+/* Dashboard screenshots: a soft frame so white pages don't melt into the doc. */
+.markdown img[src*="/screens/"] {
+    border: 1px solid var(--ifm-color-emphasis-300);
+    border-radius: 10px;
+    box-shadow: 0 6px 24px rgb(0 0 0 / 8%);
+    margin: 0.5rem 0 1rem;
+}
+
+.markdown img[src*="/screens/mobile-"] {
+    max-width: 320px;
+}

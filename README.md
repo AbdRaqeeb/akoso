@@ -191,6 +191,20 @@ docs/                  architecture, porting map, cutover, roadmap, cloud notes
 
 ## Docs
 
+The user guide, a page-by-page tour of the dashboard, the runbook and the CLI
+reference are a Docusaurus site in `apps/docs`:
+
+```bash
+bun run docs          # http://localhost:4700
+bun run docs:build    # static site in apps/docs/build
+```
+
+Screenshots come from a throwaway demo install, never your own data:
+`apps/docs/scripts/seed-demo.sh <dir>`, start `akoso ui --port 4600` with its
+`env.sh`, then `bun apps/docs/scripts/screenshots.ts`.
+
+Design notes:
+
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — layers, services, storage,
   auth, plugins, MCP, telemetry and release builds.
 - [docs/PORTING.md](docs/PORTING.md) — aroom module map, behaviour that must
