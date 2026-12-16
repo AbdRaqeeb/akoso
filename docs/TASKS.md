@@ -22,15 +22,13 @@ Rules for every task:
 
 ## State when this was written
 
-- T1–T8b and T7b are done and on `main` (P0.12 scheduler and supervisor, runs API,
-  dashboard pages, install, base-api-hono server layout, pino logging). 157 tests pass
-  on macOS; the two remaining Windows failures are fixed (process-tree kill and supervisor
-  shutdown).
+- T1–T9 and T7b are done and on `main` (P0.12 scheduler and supervisor, runs API,
+  dashboard pages, install, base-api-hono server layout, pino logging, package
+  repositories/services/types layout and `appError`/`isAppError` error codes).
 - P0.13 was ticked too early and is unticked again: the conflict resolver, preview,
   chat, external sessions and the full "needs you" diagnosis are still missing (T10–T14).
-- T9 (package architecture, no behaviour change) is partly done; finish it before T9b.
-- Start at T9, then T9b (users, login and per-project access with better-auth), then
-  T10–T40 in order.
+- Next is T9b (users, login and per-project access with better-auth), then T10–T40 in
+  order.
 
 ---
 
@@ -360,7 +358,7 @@ Accept:
   project/task fields
 - `<state>/logs/supervise.log` exists
 
-## T9. Package architecture (no behaviour change)
+## T9. Package architecture (no behaviour change) — DONE
 
 - `packages/shared/src/errors.ts` with `appError`/`isAppError`. Replace every
   `class … extends Error` (IssueError, PipelineError, ConfigError, MissingBashError,

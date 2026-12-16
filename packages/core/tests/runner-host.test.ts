@@ -6,7 +6,7 @@ import { type CliRunner, defineCliRunner, type RunnerEvent, type RunRequest } fr
 import { type Database, openDb } from '@akoso/db';
 import claude from '@akoso/runner-claude';
 import { nowIso } from '@akoso/shared';
-import { classifyOutput, Runs, readEvents, runAgentSession, startRun } from '../src';
+import { classifyOutput, newRunRepository, readEvents, runAgentSession, startRun } from '../src';
 
 let dir: string;
 beforeEach(() => {
@@ -138,7 +138,7 @@ describe('agent sessions', () => {
     afterEach(() => db.close());
 
     test('events on disk, cost recorded, run summary kept', async () => {
-        const runs = new Runs(db);
+        const runs = newRunRepository({ DB: db });
         const run = runs.create({ project: 'p', task: 'T-1', state: 'building', artifactDir: join(dir, 'run') });
         const seen: string[] = [];
         const result = await runAgentSession(db, {

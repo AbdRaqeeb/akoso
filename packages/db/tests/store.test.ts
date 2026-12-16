@@ -2,18 +2,8 @@ import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { nowIso } from '@akoso/shared';
-import {
-    currentVersion,
-    dbInfo,
-    MIGRATIONS,
-    migrate,
-    openDb,
-    SCHEMA_VERSION,
-    SchemaTooNewError,
-    withDb,
-    writeTx,
-} from '../src';
+import { isAppError, nowIso } from '@akoso/shared';
+import { currentVersion, dbInfo, MIGRATIONS, migrate, openDb, SCHEMA_VERSION, withDb, writeTx } from '../src';
 
 let dir: string;
 let path: string;
@@ -109,7 +99,12 @@ describe('store', () => {
 
     test('refuses a database from a newer version', () => {
         withDb((db) => db.run("INSERT INTO schema_version VALUES (?, 'x')", [SCHEMA_VERSION + 1]), path);
-        expect(() => openDb(path)).toThrow(SchemaTooNewError);
+        try {
+            openDb(path);
+            throw new Error('expected openDb to refuse');
+        } catch (error) {
+            expect(isAppError(error, 'db/schema-too-new')).toBe(true);
+        }
         expect(dbInfo(path).error).toContain('newer');
     });
 

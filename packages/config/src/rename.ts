@@ -7,7 +7,7 @@ import { dirname, join } from 'node:path';
 import { type Database, writeTx } from '@akoso/db';
 import { dataDir, nowIso } from '@akoso/shared';
 import { commitConfig, loadProject, setConfigKey } from './project';
-import { ConfigError, getProject, type ProjectRow } from './registry';
+import { configError, getProject, type ProjectRow } from './registry';
 
 const NAME = /^[A-Za-z0-9._-]+$/;
 
@@ -33,24 +33,24 @@ export interface RenameResult {
  * worktree, because both hold paths under the old name.
  */
 export function renameProject(db: Database, from: string, to: string): RenameResult {
-    if (!NAME.test(to)) throw new ConfigError(`invalid project name "${to}": use letters, digits, . _ -`);
+    if (!NAME.test(to)) throw configError(`invalid project name "${to}": use letters, digits, . _ -`);
     const current = getProject(db, from);
-    if (!current) throw new ConfigError(`no project called "${from}"`);
+    if (!current) throw configError(`no project called "${from}"`);
     if (from === to) return { project: current, configCommitted: false };
-    if (getProject(db, to)) throw new ConfigError(`a project called "${to}" already exists`);
+    if (getProject(db, to)) throw configError(`a project called "${to}" already exists`);
 
     const unfinished = db.query('SELECT task FROM runs WHERE project = ? AND finished_at IS NULL').all(from) as {
         task: string;
     }[];
     if (unfinished.length) {
         const tasks = [...new Set(unfinished.map((r) => r.task))].join(', ');
-        throw new ConfigError(`${from} has unfinished runs (${tasks}); let them finish or stop them first`);
+        throw configError(`${from} has unfinished runs (${tasks}); let them finish or stop them first`);
     }
 
     const config = current.mode === 'managed' && existsSync(current.path) ? loadProject(current.path) : undefined;
     const oldWorktrees = config?.worktree_root ?? join(dataDir(), 'worktrees', from);
     if (!isEmptyDir(oldWorktrees)) {
-        throw new ConfigError(
+        throw configError(
             `${from} still has task worktrees in ${oldWorktrees}; merge or clean those tasks first (akoso clean <task>)`
         );
     }
@@ -71,7 +71,7 @@ export function renameProject(db: Database, from: string, to: string): RenameRes
     });
 
     if (existsSync(oldRuns)) {
-        if (existsSync(newRuns)) throw new ConfigError(`${newRuns} already exists; move it aside and retry`);
+        if (existsSync(newRuns)) throw configError(`${newRuns} already exists; move it aside and retry`);
         mkdirSync(dirname(newRuns), { recursive: true });
         renameSync(oldRuns, newRuns);
     }

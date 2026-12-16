@@ -2,31 +2,63 @@
  * A push-based async queue: adapters `push` events as they happen and the
  * caller reads them with `for await`. Handy for writing `start()`.
  */
-export class EventChannel<T> implements AsyncIterable<T> {
-    private items: T[] = [];
-    private waiters: ((r: IteratorResult<T>) => void)[] = [];
-    private closed = false;
 
-    push(item: T): void {
-        if (this.closed) return;
-        const waiter = this.waiters.shift();
-        if (waiter) waiter({ value: item, done: false });
-        else this.items.push(item);
+export interface EventChannel<T> extends AsyncIterable<T> {
+    push(item: T): void;
+    end(): void;
+    fail(error: unknown): void;
+    [Symbol.asyncIterator](): AsyncIterator<T>;
+}
+
+interface Waiter<T> {
+    resolve: (result: IteratorResult<T>) => void;
+    reject: (error: unknown) => void;
+}
+
+export function newEventChannel<T>(): EventChannel<T> {
+    const items: T[] = [];
+    const waiters: Waiter<T>[] = [];
+    let closed = false;
+    let failed = false;
+    let failure: unknown;
+
+    function push(item: T): void {
+        if (closed) return;
+        const waiter = waiters.shift();
+        if (waiter) waiter.resolve({ value: item, done: false });
+        else items.push(item);
     }
 
-    close(): void {
-        this.closed = true;
-        for (const waiter of this.waiters.splice(0)) waiter({ value: undefined, done: true });
+    function end(): void {
+        if (closed) return;
+        closed = true;
+        for (const waiter of waiters.splice(0)) waiter.resolve({ value: undefined, done: true });
     }
 
-    [Symbol.asyncIterator](): AsyncIterator<T> {
+    function fail(error: unknown): void {
+        if (closed) return;
+        failed = true;
+        failure = error;
+        closed = true;
+        items.length = 0;
+        for (const waiter of waiters.splice(0)) waiter.reject(error);
+    }
+
+    function asyncIterator(): AsyncIterator<T> {
         return {
             next: () => {
-                const item = this.items.shift();
-                if (item !== undefined) return Promise.resolve({ value: item, done: false });
-                if (this.closed) return Promise.resolve({ value: undefined, done: true });
-                return new Promise((resolve) => this.waiters.push(resolve));
+                if (failed) return Promise.reject(failure);
+                if (items.length > 0) return Promise.resolve({ value: items.shift() as T, done: false });
+                if (closed) return Promise.resolve({ value: undefined, done: true });
+                return new Promise<IteratorResult<T>>((resolve, reject) => waiters.push({ resolve, reject }));
             },
         };
     }
+
+    return {
+        push,
+        end,
+        fail,
+        [Symbol.asyncIterator]: asyncIterator,
+    };
 }

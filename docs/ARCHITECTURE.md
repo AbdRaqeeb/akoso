@@ -20,6 +20,56 @@ them be published as separate packages, and means core can change without
 breaking them. The SDKs carry an API version (`ADAPTER_API_VERSION`,
 `PLUGIN_API_VERSION`); a plugin built for a newer API is refused with a clear message.
 
+
+## Core layers
+
+`packages/core` is split into plain factories; there are no classes outside
+`apps/web`. State lives in a closure, and each factory returns an object typed
+by an interface in `packages/core/src/types/`.
+
+- `repositories/` — SQL only, one module per table group:
+  `issue` (issues, labels, deps), `run`, `cost`, `comment` and `activity`. Each
+  takes `{ DB }` (the bun:sqlite `Database`) and exposes CRUD/query methods with
+  no business rules. `createRepositories(DB)` builds all of them.
+- `services/` — rules and workflows, composed over repositories and shared
+  dependencies. `issue` and `run` add events, comments, workflow helpers and
+  run-agent sessions; `sync` imports a task source into issues; `pipeline`
+  runs a task (worktree → builder → checks → verifier → merge) with
+  `newRunControl(ctx, run)`; `scheduler` exposes `newScheduler(load, opts)`
+  returning `{ tick, run, stop, shutdown }`; `supervisor` exposes
+  `newSupervisor(...)`. `createServices(repo, deps)` builds the common services.
+- `types/` — entities, create/update/filter shapes, repository/service
+  interfaces, and `errors.ts` helpers (`pipelineError`, `pipelineErrorKind`).
+
+Supporting factories:
+
+- `newRegistry()` builds the adapter/plugin registry and its `EventBus`;
+  `newEventBus()` builds the event bus.
+- `newIssueRepository({ DB })` / `newIssueService(repo, deps)` (or
+  `newIssueServiceFromDb({ DB, bus })`) replace the old `Issues` class;
+  `newRunRepository({ DB })` / `newRunService(repo)` replace `Runs`.
+- The server mounts routes over these services (`createApplication`), and the
+  CLI builds them per command.
+
+## Errors
+
+Errors are plain `Error`s carrying a stable `code`, made with
+`appError(code, message, extra?)` from `packages/shared/src/errors.ts` and
+checked with `isAppError(error, code?)`. There are no error subclasses.
+Codes: `issue/not-found`, `issue/invalid`, `issue/conflict`,
+`pipeline/failed` (with `extra.kind`), `config/invalid`, `git/failed`,
+`db/schema-too-new`, `shell/missing-bash` and `cli/usage`. The server maps
+codes to HTTP status in one place (`apps/server/src/lib/response.ts`):
+`*/not-found` → 404, `*/conflict` → 409, `*/invalid` → 400, `*/unauthorized`
+→ 401, anything else → 500.
+
+## Adapter SDK
+
+`packages/adapter-sdk` keeps `defineCliRunner`, `defineRunner` and
+`defineSource` unchanged. `newEventChannel<T>()` returns a push-based async
+queue `{ push, end, fail, [Symbol.asyncIterator] }`, used by the runner host
+and custom runners to stream `RunnerEvent`s.
+
 ## Storage
 
 One SQLite database per install (`~/.local/share/akoso/akoso.db`,

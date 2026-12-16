@@ -5,7 +5,7 @@ import { loadSettings } from '@akoso/config';
 import { clearToken, isLoopback, loadToken, newToken, startServer, tokenFile } from '@akoso/server';
 import { setProcessTitle } from '@akoso/shared';
 import pkg from '../../../../package.json';
-import { builtins, UsageError } from '../context';
+import { builtins, usageError } from '../context';
 import { output } from '../output';
 
 /**
@@ -30,7 +30,7 @@ export async function ui(argv: string[]): Promise<number> {
     const settings = loadSettings();
     const host = values.host ?? settings.ui.host;
     const port = Number(values.port ?? settings.ui.port);
-    if (!Number.isInteger(port) || port < 0 || port > 65535) throw new UsageError(`not a port: ${values.port}`);
+    if (!Number.isInteger(port) || port < 0 || port > 65535) throw usageError(`not a port: ${values.port}`);
     if (!isLoopback(host) && !loadToken()) {
         newToken();
         output.log(`Other devices can reach this address, so it needs a sign-in token.`);

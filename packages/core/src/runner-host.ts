@@ -17,8 +17,8 @@ import {
     addUsage,
     type CliRunner,
     type ErrorKind,
-    EventChannel,
     emptyUsage,
+    newEventChannel,
     type RunnerAdapter,
     type RunnerEvent,
     type RunnerHandle,
@@ -26,7 +26,7 @@ import {
     type RunResult,
     type Usage,
 } from '@akoso/adapter-sdk';
-import { bashCommand, MissingBashError, stream } from '@akoso/shared';
+import { bashCommand, isAppError, stream } from '@akoso/shared';
 
 export interface HostOptions {
     /** The project's env script (relative to cwd), sourced before the agent starts. */
@@ -75,7 +75,7 @@ export function startRun(adapter: RunnerAdapter, req: RunRequest, opts: HostOpti
 }
 
 function startCli(adapter: CliRunner, req: RunRequest, opts: HostOptions): RunnerHandle {
-    const channel = new EventChannel<RunnerEvent>();
+    const channel = newEventChannel<RunnerEvent>();
     mkdirSync(req.artifactDir, { recursive: true });
     const logPath = join(req.artifactDir, `${req.role}.log`);
     const state: Record<string, unknown> = {};
@@ -124,7 +124,7 @@ function startCli(adapter: CliRunner, req: RunRequest, opts: HostOptions): Runne
 
     const failed = (kind: ErrorKind, message: string, exitCode = 127): RunResult => {
         channel.push({ type: 'error', kind, message });
-        channel.close();
+        channel.end();
         return { ok: false, exitCode, finalText: '', usage, error: { kind, message } };
     };
 
@@ -135,8 +135,9 @@ function startCli(adapter: CliRunner, req: RunRequest, opts: HostOptions): Runne
         extraEnv = built.env ?? {};
         cmd = bashCommand([built.bin, ...built.args], { envScript: opts.envScript, cwd: req.cwd, login: opts.login });
     } catch (error) {
-        const message =
-            error instanceof MissingBashError ? error.message : `could not start ${adapter.id}: ${String(error)}`;
+        const message = isAppError(error, 'shell/missing-bash')
+            ? error.message
+            : `could not start ${adapter.id}: ${String(error)}`;
         return { events: channel, result: Promise.resolve(failed('other', message)), stop() {} };
     }
 
@@ -168,7 +169,7 @@ function startCli(adapter: CliRunner, req: RunRequest, opts: HostOptions): Runne
                 };
         }
         if (error && error !== reported) channel.push({ type: 'error', ...error });
-        channel.close();
+        channel.end();
         return {
             ok: code === 0 && !error,
             exitCode: timedOut || stopped ? -9 : code,

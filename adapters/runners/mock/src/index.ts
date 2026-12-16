@@ -13,8 +13,8 @@ import { appendFileSync, mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import {
     defineRunner,
-    EventChannel,
     emptyUsage,
+    newEventChannel,
     type RunnerEvent,
     type RunRequest,
     type RunResult,
@@ -82,7 +82,7 @@ export default defineRunner({
     checkEnv: async () => ({ ok: true, location: 'built in', problems: [] }),
     listModels: async () => [{ id: 'mock', label: 'Mock' }],
     start(req) {
-        const events = new EventChannel<RunnerEvent>();
+        const events = newEventChannel<RunnerEvent>();
         let stopped = false;
         const result = work(
             req,
@@ -100,7 +100,7 @@ export default defineRunner({
                     error: { kind: 'other', message },
                 };
             })
-            .finally(() => events.close());
+            .finally(() => events.end());
         return {
             events,
             result,

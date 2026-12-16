@@ -1,13 +1,8 @@
-import { type RunResult, run, runSync } from '@akoso/shared';
+import { appError, type RunResult, run, runSync } from '@akoso/shared';
 
-export class GitError extends Error {
-    constructor(
-        message: string,
-        readonly result?: RunResult
-    ) {
-        super(message);
-        this.name = 'GitError';
-    }
+/** A git command that failed; `extra.result` carries the raw result when known. */
+export function gitError(message: string, result?: RunResult) {
+    return appError('git/failed', message, result ? { result } : undefined);
 }
 
 /** Never prompt for credentials: a background push must fail, not hang. */
@@ -21,10 +16,10 @@ export function git(repo: string, ...args: string[]): RunResult {
     return runSync(['git', '-C', repo, ...args]);
 }
 
-/** Run git and throw GitError on a nonzero exit. Returns trimmed stdout. */
+/** Run git and throw a git/failed appError on a nonzero exit. Returns trimmed stdout. */
 export function gitOk(repo: string, ...args: string[]): string {
     const result = git(repo, ...args);
-    if (result.code !== 0) throw new GitError(describe(args, result), result);
+    if (result.code !== 0) throw gitError(describe(args, result), result);
     return result.stdout.trim();
 }
 

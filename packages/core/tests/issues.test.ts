@@ -4,12 +4,12 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { type Database, openDb } from '@akoso/db';
 import { nowIso } from '@akoso/shared';
-import { EventBus, Issues, lockIsStale, lockOwner } from '../src';
+import { type IssueService, lockIsStale, lockOwner, newEventBus, newIssueServiceFromDb } from '../src';
 
 let dir: string;
 let dbPath: string;
 let db: Database;
-let issues: Issues;
+let issues: IssueService;
 let events: string[];
 
 beforeEach(() => {
@@ -18,7 +18,7 @@ beforeEach(() => {
     db = openDb(dbPath);
     const now = nowIso();
     db.run("INSERT INTO projects (name, path, created_at, updated_at) VALUES ('p', '/p', ?, ?)", [now, now]);
-    const bus = new EventBus();
+    const bus = newEventBus();
     events = [];
     bus.on('issue.created', (e) => {
         events.push(`created ${e.key}`);
@@ -29,14 +29,14 @@ beforeEach(() => {
     bus.on('issue.commented', (e) => {
         events.push(`comment ${e.key}`);
     });
-    issues = new Issues(db, bus);
+    issues = newIssueServiceFromDb({ DB: db, bus });
 });
 afterEach(() => {
     db.close();
     rmSync(dir, { recursive: true, force: true });
 });
 
-const add = (title: string, extra: Partial<Parameters<Issues['create']>[0]> = {}) =>
+const add = (title: string, extra: Partial<Parameters<IssueService['create']>[0]> = {}) =>
     issues.create({ project: 'p', title, ...extra });
 
 describe('create and read', () => {

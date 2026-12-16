@@ -1,12 +1,16 @@
-/** Issue service: the repository plus events on the bus. */
+/** Issue service: the repository plus comments, source state and events on the bus. */
 
-import type { EventBus } from '../events';
+import { appError } from '@akoso/shared';
+import { newCommentRepository } from '../repositories/comment';
 import { newIssueRepository } from '../repositories/issue';
+import type { Comment } from '../types/comment';
+import type { EventBus } from '../types/events';
 import type { IssueService, IssueStore } from '../types/issue';
 import type { Repository } from '../types/repository';
 
-export function newIssueService(repo: Repository, deps: { bus?: EventBus }): IssueService {
+export function newIssueService(repo: Repository, deps: { bus?: EventBus } = {}): IssueService {
     const issues = repo.issue;
+    const commentsRepo = repo.comment;
     const bus = deps.bus;
 
     function emit(event: Parameters<EventBus['emit']>[0]): void {
@@ -59,10 +63,17 @@ export function newIssueService(repo: Repository, deps: { bus?: EventBus }): Iss
         return after;
     }
 
-    function comment(project: string, key: string, input: Parameters<IssueService['comment']>[2]) {
-        const made = issues.comment(project, key, input);
+    function comment(project: string, key: string, input: Parameters<IssueService['comment']>[2]): Comment {
+        const body = input.body.trim();
+        if (!body) throw appError('issue/invalid', 'a comment needs text');
+        const issue = issues.require(project, key);
+        const made = commentsRepo.create(issue.id, { ...input, body });
         emit({ type: 'issue.commented', project, key, author: made.author, body: made.body });
         return made;
+    }
+
+    function comments(project: string, key: string): Comment[] {
+        return commentsRepo.listByIssue(issues.require(project, key).id);
     }
 
     return {
@@ -76,7 +87,8 @@ export function newIssueService(repo: Repository, deps: { bus?: EventBus }): Iss
         counts: issues.counts,
         addBlocker: issues.addBlocker,
         removeBlocker: issues.removeBlocker,
-        comments: issues.comments,
+        sourceStates: issues.sourceStates,
+        setSourceState: issues.setSourceState,
         release: issues.release,
         create,
         update,
@@ -84,10 +96,17 @@ export function newIssueService(repo: Repository, deps: { bus?: EventBus }): Iss
         checkout,
         claimNext,
         comment,
+        comments,
     };
 }
 
 /** Build an issue service directly from a DB handle (used before createRepositories). */
 export function newIssueServiceFromDb({ DB, bus }: IssueStore & { bus?: EventBus }): IssueService {
-    return newIssueService({ issue: newIssueRepository({ DB }) } as Repository, { bus });
+    return newIssueService(
+        {
+            issue: newIssueRepository({ DB }),
+            comment: newCommentRepository({ DB }),
+        } as Repository,
+        { bus }
+    );
 }

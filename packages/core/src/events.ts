@@ -1,43 +1,35 @@
+/** In-process event bus: a failing handler is reported and never stops the others. */
+
 import type { AkosoEvent, EventOf, EventType } from '@akoso/plugin-sdk';
+import type { EventBus } from './types/events';
 
-type Handler = (event: AkosoEvent) => void | Promise<void>;
-
-/**
- * In-process event bus. A failing handler is reported through `onError` and
- * never stops the others or the code that emitted the event.
- */
 export function newEventBus(onError: (error: unknown, event: AkosoEvent) => void = () => {}): EventBus {
-    return new EventBus(onError);
-}
+    const handlers = new Map<EventType, Set<(event: AkosoEvent) => void | Promise<void>>>();
 
-export class EventBus {
-    private handlers = new Map<EventType, Set<Handler>>();
-
-    constructor(private onError: (error: unknown, event: AkosoEvent) => void = () => {}) {}
-
-    on<T extends EventType>(type: T, handler: (event: EventOf<T>) => void | Promise<void>): () => void {
-        let set = this.handlers.get(type);
+    function on<T extends EventType>(type: T, handler: (event: EventOf<T>) => void | Promise<void>): () => void {
+        let set = handlers.get(type);
         if (!set) {
             set = new Set();
-            this.handlers.set(type, set);
+            handlers.set(type, set);
         }
-        const h = handler as Handler;
+        const h = handler as (event: AkosoEvent) => void | Promise<void>;
         set.add(h);
         return () => set.delete(h);
     }
 
-    /** Run every handler; resolves when all have settled. */
-    async emit(event: AkosoEvent): Promise<void> {
-        const set = this.handlers.get(event.type);
+    async function emit(event: AkosoEvent): Promise<void> {
+        const set = handlers.get(event.type);
         if (!set) return;
         await Promise.all(
             [...set].map(async (handler) => {
                 try {
                     await handler(event);
                 } catch (error) {
-                    this.onError(error, event);
+                    onError(error, event);
                 }
             })
         );
     }
+
+    return { on, emit };
 }

@@ -2,9 +2,10 @@ import { output } from '../output';
 /** akoso issue new|list|show|edit|close|comment|next */
 
 import { parseArgs } from 'node:util';
-import { type Issue, IssueError, Issues, PRIORITY_LABELS } from '@akoso/core';
+import { type Issue, newIssueServiceFromDb, PRIORITY_LABELS } from '@akoso/core';
 import type { IssueStatus } from '@akoso/db';
-import { resolveProject, UsageError, withDatabase } from '../context';
+import { isAppError } from '@akoso/shared';
+import { resolveProject, usageError, withDatabase } from '../context';
 
 const USAGE = `Usage: akoso issue <command> [options]   (-p PROJECT, or run inside the repo)
 
@@ -31,7 +32,7 @@ function priority(value: string | undefined): number | undefined {
     if (value === undefined) return undefined;
     const byName = PRIORITY_LABELS.indexOf(value as (typeof PRIORITY_LABELS)[number]);
     const n = byName >= 0 ? byName : Number(value);
-    if (!Number.isInteger(n)) throw new UsageError(`priority must be 0-4 or one of: ${PRIORITY_LABELS.join(', ')}`);
+    if (!Number.isInteger(n)) throw usageError(`priority must be 0-4 or one of: ${PRIORITY_LABELS.join(', ')}`);
     return n;
 }
 
@@ -57,7 +58,7 @@ export function issue(argv: string[]): number {
         return sub ? 0 : 2;
     }
     return withDatabase((db) => {
-        const issues = new Issues(db);
+        const issues = newIssueServiceFromDb({ DB: db });
         const project = (name: string | undefined) => resolveProject(db, name).project;
         try {
             switch (sub) {
@@ -74,7 +75,7 @@ export function issue(argv: string[]): number {
                         key: { type: 'string' },
                     });
                     const title = positionals.join(' ');
-                    if (!title) throw new UsageError('usage: akoso issue new "Title" [options]');
+                    if (!title) throw usageError('usage: akoso issue new "Title" [options]');
                     const created = issues.create({
                         project: project(values.project),
                         key: values.key,
@@ -120,7 +121,7 @@ export function issue(argv: string[]): number {
                 case 'show': {
                     const { values, positionals } = parse(rest, {});
                     const key = positionals[0];
-                    if (!key) throw new UsageError('usage: akoso issue show KEY');
+                    if (!key) throw usageError('usage: akoso issue show KEY');
                     const name = project(values.project);
                     const found = issues.require(name, key);
                     const comments = issues.comments(name, key);
@@ -161,7 +162,7 @@ export function issue(argv: string[]): number {
                         unblock: { type: 'string', multiple: true },
                     });
                     const key = positionals[0];
-                    if (!key) throw new UsageError('usage: akoso issue edit KEY [options]');
+                    if (!key) throw usageError('usage: akoso issue edit KEY [options]');
                     const name = project(values.project);
                     let updated = issues.update(name, key, {
                         title: values.title,
@@ -180,7 +181,7 @@ export function issue(argv: string[]): number {
                 case 'close': {
                     const { values, positionals } = parse(rest, { cancel: { type: 'boolean' } });
                     const key = positionals[0];
-                    if (!key) throw new UsageError('usage: akoso issue close KEY [--cancel]');
+                    if (!key) throw usageError('usage: akoso issue close KEY [--cancel]');
                     const closed = issues.setStatus(project(values.project), key, values.cancel ? 'cancelled' : 'done');
                     output.log(`${closed.key} is ${closed.status}`);
                     return 0;
@@ -188,7 +189,7 @@ export function issue(argv: string[]): number {
                 case 'comment': {
                     const { values, positionals } = parse(rest, { author: { type: 'string' } });
                     const [key, ...words] = positionals;
-                    if (!key || !words.length) throw new UsageError('usage: akoso issue comment KEY "text"');
+                    if (!key || !words.length) throw usageError('usage: akoso issue comment KEY "text"');
                     const author = values.author ?? process.env.USER ?? process.env.USERNAME ?? 'you';
                     issues.comment(project(values.project), key, { author, body: words.join(' ') });
                     output.log(`Commented on ${key}`);
@@ -207,10 +208,10 @@ export function issue(argv: string[]): number {
                     return 0;
                 }
                 default:
-                    throw new UsageError(`unknown issue command: ${sub}\n\n${USAGE}`);
+                    throw usageError(`unknown issue command: ${sub}\n\n${USAGE}`);
             }
         } catch (error) {
-            if (error instanceof IssueError) throw new UsageError(error.message, 1);
+            if (isAppError(error) && error.code.startsWith('issue/')) throw usageError(error.message, 1);
             throw error;
         }
     });

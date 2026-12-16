@@ -18,8 +18,8 @@
  */
 
 import { join, normalize, sep } from 'node:path';
-import type { EventBus } from '@akoso/core';
-import { createRepositories, createServices, newEventBus, Registry } from '@akoso/core';
+import type { EventBus, Registry } from '@akoso/core';
+import { createRepositories, createServices, newEventBus, newRegistry } from '@akoso/core';
 import type { Database } from '@akoso/db';
 import { isAppError, logger } from '@akoso/shared';
 import { Hono } from 'hono';
@@ -57,7 +57,7 @@ export function createApplication(opts: ApplicationOptions): Server {
     const db = opts.db;
     const feed = opts.feed ?? newChangeFeed(db);
     const bus = opts.bus ?? newEventBus();
-    const registry = opts.registry ?? new Registry();
+    const registry = opts.registry ?? newRegistry();
 
     const repo = createRepositories(db);
     const services = createServices(repo, { bus });

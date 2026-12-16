@@ -1,14 +1,15 @@
-/** Run service: events on disk and running one agent session for a run. */
+/** Run service: run rows, costs, events on disk and running one agent session. */
 
 import { appendFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import type { RunnerEvent } from '@akoso/adapter-sdk';
+import type { RunnerEvent, RunResult } from '@akoso/adapter-sdk';
 import type { Database } from '@akoso/db';
 import { nowIso } from '@akoso/shared';
+import { newCostRepository } from '../repositories/cost';
 import { newRunRepository } from '../repositories/run';
 import { startRun } from '../runner-host';
 import type { Repository } from '../types/repository';
-import type { AgentSessionInput, EventKind, RunEvent, RunService } from '../types/run';
+import type { AgentSessionInput, RunEvent, RunService } from '../types/run';
 
 /** One line of event text: whitespace collapsed, at most 300 characters. */
 export function eventText(text: string): string {
@@ -36,7 +37,8 @@ export function toRunEvent(actor: string, event: RunnerEvent): Omit<RunEvent, 't
     }
 }
 
-function appendEvent(artifactDir: string, event: Omit<RunEvent, 'ts'> & { ts?: string }): RunEvent {
+/** Append one event to a run's events.ndjson. */
+export function appendEvent(artifactDir: string, event: Omit<RunEvent, 'ts'> & { ts?: string }): RunEvent {
     const full: RunEvent = {
         ts: event.ts ?? nowIso(),
         actor: event.actor,
@@ -49,7 +51,8 @@ function appendEvent(artifactDir: string, event: Omit<RunEvent, 'ts'> & { ts?: s
     return full;
 }
 
-function readEvents(artifactDir: string, after = 0): RunEvent[] {
+/** Read a run's events, skipping torn or foreign lines. `after` skips that many first. */
+export function readEvents(artifactDir: string, after = 0): RunEvent[] {
     const file = join(artifactDir, 'events.ndjson');
     if (!existsSync(file)) return [];
     const out: RunEvent[] = [];
@@ -69,10 +72,12 @@ function readEvents(artifactDir: string, after = 0): RunEvent[] {
  * Run one agent session for a run: stream its events to events.ndjson, keep
  * the run's last event fresh for the dashboard, and record the cost.
  */
-async function runAgentSession(db: Database, s: AgentSessionInput): Promise<import('@akoso/adapter-sdk').RunResult> {
+export async function runAgentSession(db: Database, s: AgentSessionInput): Promise<RunResult> {
     const runs = newRunRepository({ DB: db });
+    const costs = newCostRepository({ DB: db });
     const actor = s.role;
     const started = Date.now();
+    // A run has several sessions (builder, verifier, fixes): keep counting.
     let count = Number(runs.get(s.run.id)?.data.events_count ?? 0);
     let lastFlush = 0;
     let last = '';
@@ -81,6 +86,7 @@ async function runAgentSession(db: Database, s: AgentSessionInput): Promise<impo
         count++;
         last = `${actor}: ${event.text}`.slice(0, 300);
         s.onEvent?.(event);
+        // Keep the run row's summary fresh without a write per line.
         if (Date.now() - lastFlush > 2000) {
             lastFlush = Date.now();
             runs.update(s.run.id, { data: { last_event: last, last_event_at: event.ts, events_count: count } });
@@ -118,7 +124,7 @@ async function runAgentSession(db: Database, s: AgentSessionInput): Promise<impo
         if (shown) write(shown);
     }
     const result = await handle.result;
-    runs.recordCost(s.run, { agent: s.role, runner: s.runner.id, model: s.model, result });
+    costs.record(s.run, { agent: s.role, runner: s.runner.id, model: s.model, result });
     const seconds = Math.round((Date.now() - started) / 1000);
     const cost = result.usage.costUsd ? ` · $${result.usage.costUsd.toFixed(2)}` : '';
     write({
@@ -142,8 +148,10 @@ async function runAgentSession(db: Database, s: AgentSessionInput): Promise<impo
 
 export function newRunService(repo: Repository): RunService {
     const runs = repo.run;
+    const costs = repo.cost;
     return {
         ...runs,
+        recordCost: costs.record,
         appendEvent,
         readEvents,
         eventText,
@@ -151,5 +159,3 @@ export function newRunService(repo: Repository): RunService {
         runAgentSession,
     };
 }
-
-export type { EventKind };

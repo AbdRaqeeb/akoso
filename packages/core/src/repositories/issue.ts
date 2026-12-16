@@ -4,7 +4,6 @@ import { ISSUE_STATUSES, type IssueStatus, writeTx } from '@akoso/db';
 import { appError, dumps, loads, nowIso, pidAlive } from '@akoso/shared';
 import {
     CLOSED_STATUSES,
-    type Comment,
     type Issue,
     type IssueFilter,
     type IssuePatch,
@@ -324,51 +323,14 @@ export function newIssueRepository({ DB }: IssueStore): IssueRepository {
         return rows.map((r) => r.key);
     }
 
-    function comment(
-        project: string,
-        key: string,
-        input: { author: string; body: string; authorKind?: Comment['authorKind']; runId?: number | null }
-    ): Comment {
-        const body = input.body.trim();
-        if (!body) throw appError('issue/invalid', 'a comment needs text');
-        const id = idOf(project, key);
-        const now = nowIso();
-        const result = db.run(
-            'INSERT INTO comments (issue_id, author, author_kind, body, run_id, created_at) VALUES (?, ?, ?, ?, ?, ?)',
-            [id, input.author, input.authorKind ?? 'human', body, input.runId ?? null, now]
-        );
-        db.run('UPDATE issues SET updated_at = ? WHERE id = ?', [now, id]);
-        return {
-            id: Number(result.lastInsertRowid),
-            author: input.author,
-            authorKind: input.authorKind ?? 'human',
-            body,
-            runId: input.runId ?? null,
-            createdAt: now,
-        };
+    function sourceStates(project: string, source: string): { key: string; state: string | null }[] {
+        return db
+            .query('SELECT key, source_state AS state FROM issues WHERE project = ? AND source = ?')
+            .all(project, source) as { key: string; state: string | null }[];
     }
 
-    function comments(project: string, key: string): Comment[] {
-        const rows = db
-            .query(
-                'SELECT id, author, author_kind, body, run_id, created_at FROM comments WHERE issue_id = ? ORDER BY id'
-            )
-            .all(idOf(project, key)) as {
-            id: number;
-            author: string;
-            author_kind: Comment['authorKind'];
-            body: string;
-            run_id: number | null;
-            created_at: string;
-        }[];
-        return rows.map((r) => ({
-            id: r.id,
-            author: r.author,
-            authorKind: r.author_kind,
-            body: r.body,
-            runId: r.run_id,
-            createdAt: r.created_at,
-        }));
+    function setSourceState(project: string, key: string, state: string): void {
+        db.run('UPDATE issues SET source_state = ? WHERE project = ? AND key = ?', [state, project, key]);
     }
 
     function ready(
@@ -464,8 +426,8 @@ export function newIssueRepository({ DB }: IssueStore): IssueRepository {
         addBlocker,
         removeBlocker,
         openBlockers,
-        comment,
-        comments,
+        sourceStates,
+        setSourceState,
         ready,
         checkout,
         claimNext,

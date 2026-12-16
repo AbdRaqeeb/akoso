@@ -3,13 +3,13 @@ import { output } from '../output';
 
 import { parseArgs } from 'node:util';
 import { commitConfig, setConfigKey } from '@akoso/config';
-import { PipelineError, Supervisor, verifyTask } from '@akoso/core';
-import { setProcessTitle } from '@akoso/shared';
-import { builtins, resolveProject, UsageError, withDatabase } from '../context';
+import { newSupervisor, verifyTask } from '@akoso/core';
+import { isAppError, setProcessTitle } from '@akoso/shared';
+import { builtins, resolveProject, usageError, withDatabase } from '../context';
 
 function setAutopilot(argv: string[], on: boolean): number {
     const name = argv[0];
-    if (!name) throw new UsageError(`usage: akoso ${on ? 'start' : 'pause'} <project>`);
+    if (!name) throw usageError(`usage: akoso ${on ? 'start' : 'pause'} <project>`);
     return withDatabase((db) => {
         const project = resolveProject(db, name);
         const updated = setConfigKey(project.repo, 'limits.autopilot', on);
@@ -34,7 +34,7 @@ export async function supervise(argv: string[]): Promise<number> {
     setProcessTitle('supervisor');
     const registry = builtins();
     return withDatabase(async (db) => {
-        const supervisor = new Supervisor({
+        const supervisor = newSupervisor({
             db,
             registry,
             bus: registry.bus,
@@ -65,7 +65,7 @@ export async function verify(argv: string[]): Promise<number> {
         allowPositionals: true,
     });
     const key = positionals[0];
-    if (!key) throw new UsageError('usage: akoso verify <task> [-p project]');
+    if (!key) throw usageError('usage: akoso verify <task> [-p project]');
     return withDatabase(async (db) => {
         const project = resolveProject(db, values.project);
         const registry = builtins();
@@ -86,7 +86,7 @@ export async function verify(argv: string[]): Promise<number> {
             if (result.artifactDir) output.log(`Run folder: ${result.artifactDir}`);
             return result.state === 'passed' ? 0 : 1;
         } catch (error) {
-            if (error instanceof PipelineError) throw new UsageError(error.message, 1);
+            if (isAppError(error, 'pipeline/failed')) throw usageError(error.message, 1);
             throw error;
         }
     });

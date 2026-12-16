@@ -53,10 +53,6 @@ export interface RunRepository {
     get(id: number): Run | undefined;
     list(filter?: { project?: string; task?: string; limit?: number }): Run[];
     update(id: number, patch: RunUpdate): Run;
-    recordCost(
-        run: Pick<Run, 'id' | 'project' | 'task'>,
-        entry: { agent: string; runner: string; model?: string; result: Pick<RunResult, 'usage'> }
-    ): void;
 }
 
 export type RunStore = { DB: Database };
@@ -79,6 +75,10 @@ export interface AgentSessionInput {
 }
 
 export interface RunService extends RunRepository {
+    recordCost(
+        run: Pick<Run, 'id' | 'project' | 'task'>,
+        entry: { agent: string; runner: string; model?: string; result: Pick<RunResult, 'usage'> }
+    ): void;
     appendEvent(artifactDir: string, event: Omit<RunEvent, 'ts'> & { ts?: string }): RunEvent;
     readEvents(artifactDir: string, after?: number): RunEvent[];
     eventText(text: string): string;

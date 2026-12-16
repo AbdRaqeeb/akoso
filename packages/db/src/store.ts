@@ -13,17 +13,10 @@
 import { Database } from 'bun:sqlite';
 import { existsSync, mkdirSync, statSync } from 'node:fs';
 import { dirname } from 'node:path';
-import { dbPath, nowIso } from '@akoso/shared';
+import { appError, dbPath, nowIso } from '@akoso/shared';
 import { MIGRATIONS, SCHEMA_VERSION } from './migrations';
 
 export const BUSY_TIMEOUT_MS = 5000;
-
-export class SchemaTooNewError extends Error {
-    constructor(found: number) {
-        super(`database schema v${found} is newer than this Akoso (v${SCHEMA_VERSION}); upgrade akoso`);
-        this.name = 'SchemaTooNewError';
-    }
-}
 
 /** Open the database, creating and migrating it if needed. Close it when done. */
 export function openDb(path: string = dbPath()): Database {
@@ -92,7 +85,12 @@ export function currentVersion(db: Database): number {
 export function migrate(db: Database): number {
     db.run('CREATE TABLE IF NOT EXISTS schema_version (version INTEGER PRIMARY KEY, applied_at TEXT NOT NULL)');
     const found = currentVersion(db);
-    if (found > SCHEMA_VERSION) throw new SchemaTooNewError(found);
+    if (found > SCHEMA_VERSION) {
+        throw appError(
+            'db/schema-too-new',
+            `database schema v${found} is newer than this Akoso (v${SCHEMA_VERSION}); upgrade akoso`
+        );
+    }
     for (const migration of MIGRATIONS) {
         if (migration.version <= found) continue;
         writeTx(db, () => {

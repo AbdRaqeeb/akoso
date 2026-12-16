@@ -13,7 +13,7 @@
 
 import { existsSync, readFileSync, realpathSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join, sep } from 'node:path';
-import { GitError, git, gitOk } from './exec';
+import { git, gitError, gitOk } from './exec';
 import { isMerging } from './merge';
 
 const MARKER = /^(<{7}|={7}|>{7})( |$)/m;
@@ -41,7 +41,7 @@ export function startResolve(worktree: string, base: string, wipMessage: string,
     }
     const merge = git(worktree, 'merge', '--no-ff', '--no-commit', base);
     if (merge.code !== 0 && !isMerging(worktree)) {
-        throw new GitError(`git merge ${base} failed:\n${`${merge.stdout}\n${merge.stderr}`.trim()}`, merge);
+        throw gitError(`git merge ${base} failed:\n${`${merge.stdout}\n${merge.stderr}`.trim()}`, merge);
     }
     const files = unmergedFiles(worktree);
     if (!files.length && isMerging(worktree)) gitOk(worktree, 'commit', '-m', cleanMessage);
@@ -50,10 +50,10 @@ export function startResolve(worktree: string, base: string, wipMessage: string,
 
 /** Resolve `rel` to an absolute path inside the worktree; refuses anything that escapes it. */
 function safePath(worktree: string, rel: string, allowed: string[]): string {
-    if (!allowed.includes(rel)) throw new GitError(`${rel} is not a conflicted file`);
+    if (!allowed.includes(rel)) throw gitError(`${rel} is not a conflicted file`);
     const root = realpathSync(worktree);
     const full = join(root, rel);
-    if (!full.startsWith(root + sep)) throw new GitError('path escapes the worktree');
+    if (!full.startsWith(root + sep)) throw gitError('path escapes the worktree');
     return full;
 }
 
@@ -104,21 +104,21 @@ export function resolveFile(worktree: string, rel: string, how: Resolution): voi
         git(worktree, 'rm', '-q', '--', rel);
         return;
     }
-    if (MARKER.test(content)) throw new GitError(`${rel} still has conflict markers`);
+    if (MARKER.test(content)) throw gitError(`${rel} still has conflict markers`);
     writeFileSync(full, content);
     gitOk(worktree, 'add', '--', rel);
 }
 
 /** Commit the merge. Refuses while conflicts or markers remain anywhere in the touched files. */
 export function finishResolve(worktree: string, message: string, touched: string[]): string {
-    if (!isMerging(worktree)) throw new GitError('no merge in progress');
+    if (!isMerging(worktree)) throw gitError('no merge in progress');
     const left = unmergedFiles(worktree);
-    if (left.length) throw new GitError(`still conflicted: ${left.join(', ')}`);
+    if (left.length) throw gitError(`still conflicted: ${left.join(', ')}`);
     const withMarkers = touched.filter((rel) => {
         const full = join(worktree, rel);
         return existsSync(full) && MARKER.test(readFileSync(full, 'utf8'));
     });
-    if (withMarkers.length) throw new GitError(`conflict markers left in: ${withMarkers.join(', ')}`);
+    if (withMarkers.length) throw gitError(`conflict markers left in: ${withMarkers.join(', ')}`);
     gitOk(worktree, 'commit', '-m', message);
     return gitOk(worktree, 'rev-parse', 'HEAD');
 }

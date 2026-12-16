@@ -11,31 +11,15 @@ import { join } from 'node:path';
 import type { AgentRole } from '@akoso/adapter-sdk';
 import { branchExists, branchFor, git, pushFastForward, worktreeExists } from '@akoso/git';
 import { dataDir, newestMtime, nowIso, parseIso, pidAlive } from '@akoso/shared';
-import { type Issue, Issues, lockIsStale } from './issues';
-import {
-    ACTIVE_STATES,
-    ISSUE_STATUS_FOR,
-    isTransient,
-    mergeTask,
-    type PipelineContext,
-    PipelineError,
-    type RunState,
-    type RunTaskOptions,
-    runTask,
-    verifyTask,
-    worktreeFor,
-} from './pipeline/task';
-import { type Run, Runs } from './runs';
-
-export interface SchedulerOptions {
-    intervalMs?: number;
-    /** Stop when there is no work left instead of looping forever. */
-    once?: boolean;
-    /** A lane with no writes in its run folder and no recent start is stalled. Default 20 min. */
-    stallMs?: number;
-    /** Clock in milliseconds (tests can advance it). */
-    now?: () => number | Date;
-}
+import { lockIsStale } from '../repositories/issue';
+import { newRunRepository } from '../repositories/run';
+import { pipelineErrorKind } from '../types/errors';
+import type { Issue } from '../types/issue';
+import type { PipelineContext, RunState, RunTaskOptions } from '../types/pipeline';
+import type { Run } from '../types/run';
+import type { Scheduler, SchedulerLoader, SchedulerOptions } from '../types/scheduler';
+import { newIssueServiceFromDb } from './issue';
+import { ACTIVE_STATES, ISSUE_STATUS_FOR, isTransient, mergeTask, runTask, verifyTask, worktreeFor } from './pipeline';
 
 type LaneKind = 'builder' | 'verifier' | 'merge';
 type Overrides = NonNullable<RunTaskOptions['overrides']>;
@@ -66,7 +50,7 @@ const TWO_MINUTES = 2 * 60 * 1000;
 const runsRootOf = (ctx: PipelineContext) => ctx.runsRoot ?? join(dataDir(), 'runs', ctx.project.project);
 
 function latestRuns(ctx: PipelineContext): Run[] {
-    const runs = new Runs(ctx.db);
+    const runs = newRunRepository({ DB: ctx.db });
     const tasks = ctx.db
         .query('SELECT DISTINCT task FROM runs WHERE project = ? ORDER BY task')
         .all(ctx.project.project) as { task: string }[];
@@ -79,7 +63,7 @@ function latestRuns(ctx: PipelineContext): Run[] {
 }
 
 function latestRunFor(ctx: PipelineContext, task: string): Run | undefined {
-    return new Runs(ctx.db).list({ project: ctx.project.project, task, limit: 1 })[0];
+    return newRunRepository({ DB: ctx.db }).list({ project: ctx.project.project, task, limit: 1 })[0];
 }
 
 function retryReady(run: Run, nowMs: number): boolean {
@@ -116,108 +100,98 @@ function compareOldest(a: Run, b: Run): number {
 }
 
 /** Schedules one project's tasks in this process. */
-export class Scheduler {
-    private readonly intervalMs: number;
-    private readonly once: boolean;
-    private readonly stallMs: number;
-    private readonly clock: () => number | Date;
-    private readonly lanes = new Map<string, Lane>();
-    private completions: Completion[] = [];
-    private lastPushAt: number | undefined;
-    private stopped = false;
-    private sleeping: { timer: ReturnType<typeof setTimeout>; resolve: () => void } | undefined;
+export function newScheduler(load: SchedulerLoader, opts: SchedulerOptions = {}): Scheduler {
+    const intervalMs = opts.intervalMs ?? 2000;
+    const once = opts.once ?? false;
+    const stallMs = opts.stallMs ?? 20 * 60 * 1000;
+    const clock = opts.now ?? (() => Date.now());
+    const lanes = new Map<string, Lane>();
+    const completions: Completion[] = [];
+    let lastPushAt: number | undefined;
+    let stopped = false;
+    let sleeping: { timer: ReturnType<typeof setTimeout>; resolve: () => void } | undefined;
 
-    constructor(
-        private readonly load: () => PipelineContext,
-        opts: SchedulerOptions = {}
-    ) {
-        this.intervalMs = opts.intervalMs ?? 2000;
-        this.once = opts.once ?? false;
-        this.stallMs = opts.stallMs ?? 20 * 60 * 1000;
-        this.clock = opts.now ?? (() => Date.now());
-    }
-
-    private nowMs(): number {
-        const value = this.clock();
+    function nowMs(): number {
+        const value = clock();
         return value instanceof Date ? value.getTime() : value;
     }
 
-    private wake(): void {
-        if (!this.sleeping) return;
-        clearTimeout(this.sleeping.timer);
-        const resolve = this.sleeping.resolve;
-        this.sleeping = undefined;
+    function wake(): void {
+        if (!sleeping) return;
+        clearTimeout(sleeping.timer);
+        const resolve = sleeping.resolve;
+        sleeping = undefined;
         resolve();
     }
 
-    private wait(ms: number): Promise<void> {
-        if (this.stopped) return Promise.resolve();
+    function wait(ms: number): Promise<void> {
+        if (stopped) return Promise.resolve();
         return new Promise<void>((resolve) => {
             const timer = setTimeout(() => {
-                if (this.sleeping?.timer === timer) this.sleeping = undefined;
+                if (sleeping?.timer === timer) sleeping = undefined;
                 resolve();
             }, ms);
-            this.sleeping = { timer, resolve };
+            sleeping = { timer, resolve };
         });
     }
 
     /** Abort every running lane and stop the loop. */
-    stop(): void {
-        this.stopped = true;
-        for (const lane of this.lanes.values()) lane.controller.abort();
-        this.wake();
+    function stop(): void {
+        stopped = true;
+        for (const lane of lanes.values()) lane.controller.abort();
+        wake();
     }
 
     /** Run ticks until stop(), or until there is nothing left to do when `once` is set. */
-    async run(): Promise<void> {
-        while (!this.stopped) {
-            const did = await this.tick();
-            if (this.stopped) break;
-            if (this.once) {
-                if (!did && this.lanes.size === 0 && this.completions.length === 0) break;
-                if (!did) await this.wait(this.intervalMs);
+    async function run(): Promise<void> {
+        while (!stopped) {
+            const did = await tick();
+            if (stopped) break;
+            if (once) {
+                if (!did && lanes.size === 0 && completions.length === 0) break;
+                if (!did) await wait(intervalMs);
             } else if (!did) {
-                await this.wait(this.intervalMs);
+                await wait(intervalMs);
             }
         }
     }
 
     /** Do one pass over recovery, stalls, finished lanes, requeue, merge, verifiers, builders and push. */
-    async tick(): Promise<boolean> {
-        if (this.stopped) return false;
-        const ctx = this.load();
-        const nowMs = this.nowMs();
+    async function tick(): Promise<boolean> {
+        if (stopped) return false;
+        const ctx = load();
+        const now = nowMs();
         let did = false;
-        const recovered = this.recover(ctx);
+        const recovered = recover(ctx);
         if (recovered.size) did = true;
         const skip = new Set(recovered);
 
-        if (this.checkStalls(ctx, nowMs)) did = true;
+        if (checkStalls(ctx, now)) did = true;
 
-        if (this.completions.length) {
-            const done = this.completions.splice(0);
+        if (completions.length) {
+            const done = completions.splice(0);
             did = true;
             for (const item of done) {
                 skip.add(item.task);
-                if (this.stopped) break;
-                if (this.applyCompletion(ctx, item)) did = true;
+                if (stopped) break;
+                if (applyCompletion(ctx, item)) did = true;
             }
         }
 
-        if (this.autoRequeue(ctx, nowMs)) did = true;
-        if (await this.mergeOne(ctx, skip)) did = true;
-        if (this.fillVerifiers(ctx, nowMs, skip)) did = true;
-        if (this.fillBuilders(ctx, nowMs, skip)) did = true;
-        if (await this.maybePush(ctx, nowMs)) did = true;
+        if (autoRequeue(ctx, now)) did = true;
+        if (await mergeOne(ctx, skip)) did = true;
+        if (fillVerifiers(ctx, now, skip)) did = true;
+        if (fillBuilders(ctx, now, skip)) did = true;
+        if (await maybePush(ctx, now)) did = true;
         return did;
     }
 
-    private recover(ctx: PipelineContext): Set<string> {
+    function recover(ctx: PipelineContext): Set<string> {
         const recovered = new Set<string>();
         for (const run of latestRuns(ctx)) {
             const state = run.state as RunState;
             if (!ACTIVE_STATES.includes(state) || state === 'fixing' || state === 'queued') continue;
-            if (this.lanes.has(run.task)) continue;
+            if (lanes.has(run.task)) continue;
             const pid = Number(run.data.pid);
             if (pid !== process.pid && pidAlive(pid)) continue;
             if (state === 'merging') {
@@ -226,7 +200,7 @@ export class Scheduler {
                     git(ctx.project.repo, 'reset', '--hard', 'HEAD');
                     rmSync(lock, { force: true });
                 }
-                this.updateRun(
+                updateRun(
                     ctx,
                     run,
                     'passed',
@@ -235,18 +209,11 @@ export class Scheduler {
                     { finished: false }
                 );
             } else if (state === 'verifying') {
-                this.updateRun(
-                    ctx,
-                    run,
-                    'built',
-                    'awaiting verifier (recovered after restart)',
-                    {},
-                    { finished: false }
-                );
+                updateRun(ctx, run, 'built', 'awaiting verifier (recovered after restart)', {}, { finished: false });
             } else {
                 const worktree = run.worktree || worktreeFor(ctx.project, run.task);
                 if (worktreeExists(ctx.project.repo, worktree)) {
-                    this.updateRun(
+                    updateRun(
                         ctx,
                         run,
                         'fixing',
@@ -259,7 +226,7 @@ export class Scheduler {
                         { finished: false }
                     );
                 } else {
-                    const updated = this.updateRun(
+                    const updated = updateRun(
                         ctx,
                         run,
                         'failed',
@@ -267,7 +234,7 @@ export class Scheduler {
                         { error: 'interrupted by a restart with no worktree' },
                         { finished: true }
                     );
-                    this.say(ctx, updated, 'Interrupted by a restart with no worktree.');
+                    say(ctx, updated, 'Interrupted by a restart with no worktree.');
                 }
             }
             recovered.add(run.task);
@@ -275,13 +242,13 @@ export class Scheduler {
         return recovered;
     }
 
-    private checkStalls(ctx: PipelineContext, nowMs: number): boolean {
+    function checkStalls(ctx: PipelineContext, nowMs: number): boolean {
         let did = false;
-        for (const lane of [...this.lanes.values()]) {
+        for (const lane of [...lanes.values()]) {
             if (lane.stalled) continue;
             const run = latestRunFor(ctx, lane.task);
             const lastActivity = Math.max(lane.startedAt, newestMtime(runActivityPaths(run)));
-            if (nowMs - lastActivity > this.stallMs) {
+            if (nowMs - lastActivity > stallMs) {
                 lane.stalled = true;
                 lane.controller.abort();
                 did = true;
@@ -290,32 +257,32 @@ export class Scheduler {
         return did;
     }
 
-    private applyCompletion(ctx: PipelineContext, done: Completion): boolean {
+    function applyCompletion(ctx: PipelineContext, done: Completion): boolean {
         const latest = latestRunFor(ctx, done.task) ?? done.run;
         if (!latest) return false;
         if (done.kind === 'builder') {
             if (done.stalled) {
-                this.failBuild(ctx, latest, 'no activity for 20 minutes');
+                failBuild(ctx, latest, 'no activity for 20 minutes');
                 return true;
             }
             if (latest.state === 'failed') {
                 const reason = String(latest.data.error ?? done.error ?? 'builder exited without finishing');
-                this.failBuild(ctx, latest, reason);
+                failBuild(ctx, latest, reason);
                 return true;
             }
         } else if (done.kind === 'verifier') {
             if (done.stalled) {
-                this.failVerify(ctx, latest, 'no activity for 20 minutes');
+                failVerify(ctx, latest, 'no activity for 20 minutes');
                 return true;
             }
             if (latest.state === 'failed') {
                 const reason = String(latest.data.error ?? done.error ?? 'verifier exited without finishing');
-                this.failVerify(ctx, latest, reason);
+                failVerify(ctx, latest, reason);
                 return true;
             }
         } else if (done.kind === 'merge') {
             if (done.error && latest.state === 'passed' && !/another merge/i.test(done.error)) {
-                const updated = this.updateRun(
+                const updated = updateRun(
                     ctx,
                     latest,
                     'needs-human',
@@ -323,7 +290,7 @@ export class Scheduler {
                     { error: done.error.slice(0, 3000) },
                     { finished: true }
                 );
-                this.say(ctx, updated, `The merge failed and needs a person.\n\n${done.error.slice(-1500)}`);
+                say(ctx, updated, `The merge failed and needs a person.\n\n${done.error.slice(-1500)}`);
                 return true;
             }
             if (done.stalled) return true;
@@ -331,11 +298,11 @@ export class Scheduler {
         return false;
     }
 
-    private failBuild(ctx: PipelineContext, run: Run, reason: string): void {
+    function failBuild(ctx: PipelineContext, run: Run, reason: string): void {
         if (isTransient({ data: { ...run.data, error: reason } })) {
-            const candidate = this.nextFallback(ctx, run);
+            const candidate = nextFallback(ctx, run);
             if (candidate) {
-                this.updateRun(
+                updateRun(
                     ctx,
                     run,
                     'fixing',
@@ -351,7 +318,7 @@ export class Scheduler {
                     { finished: false }
                 );
             } else {
-                this.updateRun(
+                updateRun(
                     ctx,
                     run,
                     'fixing',
@@ -362,7 +329,7 @@ export class Scheduler {
                         verdict: 'FAIL',
                         rotation: null,
                         overrides: null,
-                        retry_after: nowIso(new Date(this.nowMs() + FIFTEEN_MINUTES)),
+                        retry_after: nowIso(new Date(nowMs() + FIFTEEN_MINUTES)),
                     },
                     { finished: false }
                 );
@@ -371,7 +338,7 @@ export class Scheduler {
         }
         const attempts = Number(run.data.build_failures ?? 0) + 1;
         if (attempts <= 1) {
-            this.updateRun(
+            updateRun(
                 ctx,
                 run,
                 'fixing',
@@ -381,7 +348,7 @@ export class Scheduler {
             );
             return;
         }
-        const updated = this.updateRun(
+        const updated = updateRun(
             ctx,
             run,
             'needs-human',
@@ -389,14 +356,14 @@ export class Scheduler {
             { issues: reason, error: reason, build_failures: attempts },
             { finished: true }
         );
-        this.say(ctx, updated, `The build failed and needs a person.\n\n${reason.slice(0, 2000)}`);
+        say(ctx, updated, `The build failed and needs a person.\n\n${reason.slice(0, 2000)}`);
     }
 
-    private failVerify(ctx: PipelineContext, run: Run, reason: string): void {
+    function failVerify(ctx: PipelineContext, run: Run, reason: string): void {
         if (isTransient({ data: { ...run.data, error: reason } })) {
-            const candidate = this.nextFallback(ctx, run);
+            const candidate = nextFallback(ctx, run);
             if (candidate) {
-                this.updateRun(
+                updateRun(
                     ctx,
                     run,
                     'built',
@@ -410,7 +377,7 @@ export class Scheduler {
                     { finished: false }
                 );
             } else {
-                this.updateRun(
+                updateRun(
                     ctx,
                     run,
                     'built',
@@ -419,7 +386,7 @@ export class Scheduler {
                         error: reason,
                         rotation: null,
                         overrides: null,
-                        retry_after: nowIso(new Date(this.nowMs() + FIFTEEN_MINUTES)),
+                        retry_after: nowIso(new Date(nowMs() + FIFTEEN_MINUTES)),
                     },
                     { finished: false }
                 );
@@ -428,7 +395,7 @@ export class Scheduler {
         }
         const attempts = Number(run.data.verify_failures ?? 0) + 1;
         if (attempts <= 1) {
-            this.updateRun(
+            updateRun(
                 ctx,
                 run,
                 'built',
@@ -438,7 +405,7 @@ export class Scheduler {
             );
             return;
         }
-        const updated = this.updateRun(
+        const updated = updateRun(
             ctx,
             run,
             'needs-human',
@@ -446,10 +413,10 @@ export class Scheduler {
             { error: reason, verify_failures: attempts },
             { finished: true }
         );
-        this.say(ctx, updated, `The verifier failed and needs a person.\n\n${reason.slice(0, 2000)}`);
+        say(ctx, updated, `The verifier failed and needs a person.\n\n${reason.slice(0, 2000)}`);
     }
 
-    private nextFallback(
+    function nextFallback(
         ctx: PipelineContext,
         run: Run
     ): { index: number; runner: string; model: string; overrides: Overrides } | undefined {
@@ -470,15 +437,15 @@ export class Scheduler {
         };
     }
 
-    private autoRequeue(ctx: PipelineContext, nowMs: number): boolean {
+    function autoRequeue(ctx: PipelineContext, nowMs: number): boolean {
         let did = false;
         const limit = Number(ctx.project.limits.requeue_attempts ?? 0);
-        const issues = new Issues(ctx.db, ctx.bus);
+        const issues = newIssueServiceFromDb({ DB: ctx.db, bus: ctx.bus });
         const candidates = latestRuns(ctx)
             .filter((run) => run.state === 'needs-human' || run.state === 'failed')
             .sort(compareOldest);
         for (const run of candidates) {
-            if (this.lanes.has(run.task) || run.data.gave_up) continue;
+            if (lanes.has(run.task) || run.data.gave_up) continue;
             const retryAt = parseIso(typeof run.data.retry_after === 'string' ? run.data.retry_after : null);
             if (retryAt !== null && retryAt * 1000 > nowMs) continue;
             const attempts = Number(run.data.requeue_count ?? 0);
@@ -487,7 +454,7 @@ export class Scheduler {
                 const note = `Automatic retry ${attempts + 1}/${limit} after \`${run.state}\`. Read the findings, keep useful work, finish the task and commit.`;
                 const previous = String(run.data.issues ?? run.data.error ?? '').trim();
                 const issuesText = previous ? `${note}\n\n${previous}` : note;
-                this.updateRun(
+                updateRun(
                     ctx,
                     run,
                     'fixing',
@@ -511,7 +478,7 @@ export class Scheduler {
                 );
                 did = true;
             } else {
-                const runs = new Runs(ctx.db);
+                const runs = newRunRepository({ DB: ctx.db });
                 runs.update(run.id, { data: { gave_up: true } });
                 const issue = issues.get(ctx.project.project, run.task);
                 if (issue && issue.status !== 'blocked' && issue.status !== 'done' && issue.status !== 'cancelled') {
@@ -523,43 +490,43 @@ export class Scheduler {
         return did;
     }
 
-    private issueLockedElsewhere(ctx: PipelineContext, key: string): boolean {
-        const issue: Issue | null = new Issues(ctx.db, ctx.bus).get(ctx.project.project, key);
+    function issueLockedElsewhere(ctx: PipelineContext, key: string): boolean {
+        const issue: Issue | null = newIssueServiceFromDb({ DB: ctx.db, bus: ctx.bus }).get(ctx.project.project, key);
         return Boolean(issue?.lockedBy && !lockIsStale(issue.lockedBy));
     }
 
-    private issueOpen(ctx: PipelineContext, key: string): boolean {
-        const issue = new Issues(ctx.db, ctx.bus).get(ctx.project.project, key);
+    function issueOpen(ctx: PipelineContext, key: string): boolean {
+        const issue = newIssueServiceFromDb({ DB: ctx.db, bus: ctx.bus }).get(ctx.project.project, key);
         return Boolean(issue && issue.status !== 'done' && issue.status !== 'cancelled');
     }
 
-    private async mergeOne(ctx: PipelineContext, skip: Set<string>): Promise<boolean> {
+    async function mergeOne(ctx: PipelineContext, skip: Set<string>): Promise<boolean> {
         if (!ctx.project.limits.auto_merge) return false;
-        if ([...this.lanes.values()].some((lane) => lane.kind === 'merge')) return false;
+        if ([...lanes.values()].some((lane) => lane.kind === 'merge')) return false;
         const candidates = latestRuns(ctx)
             .filter(
                 (run) =>
                     run.state === 'passed' &&
-                    !this.lanes.has(run.task) &&
+                    !lanes.has(run.task) &&
                     !skip.has(run.task) &&
-                    this.issueOpen(ctx, run.task) &&
-                    !this.issueLockedElsewhere(ctx, run.task)
+                    issueOpen(ctx, run.task) &&
+                    !issueLockedElsewhere(ctx, run.task)
             )
             .sort(compareOldest);
         const run = candidates[0];
         if (!run) return false;
-        this.startLane(ctx, 'merge', run.task, (laneCtx) => mergeTask(laneCtx, run.task, { autoFix: true }));
+        startLane(ctx, 'merge', run.task, (laneCtx) => mergeTask(laneCtx, run.task, { autoFix: true }));
         return true;
     }
 
-    private fillVerifiers(ctx: PipelineContext, nowMs: number, skip: Set<string>): boolean {
+    function fillVerifiers(ctx: PipelineContext, nowMs: number, skip: Set<string>): boolean {
         const capacity = Math.max(0, Number(ctx.project.limits.verifiers ?? 0));
-        let free = capacity - [...this.lanes.values()].filter((lane) => lane.kind === 'verifier').length;
+        let free = capacity - [...lanes.values()].filter((lane) => lane.kind === 'verifier').length;
         if (free <= 0) return false;
         const candidates = latestRuns(ctx)
             .filter((run) => {
-                if (run.state !== 'built' || this.lanes.has(run.task) || skip.has(run.task)) return false;
-                if (!retryReady(run, nowMs) || this.issueLockedElsewhere(ctx, run.task)) return false;
+                if (run.state !== 'built' || lanes.has(run.task) || skip.has(run.task)) return false;
+                if (!retryReady(run, nowMs) || issueLockedElsewhere(ctx, run.task)) return false;
                 const worktree = run.worktree || worktreeFor(ctx.project, run.task);
                 const branch = run.branch || branchFor(run.task);
                 return worktreeExists(ctx.project.repo, worktree) && branchExists(ctx.project.repo, branch);
@@ -569,22 +536,22 @@ export class Scheduler {
         for (const run of candidates) {
             if (free <= 0) break;
             const overrides = overridesOf(run);
-            this.startLane(ctx, 'verifier', run.task, (laneCtx) => verifyTask(laneCtx, run.task, { overrides }));
+            startLane(ctx, 'verifier', run.task, (laneCtx) => verifyTask(laneCtx, run.task, { overrides }));
             free--;
             did = true;
         }
         return did;
     }
 
-    private fillBuilders(ctx: PipelineContext, nowMs: number, skip: Set<string>): boolean {
+    function fillBuilders(ctx: PipelineContext, nowMs: number, skip: Set<string>): boolean {
         const capacity = Math.max(0, Number(ctx.project.limits.builders ?? 0));
-        let free = capacity - [...this.lanes.values()].filter((lane) => lane.kind === 'builder').length;
+        let free = capacity - [...lanes.values()].filter((lane) => lane.kind === 'builder').length;
         if (free <= 0) return false;
         let did = false;
         const fixing = latestRuns(ctx)
             .filter((run) => {
-                if (run.state !== 'fixing' || this.lanes.has(run.task) || skip.has(run.task)) return false;
-                if (!retryReady(run, nowMs) || this.issueLockedElsewhere(ctx, run.task)) return false;
+                if (run.state !== 'fixing' || lanes.has(run.task) || skip.has(run.task)) return false;
+                if (!retryReady(run, nowMs) || issueLockedElsewhere(ctx, run.task)) return false;
                 const worktree = run.worktree || worktreeFor(ctx.project, run.task);
                 const branch = run.branch || branchFor(run.task);
                 return worktreeExists(ctx.project.repo, worktree) || branchExists(ctx.project.repo, branch);
@@ -593,7 +560,7 @@ export class Scheduler {
         for (const run of fixing) {
             if (free <= 0) break;
             const overrides = overridesOf(run);
-            this.startLane(ctx, 'builder', run.task, (laneCtx) =>
+            startLane(ctx, 'builder', run.task, (laneCtx) =>
                 runTask(laneCtx, run.task, {
                     resume: true,
                     continueRound: true,
@@ -606,17 +573,17 @@ export class Scheduler {
         }
         if (free <= 0) return did;
 
-        const issues = new Issues(ctx.db, ctx.bus);
+        const issues = newIssueServiceFromDb({ DB: ctx.db, bus: ctx.bus });
         for (const issue of issues.ready(ctx.project.project)) {
             if (free <= 0) break;
             const key = issue.key;
-            if (this.lanes.has(key) || skip.has(key)) continue;
+            if (lanes.has(key) || skip.has(key)) continue;
             if (issue.lockedBy && !lockIsStale(issue.lockedBy)) continue;
             const latest = latestRunFor(ctx, key);
             if (latest) {
                 const worktree = latest.worktree || worktreeFor(ctx.project, key);
                 if (latest.state === 'merged' || latest.state === 'stopped') {
-                    this.startLane(ctx, 'builder', key, (laneCtx) =>
+                    startLane(ctx, 'builder', key, (laneCtx) =>
                         runTask(laneCtx, key, { stopAfterChecks: true, fresh: true })
                     );
                     free--;
@@ -626,7 +593,7 @@ export class Scheduler {
                     worktreeExists(ctx.project.repo, worktree)
                 ) {
                     const overrides = overridesOf(latest);
-                    this.startLane(ctx, 'builder', key, (laneCtx) =>
+                    startLane(ctx, 'builder', key, (laneCtx) =>
                         runTask(laneCtx, key, {
                             resume: true,
                             note: 'A person moved this back to To do',
@@ -644,17 +611,17 @@ export class Scheduler {
             if (worktreeExists(ctx.project.repo, worktree) || branchExists(ctx.project.repo, branch)) {
                 continue;
             }
-            this.startLane(ctx, 'builder', key, (laneCtx) => runTask(laneCtx, key, { stopAfterChecks: true }));
+            startLane(ctx, 'builder', key, (laneCtx) => runTask(laneCtx, key, { stopAfterChecks: true }));
             free--;
             did = true;
         }
         return did;
     }
 
-    private async maybePush(ctx: PipelineContext, nowMs: number): Promise<boolean> {
+    async function maybePush(ctx: PipelineContext, nowMs: number): Promise<boolean> {
         if (!ctx.project.push.enabled) return false;
-        if (this.lastPushAt !== undefined && nowMs - this.lastPushAt < TWO_MINUTES) return false;
-        this.lastPushAt = nowMs;
+        if (lastPushAt !== undefined && nowMs - lastPushAt < TWO_MINUTES) return false;
+        lastPushAt = nowMs;
         const result = await pushFastForward(ctx.project.repo, {
             remote: ctx.project.push.remote,
             branch: ctx.project.push.branch || ctx.project.base_branch,
@@ -664,17 +631,17 @@ export class Scheduler {
         return result.pushed;
     }
 
-    private startLane(
+    function startLane(
         ctx: PipelineContext,
         kind: LaneKind,
         task: string,
         fn: (laneCtx: PipelineContext) => Promise<Run>
     ): void {
-        if (this.lanes.has(task)) return;
+        if (lanes.has(task)) return;
         const controller = new AbortController();
         const laneCtx: PipelineContext = { ...ctx, signal: controller.signal };
-        const lane: Lane = { kind, task, controller, startedAt: this.nowMs(), stalled: false };
-        this.lanes.set(task, lane);
+        const lane: Lane = { kind, task, controller, startedAt: nowMs(), stalled: false };
+        lanes.set(task, lane);
         lane.done = (async () => {
             let completion: Completion;
             try {
@@ -685,26 +652,26 @@ export class Scheduler {
                     kind,
                     task,
                     error: error instanceof Error ? error.message : String(error),
-                    errorKind: error instanceof PipelineError ? error.kind : undefined,
+                    errorKind: pipelineErrorKind(error),
                     stalled: lane.stalled,
                 };
             }
-            if (this.lanes.get(task) === lane) this.lanes.delete(task);
-            if (!this.stopped) {
-                this.completions.push(completion);
-                this.wake();
+            if (lanes.get(task) === lane) lanes.delete(task);
+            if (!stopped) {
+                completions.push(completion);
+                wake();
             }
         })();
     }
 
     /** Stop, and wait until every lane has let go of the database and its processes. */
-    async shutdown(): Promise<void> {
-        const pending = [...this.lanes.values()].map((l) => l.done);
-        this.stop();
+    async function shutdown(): Promise<void> {
+        const pending = [...lanes.values()].map((l) => l.done);
+        stop();
         await Promise.all(pending);
     }
 
-    private updateRun(
+    function updateRun(
         ctx: PipelineContext,
         run: Run,
         state: RunState,
@@ -712,7 +679,7 @@ export class Scheduler {
         data: Record<string, unknown>,
         opts: { finished?: boolean } = {}
     ): Run {
-        const runs = new Runs(ctx.db);
+        const runs = newRunRepository({ DB: ctx.db });
         const before = run.state;
         runs.update(run.id, {
             state,
@@ -733,7 +700,7 @@ export class Scheduler {
                 from: before,
                 to: state,
             });
-            const issues = new Issues(ctx.db, ctx.bus);
+            const issues = newIssueServiceFromDb({ DB: ctx.db, bus: ctx.bus });
             const issue = issues.get(updated.project, updated.task);
             const target = ISSUE_STATUS_FOR[state];
             if (issue && issue.status !== target && issue.status !== 'cancelled') {
@@ -753,8 +720,8 @@ export class Scheduler {
         return updated;
     }
 
-    private say(ctx: PipelineContext, run: Run, body: string): void {
-        const issues = new Issues(ctx.db, ctx.bus);
+    function say(ctx: PipelineContext, run: Run, body: string): void {
+        const issues = newIssueServiceFromDb({ DB: ctx.db, bus: ctx.bus });
         if (!issues.get(run.project, run.task)) return;
         issues.comment(run.project, run.task, {
             author: 'akoso',
@@ -763,4 +730,6 @@ export class Scheduler {
             runId: run.id,
         });
     }
+
+    return { tick, run, stop, shutdown };
 }

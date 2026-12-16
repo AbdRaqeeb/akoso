@@ -7,7 +7,17 @@ import { type Database, openDb } from '@akoso/db';
 import mockRunner from '@akoso/runner-mock';
 import { runSync } from '@akoso/shared';
 import markdownSource from '@akoso/source-markdown';
-import { EventBus, Issues, Registry, Runs, Scheduler, Supervisor, syncSource } from '../src';
+import {
+    newEventBus,
+    newIssueServiceFromDb,
+    newRegistry,
+    newRunRepository,
+    newScheduler,
+    newSupervisor,
+    type Registry,
+    type Scheduler,
+    syncSource,
+} from '../src';
 
 let root: string;
 let saved: NodeJS.ProcessEnv;
@@ -59,10 +69,10 @@ beforeEach(async () => {
     sh(repo, 'add', '-A');
     sh(repo, 'commit', '-q', '-m', 'test config');
 
-    registry = new Registry();
+    registry = newRegistry();
     registry.registerRunner(mockRunner);
     registry.registerSource(markdownSource);
-    await syncSource(db, new Issues(db), 'app', markdownSource, {
+    await syncSource(db, newIssueServiceFromDb({ DB: db }), 'app', markdownSource, {
         repo,
         options: { ...loadProject(repo).tasks },
     });
@@ -76,23 +86,23 @@ afterEach(() => {
 
 describe('supervisor', () => {
     test('once runs the scheduler for managed autopilot projects', async () => {
-        const supervisor = new Supervisor({
+        const supervisor = newSupervisor({
             db,
             registry,
-            bus: new EventBus(),
+            bus: newEventBus(),
             once: true,
             intervalMs: 5,
         });
         await supervisor.run();
-        const run = new Runs(db).list({ project: 'app', task: 'M1.1', limit: 1 })[0];
+        const run = newRunRepository({ DB: db }).list({ project: 'app', task: 'M1.1', limit: 1 })[0];
         expect(run?.state).toBe('merged');
-        expect(new Issues(db).require('app', 'M1.1').status).toBe('done');
+        expect(newIssueServiceFromDb({ DB: db }).require('app', 'M1.1').status).toBe('done');
     });
 
     test('paused projects are not scheduled; autopilot changes start and stop them', async () => {
         setConfigKey(repo, 'limits.autopilot', false);
         const logs: string[] = [];
-        const supervisor = new Supervisor({
+        const supervisor = newSupervisor({
             db,
             registry,
             log: (line) => logs.push(line),
@@ -124,7 +134,7 @@ describe('supervisor', () => {
         initProject(db, bad, 'bad');
         setConfigKey(bad, 'limits.autopilot', true);
         const logs: string[] = [];
-        const supervisor = new Supervisor({
+        const supervisor = newSupervisor({
             db,
             registry,
             log: (line) => logs.push(line),
@@ -140,7 +150,7 @@ describe('supervisor', () => {
                           stop() {},
                           shutdown: async () => {},
                       } as unknown as Scheduler)
-                    : new Scheduler(load, opts),
+                    : newScheduler(load, opts),
         });
         await supervisor.tick();
         expect(logs).toContain('bad: tick error: boom');

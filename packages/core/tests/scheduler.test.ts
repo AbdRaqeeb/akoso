@@ -10,13 +10,14 @@ import mockRunner from '@akoso/runner-mock';
 import { runSync } from '@akoso/shared';
 import markdownSource from '@akoso/source-markdown';
 import {
-    EventBus,
-    Issues,
+    newEventBus,
+    newIssueServiceFromDb,
+    newRegistry,
+    newRunRepository,
+    newScheduler,
     type PipelineContext,
-    Registry,
     type Run,
-    Runs,
-    Scheduler,
+    type Scheduler,
     syncSource,
     worktreeFor,
 } from '../src';
@@ -81,12 +82,15 @@ beforeEach(async () => {
     project.limits.verifiers = 2;
     project.limits.requeue_attempts = 2;
 
-    const registry = new Registry();
+    const registry = newRegistry();
     registry.registerRunner(mockRunner);
     registry.registerSource(markdownSource);
     runsRoot = join(root, 'runs');
-    ctx = { db, registry, project, bus: new EventBus(), runsRoot };
-    await syncSource(db, new Issues(db), 'app', markdownSource, { repo, options: { ...project.tasks } });
+    ctx = { db, registry, project, bus: newEventBus(), runsRoot };
+    await syncSource(db, newIssueServiceFromDb({ DB: db }), 'app', markdownSource, {
+        repo,
+        options: { ...project.tasks },
+    });
 });
 
 /** Schedulers made by a test; afterEach waits for them before closing the database. */
@@ -104,7 +108,7 @@ afterEach(async () => {
     rmSync(root, { recursive: true, force: true });
 });
 
-const latest = (task: string): Run => new Runs(db).list({ project: 'app', task, limit: 1 })[0] as Run;
+const latest = (task: string): Run => newRunRepository({ DB: db }).list({ project: 'app', task, limit: 1 })[0] as Run;
 
 const failed = (kind: 'quota' | 'other', message: string) =>
     ({
@@ -125,11 +129,11 @@ const failed = (kind: 'quota' | 'other', message: string) =>
 
 describe('scheduler', () => {
     test('once with autopilot and auto_merge merges a 3-task plan and ticks it', async () => {
-        const scheduler = track(new Scheduler(() => ctx, { once: true, intervalMs: 5 }));
+        const scheduler = track(newScheduler(() => ctx, { once: true, intervalMs: 5 }));
         await scheduler.run();
         for (const key of ['M1.1', 'M1.2', 'M1.3']) {
             expect(latest(key).state).toBe('merged');
-            expect(new Issues(db).require('app', key).status).toBe('done');
+            expect(newIssueServiceFromDb({ DB: db }).require('app', key).status).toBe('done');
         }
         const plan = readFileSync(join(repo, 'docs', 'PLAN.md'), 'utf8');
         expect(plan).toContain('- [x] **M1.1 Login form**');
@@ -162,7 +166,7 @@ describe('scheduler', () => {
             project.agents[role] = { runner: 'counting', model: '', timeout_min: 1 };
         }
         project.limits.builders = 2;
-        const scheduler = track(new Scheduler(() => ctx, { once: true, intervalMs: 5 }));
+        const scheduler = track(newScheduler(() => ctx, { once: true, intervalMs: 5 }));
         await scheduler.run();
         expect(max).toBe(2);
         expect(active).toBe(0);
@@ -175,7 +179,7 @@ describe('scheduler', () => {
         const dir1 = join(runsRoot, 'app', 'm1.1', '1');
         mkdirSync(dir1, { recursive: true });
         writeFileSync(join(dir1, 'events.ndjson'), '');
-        new Runs(db).create({
+        newRunRepository({ DB: db }).create({
             project: 'app',
             task: 'M1.1',
             state: 'building',
@@ -194,7 +198,7 @@ describe('scheduler', () => {
         const dir2 = join(runsRoot, 'app', 'm1.2', '2');
         mkdirSync(dir2, { recursive: true });
         writeFileSync(join(dir2, 'events.ndjson'), '');
-        new Runs(db).create({
+        newRunRepository({ DB: db }).create({
             project: 'app',
             task: 'M1.2',
             state: 'merging',
@@ -208,7 +212,7 @@ describe('scheduler', () => {
         writeFileSync(join(runsRoot, 'merge.lock'), JSON.stringify({ pid: 999999, task: 'M1.2' }));
         writeFileSync(join(repo, 'README.md'), '# dirty main\n');
 
-        const scheduler = track(new Scheduler(() => ctx, { once: true, intervalMs: 5 }));
+        const scheduler = track(newScheduler(() => ctx, { once: true, intervalMs: 5 }));
         await scheduler.tick();
         expect(latest('M1.1').state).toBe('fixing');
         expect(latest('M1.2').state).toBe('passed');
@@ -230,7 +234,7 @@ describe('scheduler', () => {
         }
         project.fallbacks = [{ runner: 'mock', model: '' }];
         project.limits.auto_merge = false;
-        const scheduler = track(new Scheduler(() => ctx, { once: true, intervalMs: 5 }));
+        const scheduler = track(newScheduler(() => ctx, { once: true, intervalMs: 5 }));
         await scheduler.run();
         const run = latest('M1.1');
         expect(run.state).toBe('passed');
@@ -249,7 +253,7 @@ describe('scheduler', () => {
         }
         project.fallbacks = [];
         const before = Date.now() / 1000;
-        const scheduler = track(new Scheduler(() => ctx, { once: true, intervalMs: 5 }));
+        const scheduler = track(newScheduler(() => ctx, { once: true, intervalMs: 5 }));
         await scheduler.run();
         const run = latest('M1.1');
         expect(run.state).toBe('fixing');
@@ -310,7 +314,7 @@ describe('scheduler', () => {
         for (const role of ['builder', 'verifier', 'researcher']) {
             project.agents[role] = { runner: 'sleepy', model: '', timeout_min: 1 };
         }
-        const scheduler = track(new Scheduler(() => ctx, { stallMs: 200, intervalMs: 10 }));
+        const scheduler = track(newScheduler(() => ctx, { stallMs: 200, intervalMs: 10 }));
         await scheduler.tick();
         expect(latest('M1.1').state).toBe('building');
         await Bun.sleep(300);

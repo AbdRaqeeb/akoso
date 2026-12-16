@@ -2,17 +2,16 @@ import { parseArgs } from 'node:util';
 import type { ResolvedProject } from '@akoso/config';
 import {
     cleanTask,
-    Issues,
     mergeTask,
+    newIssueServiceFromDb,
+    newRunRepository,
     type PipelineContext,
-    PipelineError,
     type Run,
-    Runs,
     runTask,
 } from '@akoso/core';
 import type { Database } from '@akoso/db';
-import { humanDuration } from '@akoso/shared';
-import { builtins, resolveProject, UsageError, withDatabase } from '../context';
+import { humanDuration, isAppError } from '@akoso/shared';
+import { builtins, resolveProject, usageError, withDatabase } from '../context';
 import { output } from '../output';
 
 function context(db: Database, project: ResolvedProject, signal?: AbortSignal): PipelineContext {
@@ -43,7 +42,7 @@ async function guarded(fn: () => Promise<number>): Promise<number> {
     try {
         return await fn();
     } catch (error) {
-        if (error instanceof PipelineError) throw new UsageError(error.message, 1);
+        if (isAppError(error, 'pipeline/failed')) throw usageError(error.message, 1);
         throw error;
     }
 }
@@ -64,15 +63,15 @@ export async function run(argv: string[]): Promise<number> {
         },
         allowPositionals: true,
     });
-    if (values.fresh && values.resume) throw new UsageError('--fresh and --resume cannot be used together');
+    if (values.fresh && values.resume) throw usageError('--fresh and --resume cannot be used together');
     const rounds = values.rounds === undefined ? undefined : Number(values.rounds);
-    if (rounds !== undefined && !(rounds >= 0)) throw new UsageError(`not a number of fix rounds: ${values.rounds}`);
+    if (rounds !== undefined && !(rounds >= 0)) throw usageError(`not a number of fix rounds: ${values.rounds}`);
     return withDatabase((db) =>
         guarded(async () => {
             const project = resolveProject(db, values.project);
             let key = positionals[0];
             if (!key) {
-                const next = new Issues(db).ready(project.project)[0];
+                const next = newIssueServiceFromDb({ DB: db }).ready(project.project)[0];
                 if (!next) {
                     output.log(`${project.project}: nothing ready to run`);
                     return 0;
@@ -112,7 +111,7 @@ export async function merge(argv: string[]): Promise<number> {
         allowPositionals: true,
     });
     const key = positionals[0];
-    if (!key) throw new UsageError('Usage: akoso merge <task> [-p project] [--force]');
+    if (!key) throw usageError('Usage: akoso merge <task> [-p project] [--force]');
     return withDatabase((db) =>
         guarded(async () => {
             const project = resolveProject(db, values.project);
@@ -131,7 +130,7 @@ export function clean(argv: string[]): number {
         allowPositionals: true,
     });
     const key = positionals[0];
-    if (!key) throw new UsageError('Usage: akoso clean <task> [-p project]');
+    if (!key) throw usageError('Usage: akoso clean <task> [-p project]');
     return withDatabase((db) => {
         const project = resolveProject(db, values.project);
         const removed = cleanTask(context(db, project), key);
@@ -155,7 +154,7 @@ export function runs(argv: string[]): number {
     });
     return withDatabase((db) => {
         const project = values.all ? undefined : resolveProject(db, values.project).project;
-        const list = new Runs(db).list({ project, limit: Number(values.limit ?? 20) });
+        const list = newRunRepository({ DB: db }).list({ project, limit: Number(values.limit ?? 20) });
         if (values.json) {
             output.log(JSON.stringify(list, null, 2));
             return 0;

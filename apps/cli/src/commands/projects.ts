@@ -1,6 +1,6 @@
 import { parseArgs } from 'node:util';
 import { initProject, listProjects, registerProject, renameProject, unregisterProject } from '@akoso/config';
-import { UsageError, withDatabase } from '../context';
+import { usageError, withDatabase } from '../context';
 import { output } from '../output';
 
 export function init(argv: string[]): number {
@@ -34,7 +34,7 @@ function register(argv: string[], mode: 'managed' | 'track'): number {
         allowPositionals: true,
     });
     const path = positionals[0];
-    if (!path) throw new UsageError(`usage: akoso ${mode === 'track' ? 'track' : 'add'} <path> [--name NAME]`);
+    if (!path) throw usageError(`usage: akoso ${mode === 'track' ? 'track' : 'add'} <path> [--name NAME]`);
     const row = withDatabase((db) => registerProject(db, path, values.name, mode));
     output.log(`${mode === 'track' ? 'Tracking (read-only)' : 'Registered'} ${row.name} at ${row.path}`);
     return 0;
@@ -45,8 +45,8 @@ export const track = (argv: string[]) => register(argv, 'track');
 
 export function remove(argv: string[]): number {
     const name = argv[0];
-    if (!name) throw new UsageError('usage: akoso remove <project>');
-    if (!withDatabase((db) => unregisterProject(db, name))) throw new UsageError(`unknown project: ${name}`, 1);
+    if (!name) throw usageError('usage: akoso remove <project>');
+    if (!withDatabase((db) => unregisterProject(db, name))) throw usageError(`unknown project: ${name}`, 1);
     output.log(`Removed ${name} (the repo itself is untouched)`);
     return 0;
 }
@@ -70,7 +70,7 @@ export function projects(argv: string[]): number {
 
 export function rename(argv: string[]): number {
     const [from, to] = argv;
-    if (!from || !to) throw new UsageError('usage: akoso rename <project> <new-name>');
+    if (!from || !to) throw usageError('usage: akoso rename <project> <new-name>');
     const result = withDatabase((db) => renameProject(db, from, to));
     output.log(`Renamed ${from} to ${result.project.name}`);
     if (result.configCommitted) output.log('  committed the new name in .akoso/config.json');

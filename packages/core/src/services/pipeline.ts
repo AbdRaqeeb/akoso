@@ -23,7 +23,6 @@ import {
     commitCount,
     diff,
     diffStat,
-    GitError,
     git,
     isClean,
     mergeBase,
@@ -33,13 +32,8 @@ import {
     squashMerge,
     worktreeExists,
 } from '@akoso/git';
-import { dataDir, nowIso, pidAlive, readJson, slug } from '@akoso/shared';
-import type { EventBus } from '../events';
-import { type Issue, Issues, lockOwner } from '../issues';
-import type { Registry } from '../registry';
-import { appendEvent, type Run, Runs, runAgentSession } from '../runs';
-import { writeBackDone } from '../sync';
-import { builderPrompt, researcherPrompt, verifierPrompt } from './prompts';
+import { dataDir, isAppError, nowIso, pidAlive, readJson, slug } from '@akoso/shared';
+import { builderPrompt, researcherPrompt, verifierPrompt } from '../pipeline/prompts';
 import {
     type CheckResult,
     checkCommands,
@@ -54,23 +48,24 @@ import {
     parseVerify,
     researchNeeded,
     writeBrief,
-} from './steps';
-
-export type RunState =
-    | 'queued'
-    | 'briefing'
-    | 'researching'
-    | 'building'
-    | 'checking'
-    | 'verifying'
-    | 'fixing'
-    | 'built'
-    | 'passed'
-    | 'merging'
-    | 'merged'
-    | 'needs-human'
-    | 'failed'
-    | 'stopped';
+} from '../pipeline/steps';
+import { createRepositories } from '../repositories';
+import { lockOwner } from '../repositories/issue';
+import { newRunRepository } from '../repositories/run';
+import { pipelineError, pipelineErrorKind } from '../types/errors';
+import type { Issue } from '../types/issue';
+import type {
+    MergeOptions,
+    PipelineContext,
+    RunControl,
+    RunState,
+    RunTaskOptions,
+    VerifyTaskOptions,
+} from '../types/pipeline';
+import type { Run } from '../types/run';
+import { newIssueService, newIssueServiceFromDb } from './issue';
+import { appendEvent, newRunService, runAgentSession } from './run';
+import { writeBackDone } from './sync';
 
 export const ACTIVE_STATES: RunState[] = [
     'queued',
@@ -101,18 +96,6 @@ export const ISSUE_STATUS_FOR: Record<RunState, IssueStatus> = {
     stopped: 'todo',
 };
 
-/** A refusal the person can act on, printed without a stack trace. */
-export class PipelineError extends Error {
-    constructor(
-        message: string,
-        /** What kind of failure, when an agent reported one (quota, rate_limit, …). */
-        readonly kind?: string
-    ) {
-        super(message);
-        this.name = 'PipelineError';
-    }
-}
-
 /**
  * Failures that are about the model or the network, not the task: they
  * rotate models or wait instead of spending the task's retries.
@@ -126,116 +109,84 @@ export function isTransient(run: Pick<Run, 'data'>): boolean {
     return TRANSIENT.test(String(run.data.error ?? ''));
 }
 
-export interface PipelineContext {
-    db: Database;
-    registry: Registry;
-    project: ResolvedProject;
-    bus?: EventBus;
-    signal?: AbortSignal;
-    /** Run artifacts go in `<runsRoot>/<task>/<run id>`. Default `<data>/runs/<project>`. */
-    runsRoot?: string;
-    /** Progress lines for a terminal. */
-    log?: (line: string) => void;
-}
-
-export interface RunTaskOptions {
-    autoMerge?: boolean;
-    /** Remove an existing worktree and branch and start over. */
-    fresh?: boolean;
-    /** Continue in the existing worktree. */
-    resume?: boolean;
-    /** Instruction for a resumed run. */
-    note?: string;
-    maxFixRounds?: number;
-    /** Stop after the builder's checks pass, waiting for a verifier slot (the scheduler uses this). */
-    stopAfterChecks?: boolean;
-    /** Per-role runner/model for this run only. */
-    overrides?: Partial<Record<AgentRole, { runner?: string; model?: string }>>;
-    /** With resume: keep the round count and the open findings, so the builder fixes them. */
-    continueRound?: boolean;
-}
-
 const runsRootOf = (ctx: PipelineContext) => ctx.runsRoot ?? join(dataDir(), 'runs', ctx.project.project);
 export const worktreeFor = (project: ResolvedProject, key: string) => join(project.worktree_root, slug(key));
 
 /** Shared plumbing for one run: state changes, events, the issue's card. */
-class RunControl {
-    readonly runs: Runs;
-    readonly issues: Issues;
-    run: Run;
-    readonly dir: string;
+export function newRunControl(ctx: PipelineContext, initialRun: Run): RunControl {
+    const repo = createRepositories(ctx.db);
+    const issues = newIssueService(repo, { bus: ctx.bus });
+    const runService = newRunService(repo);
+    const dir = initialRun.artifactDir as string;
+    let run = initialRun;
 
-    constructor(
-        readonly ctx: PipelineContext,
-        run: Run
-    ) {
-        this.runs = new Runs(ctx.db);
-        this.issues = new Issues(ctx.db, ctx.bus);
-        this.run = run;
-        this.dir = run.artifactDir as string;
-    }
-
-    event(actor: string, kind: Parameters<typeof appendEvent>[1]['kind'], text: string) {
-        appendEvent(this.dir, { actor, kind, text });
-        this.ctx.log?.(`${this.run.task} ${actor}: ${text}`);
-    }
-
-    get data() {
-        return this.run.data;
-    }
-
-    save(data: Record<string, unknown>) {
-        this.run = this.runs.update(this.run.id, { data });
-    }
-
-    state(to: RunState, step: string | null, data: Record<string, unknown> = {}, finished = false) {
-        const from = this.run.state;
-        this.run = this.runs.update(this.run.id, { state: to, step, data, finished });
-        if (from !== to) {
-            void this.ctx.bus?.emit({
-                type: 'run.state_changed',
-                project: this.run.project,
-                task: this.run.task,
-                runId: this.run.id,
-                from,
-                to,
-            });
-            this.moveCard(ISSUE_STATUS_FOR[to]);
-        }
-        if (finished) {
-            void this.ctx.bus?.emit({
-                type: 'run.finished',
-                project: this.run.project,
-                task: this.run.task,
-                runId: this.run.id,
-                state: to,
-                costUsd: this.run.costUsd,
-            });
-        }
-    }
-
-    moveCard(status: IssueStatus) {
-        const issue = this.issues.get(this.run.project, this.run.task);
-        if (issue && issue.status !== status && issue.status !== 'cancelled')
-            this.issues.setStatus(issue.project, issue.key, status);
-    }
-
-    /** Post to the issue's thread as Akoso. */
-    say(body: string) {
-        if (this.issues.get(this.run.project, this.run.task)) {
-            this.issues.comment(this.run.project, this.run.task, {
-                author: 'akoso',
-                authorKind: 'system',
-                body,
-                runId: this.run.id,
-            });
-        }
-    }
-
-    overBudget(): boolean {
-        this.run = this.runs.get(this.run.id) as Run;
-        return this.run.costUsd > this.ctx.project.limits.run_budget_usd;
-    }
+    const control: RunControl = {
+        ctx,
+        runs: runService,
+        issues,
+        get run() {
+            return run;
+        },
+        set run(next) {
+            run = next;
+        },
+        dir,
+        get data() {
+            return run.data;
+        },
+        event(actor, kind, text) {
+            appendEvent(dir, { actor, kind, text });
+            ctx.log?.(`${run.task} ${actor}: ${text}`);
+        },
+        save(data) {
+            run = runService.update(run.id, { data });
+        },
+        state(to, step, data = {}, finished = false) {
+            const from = run.state;
+            run = runService.update(run.id, { state: to, step, data, finished });
+            if (from !== to) {
+                void ctx.bus?.emit({
+                    type: 'run.state_changed',
+                    project: run.project,
+                    task: run.task,
+                    runId: run.id,
+                    from,
+                    to,
+                });
+                control.moveCard(ISSUE_STATUS_FOR[to]);
+            }
+            if (finished) {
+                void ctx.bus?.emit({
+                    type: 'run.finished',
+                    project: run.project,
+                    task: run.task,
+                    runId: run.id,
+                    state: to,
+                    costUsd: run.costUsd,
+                });
+            }
+        },
+        moveCard(status) {
+            const issue = issues.get(run.project, run.task);
+            if (issue && issue.status !== status && issue.status !== 'cancelled')
+                issues.setStatus(issue.project, issue.key, status);
+        },
+        say(body) {
+            if (issues.get(run.project, run.task)) {
+                issues.comment(run.project, run.task, {
+                    author: 'akoso',
+                    authorKind: 'system',
+                    body,
+                    runId: run.id,
+                });
+            }
+        },
+        overBudget() {
+            run = runService.get(run.id) as Run;
+            return run.costUsd > ctx.project.limits.run_budget_usd;
+        },
+    };
+    return control;
 }
 
 function agentFor(ctx: PipelineContext, role: AgentRole, overrides: RunTaskOptions['overrides']) {
@@ -334,7 +285,7 @@ async function research(
     if (!result.ok || !existsSync(output)) {
         const message = 'the researcher did not produce a note';
         c.event('researcher', 'warn', message);
-        if (project.research.required) throw new PipelineError(message);
+        if (project.research.required) throw pipelineError(message);
         return undefined;
     }
     git(worktree, 'add', '--', rel);
@@ -344,19 +295,19 @@ async function research(
 }
 
 function latestRun(db: Database, project: string, key: string): Run | undefined {
-    return new Runs(db).list({ project, task: key, limit: 1 })[0];
+    return newRunRepository({ DB: db }).list({ project, task: key, limit: 1 })[0];
 }
 
 /** Run one task through the pipeline. Resolves with the final run (it never throws for a failed build). */
 export async function runTask(ctx: PipelineContext, key: string, opts: RunTaskOptions = {}): Promise<Run> {
     const { db, project } = ctx;
-    const issues = new Issues(db, ctx.bus);
+    const issues = newIssueServiceFromDb({ DB: db, bus: ctx.bus });
     const issue = issues.require(project.project, key);
-    if (issue.status === 'done' || issue.status === 'cancelled') throw new PipelineError(`${key} is ${issue.status}`);
+    if (issue.status === 'done' || issue.status === 'cancelled') throw pipelineError(`${key} is ${issue.status}`);
     const repo = project.repo;
     const { clean, status } = isClean(repo);
     if (!clean) {
-        throw new PipelineError(
+        throw pipelineError(
             `${repo} has uncommitted changes:\n${status}\nCommit or stash them first (merges need a clean base).`
         );
     }
@@ -370,17 +321,16 @@ export async function runTask(ctx: PipelineContext, key: string, opts: RunTaskOp
         pidAlive(previousPid) &&
         previousPid !== process.pid
     ) {
-        throw new PipelineError(`${key} is already running (pid ${previous.data.pid}).`);
+        throw pipelineError(`${key} is already running (pid ${previous.data.pid}).`);
     }
     const exists = worktreeExists(repo, worktree) || branchExists(repo, branch);
     if (opts.resume) {
-        if (!exists)
-            throw new PipelineError(`${key} has no worktree or branch to resume. Run it first: akoso run ${key}`);
+        if (!exists) throw pipelineError(`${key} has no worktree or branch to resume. Run it first: akoso run ${key}`);
         if (previous?.state === 'passed')
-            throw new PipelineError(`${key} passed already; merge it instead: akoso merge ${key}`);
+            throw pipelineError(`${key} passed already; merge it instead: akoso merge ${key}`);
     } else if (exists && !opts.fresh) {
         const state = previous?.state ?? 'unknown';
-        throw new PipelineError(
+        throw pipelineError(
             state === 'passed'
                 ? `${key} already passed and is waiting to merge.\n  Merge it:   akoso merge ${key}\n  Discard it: akoso clean ${key}`
                 : `${key} already has a worktree or branch (${state}).\n  Resume it:  akoso run ${key} --resume\n  Remove it:  akoso clean ${key}\n  Start over: akoso run ${key} --fresh`
@@ -389,10 +339,10 @@ export async function runTask(ctx: PipelineContext, key: string, opts: RunTaskOp
 
     const owner = lockOwner(`run:${key}`);
     if (!issues.checkout(project.project, key, owner)) {
-        throw new PipelineError(`${key} is checked out by ${issues.require(project.project, key).lockedBy}`);
+        throw pipelineError(`${key} is checked out by ${issues.require(project.project, key).lockedBy}`);
     }
 
-    const runs = new Runs(db);
+    const runs = newRunRepository({ DB: db });
     // A resume continues the same run (its events, counters and findings);
     // anything else starts a new one.
     const reuse = opts.resume && previous && previous.state !== 'merged' && previous.artifactDir ? previous : undefined;
@@ -435,7 +385,7 @@ export async function runTask(ctx: PipelineContext, key: string, opts: RunTaskOp
         mkdirSync(artifactDir, { recursive: true });
         db.run('UPDATE runs SET artifact_dir = ? WHERE id = ?', [artifactDir, runId]);
     }
-    const c = new RunControl(ctx, runs.get(runId) as Run);
+    const c = newRunControl(ctx, runs.get(runId) as Run);
     void ctx.bus?.emit({ type: 'run.started', project: project.project, task: key, runId });
     c.event('akoso', 'start', `${project.project} · ${key}${opts.resume ? ' (resumed)' : ''}`);
 
@@ -447,7 +397,7 @@ export async function runTask(ctx: PipelineContext, key: string, opts: RunTaskOp
         if (opts.resume) {
             abortMerge(worktree);
             baseSha = mergeBase(repo, project.base_branch, branch);
-            if (!baseSha) throw new PipelineError('could not find where the branch started');
+            if (!baseSha) throw pipelineError('could not find where the branch started');
         } else {
             addWorktree(repo, worktree, branch, project.base_branch);
             baseSha = rev(worktree);
@@ -467,7 +417,7 @@ export async function runTask(ctx: PipelineContext, key: string, opts: RunTaskOp
                 ctx.signal
             );
             c.event('setup', code === 0 ? 'log' : 'warn', `exit ${code} (${durationS}s)`);
-            if (code !== 0) throw new PipelineError(`setup failed: ${command}`);
+            if (code !== 0) throw pipelineError(`setup failed: ${command}`);
         }
 
         const researchPath = await research(c, issue, worktree, opts);
@@ -529,14 +479,14 @@ export async function runTask(ctx: PipelineContext, key: string, opts: RunTaskOp
                 opts
             );
             if (!built.ok) {
-                throw new PipelineError(
+                throw pipelineError(
                     `builder failed: ${built.error?.message ?? `exit ${built.exitCode}`}`,
                     built.error?.kind
                 );
             }
-            if (c.overBudget()) throw new PipelineError(`run budget exceeded ($${c.run.costUsd.toFixed(2)})`);
+            if (c.overBudget()) throw pipelineError(`run budget exceeded ($${c.run.costUsd.toFixed(2)})`);
             const commits = commitCount(worktree, baseSha);
-            if (commits === 0) throw new PipelineError('the builder made no commits');
+            if (commits === 0) throw pipelineError('the builder made no commits');
             const stat = diffStat(worktree, baseSha);
             c.save({ commits, files_changed: stat.files, insertions: stat.insertions, deletions: stat.deletions });
 
@@ -599,12 +549,12 @@ export async function runTask(ctx: PipelineContext, key: string, opts: RunTaskOp
                         `verifier failed: ${checked.error?.message ?? `exit ${checked.exitCode}`}`
                     );
                     if (!existsSync(verifyPath))
-                        throw new PipelineError(
+                        throw pipelineError(
                             `verifier failed: ${checked.error?.message ?? `exit ${checked.exitCode}`}`,
                             checked.error?.kind
                         );
                 }
-                if (c.overBudget()) throw new PipelineError(`run budget exceeded ($${c.run.costUsd.toFixed(2)})`);
+                if (c.overBudget()) throw pipelineError(`run budget exceeded ($${c.run.costUsd.toFixed(2)})`);
                 verifierCommitted = commitVerifierChanges(worktree, key);
                 ({ verdict, issues: issuesText } = parseVerify(verifyPath));
                 c.save({ verdict });
@@ -665,7 +615,7 @@ export async function runTask(ctx: PipelineContext, key: string, opts: RunTaskOp
             c.event('akoso', 'warn', 'stopped');
             finalStatus = 'todo';
         } else {
-            const kind = error instanceof PipelineError ? (error.kind ?? null) : null;
+            const kind = pipelineErrorKind(error) ?? null;
             c.state('failed', 'error', { error: message.slice(0, 3000), error_kind: kind }, true);
             c.event('akoso', 'warn', message.slice(0, 280));
             c.say(`The run failed: ${message.slice(0, 2000)}`);
@@ -678,32 +628,27 @@ export async function runTask(ctx: PipelineContext, key: string, opts: RunTaskOp
     }
 }
 
-export interface VerifyTaskOptions {
-    /** Per-role runner/model for this run only. */
-    overrides?: RunTaskOptions['overrides'];
-}
-
 /**
  * Verify a run that has already been built, without rebuilding it (the
  * scheduler calls this when a builder lane stops after its checks pass).
  */
 export async function verifyTask(ctx: PipelineContext, key: string, opts: VerifyTaskOptions = {}): Promise<Run> {
     const { db, project } = ctx;
-    const runs = new Runs(db);
-    const issues = new Issues(db, ctx.bus);
+    const runs = newRunRepository({ DB: db });
+    const issues = newIssueServiceFromDb({ DB: db, bus: ctx.bus });
     const latest = latestRun(db, project.project, key);
-    if (!latest) throw new PipelineError(`no run for ${key}`);
+    if (!latest) throw pipelineError(`no run for ${key}`);
     if (latest.state === 'passed') return latest;
-    if (latest.state !== 'built') throw new PipelineError(`${key} is ${latest.state}, not built`);
+    if (latest.state !== 'built') throw pipelineError(`${key} is ${latest.state}, not built`);
     const worktree = latest.worktree || worktreeFor(project, key);
     const branch = latest.branch || branchFor(key);
-    if (!worktreeExists(project.repo, worktree)) throw new PipelineError(`${key} has no worktree`);
-    if (!branchExists(project.repo, branch)) throw new PipelineError(`${key} has no branch`);
+    if (!worktreeExists(project.repo, worktree)) throw pipelineError(`${key} has no worktree`);
+    if (!branchExists(project.repo, branch)) throw pipelineError(`${key} has no branch`);
     abortMerge(worktree);
 
     const owner = lockOwner(`run:${key}`);
     if (!issues.checkout(project.project, key, owner)) {
-        throw new PipelineError(`${key} is checked out by ${issues.require(project.project, key).lockedBy}`);
+        throw pipelineError(`${key} is checked out by ${issues.require(project.project, key).lockedBy}`);
     }
     try {
         if (!latest.artifactDir) {
@@ -711,7 +656,7 @@ export async function verifyTask(ctx: PipelineContext, key: string, opts: Verify
             mkdirSync(dir, { recursive: true });
             db.run('UPDATE runs SET artifact_dir = ? WHERE id = ?', [dir, latest.id]);
         }
-        const c = new RunControl(ctx, runs.get(latest.id) as Run);
+        const c = newRunControl(ctx, runs.get(latest.id) as Run);
         const round = Number(c.data.round ?? 1) || 1;
         const baseSha = String(c.data.base_sha ?? '');
         const fixRounds = project.limits.fix_rounds;
@@ -751,10 +696,10 @@ export async function verifyTask(ctx: PipelineContext, key: string, opts: Verify
                 const detail = checked.error?.message ?? `exit ${checked.exitCode}`;
                 c.event('verifier', 'warn', `verifier failed: ${detail}`);
                 if (!existsSync(verifyPath)) {
-                    throw new PipelineError(`verifier failed: ${detail}`, checked.error?.kind);
+                    throw pipelineError(`verifier failed: ${detail}`, checked.error?.kind);
                 }
             }
-            if (c.overBudget()) throw new PipelineError(`run budget exceeded ($${c.run.costUsd.toFixed(2)})`);
+            if (c.overBudget()) throw pipelineError(`run budget exceeded ($${c.run.costUsd.toFixed(2)})`);
             const verifierCommitted = commitVerifierChanges(worktree, key);
             let { verdict, issues: issuesText } = parseVerify(verifyPath);
             if (verdict === 'PASS' && verifierCommitted) {
@@ -802,7 +747,7 @@ export async function verifyTask(ctx: PipelineContext, key: string, opts: Verify
             return c.run;
         } catch (error) {
             const message = error instanceof Error ? error.message : String(error);
-            const kind = error instanceof PipelineError ? (error.kind ?? null) : null;
+            const kind = pipelineErrorKind(error) ?? null;
             c.state('failed', 'verifier error', { error: message.slice(0, 3000), error_kind: kind }, true);
             c.event('akoso', 'warn', message.slice(0, 280));
             c.say(`The verification failed: ${message.slice(0, 2000)}`);
@@ -826,39 +771,31 @@ function withMergeLock<T>(root: string, key: string, fn: () => Promise<T>): Prom
             if ((error as { code?: string }).code !== 'EEXIST') throw error;
             const other = readJson<{ pid?: number; task?: string }>(path, {});
             if (other.pid && pidAlive(other.pid))
-                throw new PipelineError(`another merge is running (${other.task}, pid ${other.pid})`);
+                throw pipelineError(`another merge is running (${other.task}, pid ${other.pid})`);
             rmSync(path, { force: true });
         }
     }
-    throw new PipelineError('could not take the merge lock');
-}
-
-export interface MergeOptions {
-    /** Merge even if the run has not passed. */
-    force?: boolean;
-    /** On a conflict, send the task back to the builder once (the scheduler picks it up). */
-    autoFix?: boolean;
+    throw pipelineError('could not take the merge lock');
 }
 
 /** Squash-merge a passed task into the base branch, mark it done at its source, and push if enabled. */
 export async function mergeTask(ctx: PipelineContext, key: string, opts: MergeOptions = {}): Promise<Run> {
     const { db, project } = ctx;
     const latest = latestRun(db, project.project, key);
-    if (!latest) throw new PipelineError(`no run for ${key}`);
+    if (!latest) throw pipelineError(`no run for ${key}`);
     if (latest.state === 'merged') return latest;
     const retry =
         latest.state === 'needs-human' &&
         latest.data.verdict === 'PASS' &&
         String(latest.step ?? '').startsWith('merge');
     if (latest.state !== 'passed' && !retry && !opts.force)
-        throw new PipelineError(`${key} is ${latest.state}, not passed: nothing to merge`);
+        throw pipelineError(`${key} is ${latest.state}, not passed: nothing to merge`);
     const branch = latest.branch as string;
-    if (!branchExists(project.repo, branch))
-        throw new PipelineError(`branch ${branch} does not exist; nothing to merge`);
+    if (!branchExists(project.repo, branch)) throw pipelineError(`branch ${branch} does not exist; nothing to merge`);
     const { clean, status } = isClean(project.repo);
-    if (!clean) throw new PipelineError(`the main checkout is not clean:\n${status}\nCommit or stash first.`);
+    if (!clean) throw pipelineError(`the main checkout is not clean:\n${status}\nCommit or stash first.`);
 
-    const c = new RunControl(ctx, latest);
+    const c = newRunControl(ctx, latest);
     return withMergeLock(runsRootOf(ctx), key, async () => {
         c.state('merging', 'squash merge');
         c.event('akoso', 'log', `merging ${branch}`);
@@ -908,7 +845,7 @@ export async function mergeTask(ctx: PipelineContext, key: string, opts: MergeOp
             removeWorktree(project.repo, worktreeFor(project, key), branch);
             return c.run;
         } catch (error) {
-            if (!(error instanceof GitError)) throw error;
+            if (!isAppError(error, 'git/failed')) throw error;
             const conflict = /squash merge failed/.test(error.message);
             const failures = Number(c.data.merge_failures ?? 0) + 1;
             if (opts.autoFix && conflict && failures <= 1) {
@@ -943,9 +880,9 @@ export function cleanTask(ctx: PipelineContext, key: string): boolean {
     removeWorktree(project.repo, worktree, branch);
     const latest = latestRun(ctx.db, project.project, key);
     if (latest && !['merged', 'stopped'].includes(latest.state)) {
-        new Runs(ctx.db).update(latest.id, { state: 'stopped', step: 'cleaned', finished: true });
+        newRunRepository({ DB: ctx.db }).update(latest.id, { state: 'stopped', step: 'cleaned', finished: true });
     }
-    const issues = new Issues(ctx.db, ctx.bus);
+    const issues = newIssueServiceFromDb({ DB: ctx.db, bus: ctx.bus });
     const issue = issues.get(project.project, key);
     if (issue && issue.status !== 'done' && issue.status !== 'cancelled') {
         if (issue.lockedBy) issues.release(project.project, key, issue.lockedBy);

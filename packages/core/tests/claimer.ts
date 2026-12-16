@@ -1,10 +1,10 @@
 // Child process for the concurrency test: claim issues until none are left.
 import { openDb } from '@akoso/db';
-import { Issues, lockOwner } from '../src';
+import { lockOwner, newIssueServiceFromDb } from '../src';
 
 const [path, worker] = process.argv.slice(2);
 const db = openDb(path);
-const issues = new Issues(db);
+const issues = newIssueServiceFromDb({ DB: db });
 const claimed: string[] = [];
 for (;;) {
     const issue = issues.claimNext('p', lockOwner(`w${worker}`));

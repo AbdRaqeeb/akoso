@@ -5,8 +5,7 @@ import { output } from './output';
  * to COMMANDS. See docs/PORTING.md for what is still to come from aroom.
  */
 
-import { ConfigError } from '@akoso/config';
-import { setProcessTitle } from '@akoso/shared';
+import { isAppError, setProcessTitle } from '@akoso/shared';
 import pkg from '../../../package.json';
 import { adapters } from './commands/adapters';
 import { agent } from './commands/agent';
@@ -19,7 +18,7 @@ import { clean, merge, run, runs } from './commands/run';
 import { pause, start, supervise, verify } from './commands/supervise';
 import { sync } from './commands/sync';
 import { token, ui } from './commands/ui';
-import { UsageError } from './context';
+import { usageExitCode } from './context';
 
 type Command = { run: (argv: string[]) => number | Promise<number>; help: string };
 
@@ -85,11 +84,14 @@ export async function main(argv: string[]): Promise<number> {
     try {
         return await entry.run(rest);
     } catch (error) {
-        if (error instanceof UsageError) {
+        if (isAppError(error, 'cli/usage')) {
             output.error(error.message);
-            return error.code;
+            return usageExitCode(error);
         }
-        if (error instanceof ConfigError || (error instanceof Error && error.name === 'TypeError' && 'code' in error)) {
+        if (
+            isAppError(error, 'config/invalid') ||
+            (error instanceof Error && error.name === 'TypeError' && 'code' in error)
+        ) {
             output.error(error.message);
             return 1;
         }

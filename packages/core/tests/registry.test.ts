@@ -1,13 +1,13 @@
 import { describe, expect, test } from 'bun:test';
 import { definePlugin } from '@akoso/plugin-sdk';
-import { Registry } from '../src';
+import { newRegistry } from '../src';
 import { seen } from './fixtures-plugin';
 
 const quiet = () => ({ info() {}, warn() {}, error() {} });
 
 describe('registry', () => {
     test('loads a plugin from a file path; it registers a source and hears events', async () => {
-        const reg = new Registry(quiet);
+        const reg = newRegistry(quiet);
         const failures = await reg.load(
             [{ use: './tests/fixtures-plugin.ts', options: { title: 'hello' } }],
             `${import.meta.dir}/..`
@@ -21,13 +21,13 @@ describe('registry', () => {
     });
 
     test('a missing plugin is reported, not thrown', async () => {
-        const reg = new Registry(quiet);
+        const reg = newRegistry(quiet);
         const failures = await reg.load([{ use: './does-not-exist.ts' }]);
         expect(failures).toHaveLength(1);
     });
 
     test('rejects plugins written for a newer API and duplicate ids', async () => {
-        const reg = new Registry(quiet);
+        const reg = newRegistry(quiet);
         const future = definePlugin({ name: 'future', version: '1', apiVersion: 99, setup() {} });
         expect(reg.use(future)).rejects.toThrow('plugin API v99');
         const dup = definePlugin({
@@ -44,7 +44,7 @@ describe('registry', () => {
 
     test('a failing event handler does not stop the others', async () => {
         const errors: string[] = [];
-        const reg = new Registry(() => ({ info() {}, warn() {}, error: (m) => errors.push(m) }));
+        const reg = newRegistry(() => ({ info() {}, warn() {}, error: (m) => errors.push(m) }));
         let reached = false;
         reg.bus.on('issue.created', () => {
             throw new Error('bad handler');
@@ -58,6 +58,6 @@ describe('registry', () => {
     });
 
     test('unknown runner names list what is registered', () => {
-        expect(() => new Registry(quiet).runner('codex')).toThrow('registered: none');
+        expect(() => newRegistry(quiet).runner('codex')).toThrow('registered: none');
     });
 });

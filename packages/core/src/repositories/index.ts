@@ -1,8 +1,14 @@
 import type { Database } from '@akoso/db';
 import type { Repository } from '../types/repository';
+import { newActivityRepository } from './activity';
+import { newCommentRepository } from './comment';
+import { newCostRepository } from './cost';
 import { newIssueRepository } from './issue';
 import { newRunRepository } from './run';
 
+export { newActivityRepository } from './activity';
+export { newCommentRepository } from './comment';
+export { newCostRepository } from './cost';
 export { lockIsStale, lockOwner, newIssueRepository } from './issue';
 export { newRunRepository } from './run';
 
@@ -11,5 +17,8 @@ export function createRepositories(DB: Database): Repository {
     return {
         issue: newIssueRepository({ DB }),
         run: newRunRepository({ DB }),
+        cost: newCostRepository({ DB }),
+        comment: newCommentRepository({ DB }),
+        activity: newActivityRepository({ DB }),
     };
 }

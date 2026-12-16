@@ -13,17 +13,17 @@
 import { type ChildProcess, spawn } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync, readlinkSync, realpathSync } from 'node:fs';
 import { basename, dirname, join, resolve, sep } from 'node:path';
+import { appError } from './errors';
 
 export const isWindows = process.platform === 'win32';
 
-export class MissingBashError extends Error {
-    constructor() {
-        super(
-            'Akoso needs Git Bash on Windows (it runs project commands and agent CLIs through it).\n' +
-                'Install Git for Windows from https://git-scm.com/download/win, or set AKOSO_BASH to bash.exe.'
-        );
-        this.name = 'MissingBashError';
-    }
+/** The error thrown when Windows has no usable bash. */
+export function missingBashError() {
+    return appError(
+        'shell/missing-bash',
+        'Akoso needs Git Bash on Windows (it runs project commands and agent CLIs through it).\n' +
+            'Install Git for Windows from https://git-scm.com/download/win, or set AKOSO_BASH to bash.exe.'
+    );
 }
 
 let cachedBash: string | undefined;
@@ -52,7 +52,7 @@ export function findBash(): string {
     const onPath = Bun.which('bash');
     if (onPath && !/system32|windowsapps/i.test(onPath)) candidates.push(onPath);
     const found = candidates.find((p) => p && existsSync(p));
-    if (!found) throw new MissingBashError();
+    if (!found) throw missingBashError();
     cachedBash = found;
     return found;
 }

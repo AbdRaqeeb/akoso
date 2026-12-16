@@ -1,6 +1,6 @@
 /** Merging task branches into the base, and the trial merge used by the integration gate. */
 
-import { GitError, git, gitOk } from './exec';
+import { git, gitError, gitOk } from './exec';
 import { branchExists, currentBranch, isClean, rev } from './repo';
 
 /**
@@ -11,18 +11,18 @@ import { branchExists, currentBranch, isClean, rev } from './repo';
  */
 export function squashMerge(repo: string, branch: string, base: string, message: string): string {
     const { clean, status } = isClean(repo);
-    if (!clean) throw new GitError(`main checkout is not clean; commit or stash first:\n${status}`);
+    if (!clean) throw gitError(`main checkout is not clean; commit or stash first:\n${status}`);
     if (currentBranch(repo) !== base) gitOk(repo, 'checkout', base);
     const merged = git(repo, 'merge', '--squash', branch);
     if (merged.code !== 0) {
         git(repo, 'reset', '--hard', 'HEAD');
-        throw new GitError(`squash merge failed:\n${`${merged.stdout}\n${merged.stderr}`.trim()}`, merged);
+        throw gitError(`squash merge failed:\n${`${merged.stdout}\n${merged.stderr}`.trim()}`, merged);
     }
     const committed = git(repo, 'commit', '-m', message);
     if (committed.code !== 0) {
         git(repo, 'reset', '--hard', 'HEAD');
         const nothing = /nothing to commit|no changes added/.test(committed.stdout + committed.stderr);
-        throw new GitError(
+        throw gitError(
             nothing
                 ? `${branch} has no changes against ${base}`
                 : `commit failed:\n${`${committed.stdout}\n${committed.stderr}`.trim()}`,

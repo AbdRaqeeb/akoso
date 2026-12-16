@@ -1,4 +1,5 @@
 import type { Database, IssueStatus } from '@akoso/db';
+import type { Comment, NewComment } from './comment';
 
 export const OPEN_STATUSES: readonly IssueStatus[] = ['backlog', 'todo', 'in_progress', 'in_review', 'blocked'];
 export const CLOSED_STATUSES: readonly IssueStatus[] = ['done', 'cancelled'];
@@ -25,15 +26,6 @@ export interface Issue {
     createdAt: string;
     updatedAt: string;
     closedAt: string | null;
-}
-
-export interface Comment {
-    id: number;
-    author: string;
-    authorKind: 'human' | 'agent' | 'system';
-    body: string;
-    runId: number | null;
-    createdAt: string;
 }
 
 export interface NewIssue {
@@ -91,12 +83,8 @@ export interface IssueRepository {
     addBlocker(project: string, key: string, blockerKey: string): Issue;
     removeBlocker(project: string, key: string, blockerKey: string): Issue;
     openBlockers(project: string, key: string): string[];
-    comment(
-        project: string,
-        key: string,
-        input: { author: string; body: string; authorKind?: Comment['authorKind']; runId?: number | null }
-    ): Comment;
-    comments(project: string, key: string): Comment[];
+    sourceStates(project: string, source: string): { key: string; state: string | null }[];
+    setSourceState(project: string, key: string, state: string): void;
     ready(project: string, opts?: { assignee?: string; isStale?: (owner: string | null) => boolean }): Issue[];
     checkout(project: string, key: string, owner: string, isStale?: (owner: string | null) => boolean): Issue | null;
     claimNext(
@@ -110,5 +98,8 @@ export interface IssueRepository {
 
 export type IssueStore = { DB: Database };
 
-/** The issue service adds events on top of the repository; same surface. */
-export type IssueService = IssueRepository;
+/** The issue service adds events and comments on top of the repository. */
+export interface IssueService extends IssueRepository {
+    comment(project: string, key: string, input: NewComment): Comment;
+    comments(project: string, key: string): Comment[];
+}

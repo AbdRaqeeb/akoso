@@ -6,20 +6,19 @@ import { initProject, loadProject, type ResolvedProject } from '@akoso/config';
 import { type Database, openDb } from '@akoso/db';
 import { addWorktree, branchExists, git, worktreeExists } from '@akoso/git';
 import mockRunner from '@akoso/runner-mock';
-import { runSync } from '@akoso/shared';
+import { isAppError, runSync } from '@akoso/shared';
 import markdownSource from '@akoso/source-markdown';
 import {
     cleanTask,
-    EventBus,
-    Issues,
     integrationGate,
     isTransient,
     mergeTask,
+    newEventBus,
+    newIssueServiceFromDb,
+    newRegistry,
+    newRunRepository,
     type PipelineContext,
-    PipelineError,
     parseVerify,
-    Registry,
-    Runs,
     readEvents,
     runTask,
     syncSource,
@@ -80,16 +79,19 @@ beforeEach(async () => {
     project.commands.checks = ['test -f README.md'];
     project.commands.setup = [];
 
-    const registry = new Registry();
+    const registry = newRegistry();
     registry.registerRunner(mockRunner);
     registry.registerSource(markdownSource);
-    const bus = new EventBus();
+    const bus = newEventBus();
     moves = [];
     bus.on('issue.status_changed', (e) => {
         moves.push(`${e.key}:${e.to}`);
     });
     ctx = { db, registry, project, bus, runsRoot: join(root, 'runs') };
-    await syncSource(db, new Issues(db), 'app', markdownSource, { repo, options: { ...project.tasks } });
+    await syncSource(db, newIssueServiceFromDb({ DB: db }), 'app', markdownSource, {
+        repo,
+        options: { ...project.tasks },
+    });
 });
 
 afterEach(() => {
@@ -102,7 +104,7 @@ describe('a task from todo to done', () => {
     test('build, check, verify, merge, tick the plan; the card moves across the board', async () => {
         const run = await runTask(ctx, 'M1.1', { autoMerge: true });
         expect(run.state).toBe('merged');
-        const issue = new Issues(db).require('app', 'M1.1');
+        const issue = newIssueServiceFromDb({ DB: db }).require('app', 'M1.1');
         expect(issue.status).toBe('done');
         expect(issue.lockedBy).toBeNull();
         // The card went through the columns in order.
@@ -124,14 +126,14 @@ describe('a task from todo to done', () => {
         expect(existsSync(join(run.artifactDir as string, 'brief.md'))).toBe(true);
         expect(run.data).toMatchObject({ verdict: 'PASS', round: 1, merge: { ticked: true, pushed: false } });
         // The thread says what happened.
-        expect(new Issues(db).comments('app', 'M1.1').at(-1)?.body).toContain('Merged into `main`');
+        expect(newIssueServiceFromDb({ DB: db }).comments('app', 'M1.1').at(-1)?.body).toContain('Merged into `main`');
     });
 
     test('a failed verification goes back to the builder, then passes', async () => {
         process.env.AKOSO_MOCK_FAIL_FIRST = '1';
         const run = await runTask(ctx, 'M1.1');
         expect(run).toMatchObject({ state: 'passed', data: { round: 2, verdict: 'PASS' } });
-        expect(new Issues(db).require('app', 'M1.1').status).toBe('in_review');
+        expect(newIssueServiceFromDb({ DB: db }).require('app', 'M1.1').status).toBe('in_review');
         const merged = await mergeTask(ctx, 'M1.1');
         expect(merged.state).toBe('merged');
     });
@@ -150,10 +152,12 @@ describe('a task from todo to done', () => {
         const run = await runTask(ctx, 'M1.3', { maxFixRounds: 1 });
         expect(run).toMatchObject({ state: 'needs-human', step: 'verification failed', data: { round: 2 } });
         expect(run.data.issues).toContain('type error in src/a.ts');
-        const issue = new Issues(db).require('app', 'M1.3');
+        const issue = newIssueServiceFromDb({ DB: db }).require('app', 'M1.3');
         expect(issue.status).toBe('blocked');
         expect(issue.lockedBy).toBeNull();
-        expect(new Issues(db).comments('app', 'M1.3').at(-1)?.body).toContain('type error in src/a.ts');
+        expect(newIssueServiceFromDb({ DB: db }).comments('app', 'M1.3').at(-1)?.body).toContain(
+            'type error in src/a.ts'
+        );
     });
 
     test('a builder that fails is reported plainly', async () => {
@@ -168,7 +172,7 @@ describe('a task from todo to done', () => {
         const run = await runTask(ctx, 'M1.3');
         expect(run.state).toBe('failed');
         expect(String(run.data.error)).toContain('boom');
-        expect(new Issues(db).require('app', 'M1.3').status).toBe('blocked');
+        expect(newIssueServiceFromDb({ DB: db }).require('app', 'M1.3').status).toBe('blocked');
     });
 });
 
@@ -184,11 +188,16 @@ describe('guards', () => {
         // --fresh starts over; clean removes everything and puts the card back.
         expect((await runTask(ctx, 'M1.1', { fresh: true })).state).toBe('passed');
         expect(cleanTask(ctx, 'M1.1')).toBe(true);
-        expect(new Issues(db).require('app', 'M1.1').status).toBe('todo');
-        expect(new Runs(db).list({ project: 'app', task: 'M1.1', limit: 1 })[0]?.state).toBe('stopped');
+        expect(newIssueServiceFromDb({ DB: db }).require('app', 'M1.1').status).toBe('todo');
+        expect(newRunRepository({ DB: db }).list({ project: 'app', task: 'M1.1', limit: 1 })[0]?.state).toBe('stopped');
 
-        new Issues(db).setStatus('app', 'M1.3', 'done');
-        await expect(runTask(ctx, 'M1.3')).rejects.toBeInstanceOf(PipelineError);
+        newIssueServiceFromDb({ DB: db }).setStatus('app', 'M1.3', 'done');
+        try {
+            await runTask(ctx, 'M1.3');
+            throw new Error('expected runTask to refuse a done issue');
+        } catch (error) {
+            expect(isAppError(error, 'pipeline/failed')).toBe(true);
+        }
     });
 
     test('resume continues in the existing worktree', async () => {
@@ -295,8 +304,8 @@ describe('resume and failure kinds', () => {
         const verified = await verifyTask(ctx, 'M1.1');
         expect(verified.id).toBe(built.id);
         expect(verified).toMatchObject({ state: 'passed', step: 'ready to merge', data: { verdict: 'PASS' } });
-        expect(new Issues(db).require('app', 'M1.1').status).toBe('in_review');
-        expect(new Issues(db).require('app', 'M1.1').lockedBy).toBeNull();
+        expect(newIssueServiceFromDb({ DB: db }).require('app', 'M1.1').status).toBe('in_review');
+        expect(newIssueServiceFromDb({ DB: db }).require('app', 'M1.1').lockedBy).toBeNull();
         expect(existsSync(join(verified.artifactDir as string, 'diff.patch'))).toBe(true);
         expect(existsSync(join(verified.artifactDir as string, 'verify.md'))).toBe(true);
         // Already passed: returned unchanged.
@@ -313,7 +322,12 @@ describe('resume and failure kinds', () => {
     });
 
     test('verifyTask refuses a missing or non-built run and a missing worktree', async () => {
-        await expect(verifyTask(ctx, 'M1.3')).rejects.toBeInstanceOf(PipelineError);
+        try {
+            await verifyTask(ctx, 'M1.3');
+            throw new Error('expected verifyTask to refuse a missing run');
+        } catch (error) {
+            expect(isAppError(error, 'pipeline/failed')).toBe(true);
+        }
         const built = await runTask(ctx, 'M1.1', { stopAfterChecks: true });
         await expect(verifyTask(ctx, 'M1.3')).rejects.toThrow(/no run/);
         // A merged/done run is not built.

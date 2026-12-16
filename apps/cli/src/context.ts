@@ -1,18 +1,19 @@
 /** Shared setup for commands: the adapter registry and the database. */
 
-import { ConfigError, getProject, loadProject, projectForPath, type ResolvedProject } from '@akoso/config';
-import { Registry } from '@akoso/core';
+import { getProject, loadProject, projectForPath, type ResolvedProject } from '@akoso/config';
+import { newRegistry, type Registry } from '@akoso/core';
 import { type Database, openDb } from '@akoso/db';
 import claudeRunner from '@akoso/runner-claude';
 import mockRunner from '@akoso/runner-mock';
 import opencodeRunner from '@akoso/runner-opencode';
+import { type AppError, appError, isAppError } from '@akoso/shared';
 import filesSource from '@akoso/source-files';
 import githubSource from '@akoso/source-github';
 import markdownSource from '@akoso/source-markdown';
 
 /** Built-in adapters, registered exactly like plugin-provided ones. */
 export function builtins(): Registry {
-    const registry = new Registry();
+    const registry = newRegistry();
     registry.registerRunner(claudeRunner);
     registry.registerRunner(opencodeRunner);
     registry.registerRunner(mockRunner);
@@ -23,14 +24,14 @@ export function builtins(): Registry {
 }
 
 /** A user-facing failure: printed without a stack trace. */
-export class UsageError extends Error {
-    constructor(
-        message: string,
-        readonly code = 2
-    ) {
-        super(message);
-        this.name = 'UsageError';
-    }
+export function usageError(message: string, exitCode = 2): AppError {
+    return appError('cli/usage', message, { exitCode });
+}
+
+export function usageExitCode(error: unknown): number {
+    if (!isAppError(error, 'cli/usage')) return 2;
+    const extra = error.extra as { exitCode?: unknown } | undefined;
+    return typeof extra?.exitCode === 'number' ? extra.exitCode : 2;
 }
 
 export function withDatabase<T>(fn: (db: Database) => T): T {
@@ -51,14 +52,12 @@ export function withDatabase<T>(fn: (db: Database) => T): T {
 export function resolveProject(db: Database, name?: string): ResolvedProject {
     if (name) {
         const row = getProject(db, name);
-        if (!row) throw new UsageError(`unknown project: ${name}. Try \`akoso projects\` or \`akoso add <path>\`.`);
+        if (!row) throw usageError(`unknown project: ${name}. Try \`akoso projects\` or \`akoso add <path>\`.`);
         return loadProject(row.path);
     }
     const row = projectForPath(db, process.cwd());
     if (!row) {
-        throw new UsageError('No project given and the current directory is not registered. Try `akoso init`.');
+        throw usageError('No project given and the current directory is not registered. Try `akoso init`.');
     }
     return loadProject(row.path);
 }
-
-export { ConfigError };

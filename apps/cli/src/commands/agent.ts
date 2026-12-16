@@ -1,8 +1,8 @@
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
-import { Runs, runAgentSession } from '@akoso/core';
+import { newRunRepository, runAgentSession } from '@akoso/core';
 import { dataDir } from '@akoso/shared';
-import { builtins, resolveProject, UsageError, withDatabase } from '../context';
+import { builtins, resolveProject, usageError, withDatabase } from '../context';
 import { output } from '../output';
 
 const HELP = `Usage: akoso agent <runner> "prompt" [options]
@@ -37,12 +37,12 @@ export async function agent(argv: string[]): Promise<number> {
         return values.help ? 0 : 2;
     }
     const minutes = Number(values.timeout);
-    if (!(minutes > 0)) throw new UsageError(`not a number of minutes: ${values.timeout}`);
+    if (!(minutes > 0)) throw usageError(`not a number of minutes: ${values.timeout}`);
     const registry = builtins();
     const runner = registry.runner(runnerId);
     return withDatabase(async (db) => {
         const project = resolveProject(db, values.project);
-        const runs = new Runs(db);
+        const runs = newRunRepository({ DB: db });
         const run = runs.create({ project: project.project, task: 'adhoc', state: 'running', step: values.role });
         const artifactDir = join(dataDir(), 'runs', project.project, String(run.id));
         db.run('UPDATE runs SET artifact_dir = ? WHERE id = ?', [artifactDir, run.id]);

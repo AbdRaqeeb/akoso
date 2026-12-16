@@ -3,7 +3,7 @@
 import { existsSync } from 'node:fs';
 import { basename, join, sep } from 'node:path';
 import { type Database, writeTx } from '@akoso/db';
-import { nowIso, realPath } from '@akoso/shared';
+import { appError, nowIso, realPath } from '@akoso/shared';
 
 export type ProjectMode = 'managed' | 'track';
 
@@ -15,17 +15,15 @@ export interface ProjectRow {
     updated_at: string;
 }
 
-export class ConfigError extends Error {
-    constructor(message: string) {
-        super(message);
-        this.name = 'ConfigError';
-    }
+/** A config or project registration the person can fix. */
+export function configError(message: string) {
+    return appError('config/invalid', message);
 }
 
 export function assertGitRepo(repo: string): void {
-    if (!existsSync(repo)) throw new ConfigError(`not a directory: ${repo}`);
+    if (!existsSync(repo)) throw configError(`not a directory: ${repo}`);
     if (!existsSync(join(repo, '.git'))) {
-        throw new ConfigError(
+        throw configError(
             `${repo} is not a git repository. Akoso isolates every task in a git worktree, so the project must be one.\nRun: git -C ${repo} init`
         );
     }
@@ -47,13 +45,13 @@ export function registerProject(db: Database, path: string, name?: string, mode:
     assertGitRepo(repo);
     const project = name || basename(repo);
     if (!/^[A-Za-z0-9._-]+$/.test(project)) {
-        throw new ConfigError(`invalid project name "${project}": use letters, digits, . _ -`);
+        throw configError(`invalid project name "${project}": use letters, digits, . _ -`);
     }
     const now = nowIso();
     writeTx(db, () => {
         const owner = getProject(db, project);
         if (owner && owner.path !== repo) {
-            throw new ConfigError(`project "${project}" is already registered at ${owner.path}; pick another --name`);
+            throw configError(`project "${project}" is already registered at ${owner.path}; pick another --name`);
         }
         const stale = db.query('SELECT name FROM projects WHERE path = ? AND name <> ?').all(repo, project) as {
             name: string;

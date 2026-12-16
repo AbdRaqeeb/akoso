@@ -17,7 +17,7 @@ import { dirname, join, relative, sep } from 'node:path';
 import type { ResolvedProject } from '@akoso/config';
 import { abortMerge, changedFiles, git, trialMerge } from '@akoso/git';
 import { bashCommand, slug, stream, tail } from '@akoso/shared';
-import type { Issue } from '../issues';
+import type { Issue } from '../types/issue';
 
 export interface CheckResult {
     state: 'pass' | 'fail';

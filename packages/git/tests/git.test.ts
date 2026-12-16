@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { isWindows, pidAlive, runSync, stream } from '@akoso/shared';
+import { isAppError, isWindows, pidAlive, runSync, stream } from '@akoso/shared';
 import {
     abortMerge,
     addWorktree,
@@ -15,7 +15,6 @@ import {
     detail,
     diffStat,
     finishResolve,
-    GitError,
     inventory,
     isClean,
     isMerging,
@@ -123,7 +122,12 @@ describe('squash merge', () => {
         commit(repo, 'app.txt', 'line 1\nbase change\nline 3\n');
         const before = rev(repo);
         expect(predictConflicts(repo, 'main', 'akoso/M1.1')).toEqual(['app.txt']);
-        expect(() => squashMerge(repo, 'akoso/M1.1', 'main', 'x')).toThrow(GitError);
+        try {
+            squashMerge(repo, 'akoso/M1.1', 'main', 'x');
+            throw new Error('expected squashMerge to fail');
+        } catch (error) {
+            expect(isAppError(error, 'git/failed')).toBe(true);
+        }
         expect(rev(repo)).toBe(before);
         expect(isClean(repo, true).clean).toBe(true);
         expect(branchExists(repo, 'akoso/M1.1')).toBe(true);

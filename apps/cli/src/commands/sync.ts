@@ -1,6 +1,6 @@
 import { parseArgs } from 'node:util';
 import { listProjects, loadProject, type ResolvedProject } from '@akoso/config';
-import { Issues, syncSource } from '@akoso/core';
+import { newIssueServiceFromDb, syncSource } from '@akoso/core';
 import { builtins, resolveProject, withDatabase } from '../context';
 import { output } from '../output';
 
@@ -25,7 +25,7 @@ export async function sync(argv: string[]): Promise<number> {
                   .filter((p) => p.mode === 'managed')
                   .map((p) => loadProject(p.path))
             : [resolveProject(db, positionals[0])];
-        const issues = new Issues(db, registry.bus);
+        const issues = newIssueServiceFromDb({ DB: db, bus: registry.bus });
         for (const project of projects) {
             const sourceId = project.tasks.source;
             if (!sourceId || sourceId === 'native') {

@@ -3,7 +3,7 @@
 import { existsSync, mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { expand, killCwdProcesses, samePath, slug } from '@akoso/shared';
-import { GitError, git, gitOk } from './exec';
+import { git, gitError, gitOk } from './exec';
 import { branchExists } from './repo';
 
 /** Akoso's branch prefix. Different from aroom's `agent/` so both can run one project during the switch. */
@@ -53,12 +53,12 @@ export function addWorktree(repo: string, path: string, branch: string, base: st
     const target = expand(path);
     if (existsSync(target)) {
         if (worktreeExists(repo, target)) {
-            throw new GitError(`worktree already exists at ${target}. Resume or clean the task first.`);
+            throw gitError(`worktree already exists at ${target}. Resume or clean the task first.`);
         }
-        throw new GitError(`path already exists and is not a worktree: ${target}`);
+        throw gitError(`path already exists and is not a worktree: ${target}`);
     }
     if (branchExists(repo, branch)) {
-        throw new GitError(
+        throw gitError(
             `branch ${branch} already exists. Resume the task, or delete it: git -C ${repo} branch -D ${branch}`
         );
     }

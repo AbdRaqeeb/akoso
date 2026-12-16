@@ -1,6 +1,5 @@
 /** Run rows and the costs table: SQL only. */
 
-import type { RunResult } from '@akoso/adapter-sdk';
 import { type Database, writeTx } from '@akoso/db';
 import { nowIso } from '@akoso/shared';
 import type { Run, RunCreate, RunRepository, RunStore, RunUpdate } from '../types/run';
@@ -106,37 +105,5 @@ export function newRunRepository({ DB }: RunStore): RunRepository {
         });
     }
 
-    function recordCost(
-        run: Pick<Run, 'id' | 'project' | 'task'>,
-        entry: { agent: string; runner: string; model?: string; result: Pick<RunResult, 'usage'> }
-    ): void {
-        const u = entry.result.usage;
-        if (!u.costUsd && !u.inputTokens && !u.outputTokens) return;
-        writeTx(db, () => {
-            db.run(
-                `INSERT INTO costs (ts, project, task, run_id, agent, runner, model, input_tokens, output_tokens, cache_tokens, cost_usd)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-                [
-                    nowIso(),
-                    run.project,
-                    run.task,
-                    run.id,
-                    entry.agent,
-                    entry.runner,
-                    u.model ?? entry.model ?? null,
-                    u.inputTokens,
-                    u.outputTokens,
-                    u.cacheTokens,
-                    u.costUsd,
-                ]
-            );
-            db.run('UPDATE runs SET cost_usd = round(cost_usd + ?, 6), updated_at = ? WHERE id = ?', [
-                u.costUsd,
-                nowIso(),
-                run.id,
-            ]);
-        });
-    }
-
-    return { create, get, list, update, recordCost };
+    return { create, get, list, update };
 }

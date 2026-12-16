@@ -13,8 +13,9 @@
  */
 
 import type { SourceContext, SourceTask, SourceTaskState, TaskSourceAdapter } from '@akoso/adapter-sdk';
-import { type Database, type IssueStatus, writeTx } from '@akoso/db';
-import { CLOSED_STATUSES, type Issue, type Issues } from './issues';
+import type { Database, IssueStatus } from '@akoso/db';
+import { newIssueRepository } from '../repositories/issue';
+import { CLOSED_STATUSES, type Issue, type IssueService } from '../types/issue';
 
 export interface SyncResult {
     source: string;
@@ -45,22 +46,16 @@ function statusFor(state: SourceTaskState, current: Issue | null): IssueStatus |
 
 export async function syncSource(
     db: Database,
-    issues: Issues,
+    issues: IssueService,
     project: string,
     adapter: TaskSourceAdapter,
     ctx: SourceContext
 ): Promise<SyncResult> {
+    void db;
     const tasks: SourceTask[] = await adapter.load(ctx);
     const result: SyncResult = { source: adapter.id, created: [], updated: [], moved: [], skipped: [] };
     const sourceStates = new Map<string, string | null>(
-        (
-            db
-                .query('SELECT key, source_state FROM issues WHERE project = ? AND source = ?')
-                .all(project, adapter.id) as {
-                key: string;
-                source_state: string | null;
-            }[]
-        ).map((r) => [r.key, r.source_state])
+        issues.sourceStates(project, adapter.id).map((r) => [r.key, r.state])
     );
     const seen = new Set<string>();
     for (const task of tasks) {
@@ -84,7 +79,7 @@ export async function syncSource(
                 sourceRef: task.ref ?? null,
                 position: task.position,
             });
-            db.run('UPDATE issues SET source_state = ? WHERE project = ? AND key = ?', [task.state, project, task.key]);
+            issues.setSourceState(project, task.key, task.state);
             result.created.push(task.key);
             continue;
         }
@@ -111,7 +106,7 @@ export async function syncSource(
                 issues.setStatus(project, task.key, target);
                 result.moved.push(`${task.key} ${current.status}->${target}`);
             }
-            db.run('UPDATE issues SET source_state = ? WHERE project = ? AND key = ?', [task.state, project, task.key]);
+            issues.setSourceState(project, task.key, task.state);
         }
     }
     return result;
@@ -131,8 +126,6 @@ export async function writeBackDone(
     if (!adapter || issue.source !== adapter.id || !adapter.markDone) return false;
     const changed = await adapter.markDone(ctx, { key: issue.key, ref: issue.sourceRef ?? undefined });
     // The source now says done; record it so the next sync does not see a change.
-    writeTx(db, () => {
-        db.run("UPDATE issues SET source_state = 'done' WHERE project = ? AND key = ?", [issue.project, issue.key]);
-    });
+    newIssueRepository({ DB: db }).setSourceState(issue.project, issue.key, 'done');
     return changed;
 }

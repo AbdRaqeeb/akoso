@@ -5,11 +5,11 @@ import { join } from 'node:path';
 import { type Database, openDb } from '@akoso/db';
 import { nowIso } from '@akoso/shared';
 import markdown from '@akoso/source-markdown';
-import { Issues, lockOwner, syncSource, writeBackDone } from '../src';
+import { type IssueService, lockOwner, newIssueServiceFromDb, syncSource, writeBackDone } from '../src';
 
 let dir: string;
 let db: Database;
-let issues: Issues;
+let issues: IssueService;
 const plan = () => join(dir, 'docs', 'PLAN.md');
 const ctx = () => ({ repo: dir, options: { file: 'docs/PLAN.md', id_regex: 'M\\d+\\.\\d+' } });
 const sync = () => syncSource(db, issues, 'p', markdown, ctx());
@@ -21,7 +21,7 @@ beforeEach(() => {
     db = openDb(join(dir, 'test.db'));
     const now = nowIso();
     db.run("INSERT INTO projects (name, path, created_at, updated_at) VALUES ('p', ?, ?, ?)", [dir, now, now]);
-    issues = new Issues(db);
+    issues = newIssueServiceFromDb({ DB: db });
 });
 afterEach(() => {
     db.close();
