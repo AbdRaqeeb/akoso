@@ -5,6 +5,7 @@ import type { ApprovalRepository } from './approval';
 import type { BudgetRepository } from './budget';
 import type { ChatRepository } from './chat';
 import type { CommentRepository } from './comment';
+import type { ConfigHistoryRepository } from './config-history';
 import type { CostRepository } from './cost';
 import type { GoalRepository } from './goal';
 import type { IssueRepository } from './issue';
@@ -22,6 +23,7 @@ export interface Repository {
     run: RunRepository;
     cost: CostRepository;
     comment: CommentRepository;
+    configHistory: ConfigHistoryRepository;
     activity: ActivityRepository;
     preview: PreviewRepository;
     routines: RoutineRepository;

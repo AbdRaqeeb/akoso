@@ -1,5 +1,6 @@
 import { parseArgs } from 'node:util';
 import { initProject, listProjects, registerProject, renameProject, unregisterProject } from '@akoso/config';
+import { newConfigHistoryService } from '@akoso/core';
 import { claimProject } from '../auth';
 import { usageError, withDatabase } from '../context';
 import { output } from '../output';
@@ -11,7 +12,10 @@ export function init(argv: string[]): number {
         allowPositionals: true,
     });
     const result = withDatabase((db) => {
-        const registered = initProject(db, positionals[0] ?? '.', values.name);
+        const registered = initProject(db, positionals[0] ?? '.', values.name, {
+            history: newConfigHistoryService({ db }),
+            actor: 'cli',
+        });
         claimProject(db, registered.project.name);
         return registered;
     });
@@ -80,7 +84,9 @@ export function projects(argv: string[]): number {
 export function rename(argv: string[]): number {
     const [from, to] = argv;
     if (!from || !to) throw usageError('usage: akoso rename <project> <new-name>');
-    const result = withDatabase((db) => renameProject(db, from, to));
+    const result = withDatabase((db) =>
+        renameProject(db, from, to, { history: newConfigHistoryService({ db }), actor: 'cli' })
+    );
     output.log(`Renamed ${from} to ${result.project.name}`);
     if (result.configCommitted) output.log('  committed the new name in .akoso/config.json');
     return 0;

@@ -3,7 +3,7 @@ import { output } from '../output';
 
 import { parseArgs } from 'node:util';
 import { commitConfig, setConfigKey } from '@akoso/config';
-import { acquireServiceLock, newSupervisor, verifyTask } from '@akoso/core';
+import { acquireServiceLock, newConfigHistoryService, newSupervisor, verifyTask } from '@akoso/core';
 import { isAppError, setProcessTitle } from '@akoso/shared';
 import { builtins, resolveProject, usageError, withDatabase } from '../context';
 
@@ -12,7 +12,12 @@ function setAutopilot(argv: string[], on: boolean): number {
     if (!name) throw usageError(`usage: akoso ${on ? 'start' : 'pause'} <project>`);
     return withDatabase((db) => {
         const project = resolveProject(db, name);
-        const updated = setConfigKey(project.repo, 'limits.autopilot', on);
+        const updated = setConfigKey(project.repo, 'limits.autopilot', on, {
+            history: newConfigHistoryService({ db }),
+            actor: 'cli',
+            project: project.project,
+            action: 'set limits.autopilot',
+        });
         const committed = commitConfig(project.repo);
         output.log(`Autopilot ${on ? 'on' : 'off'} for ${updated.project}${committed ? ' (config committed)' : ''}`);
         return 0;

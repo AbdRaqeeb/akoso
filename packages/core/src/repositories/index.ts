@@ -7,6 +7,7 @@ import { newApprovalRepository } from './approval';
 import { newBudgetRepository } from './budget';
 import { newChatRepository } from './chat';
 import { newCommentRepository } from './comment';
+import { newConfigHistoryRepository } from './config-history';
 import { newCostRepository } from './cost';
 import { newGoalRepository } from './goal';
 import { newIssueRepository } from './issue';
@@ -21,6 +22,7 @@ export { newApprovalRepository } from './approval';
 export { newBudgetRepository } from './budget';
 export { newChatRepository } from './chat';
 export { newCommentRepository } from './comment';
+export { newConfigHistoryRepository } from './config-history';
 export { newCostRepository } from './cost';
 export { newGoalRepository } from './goal';
 export { lockIsStale, lockOwner, newIssueRepository } from './issue';
@@ -41,6 +43,7 @@ export function createRepositories(DB: Database): Repository {
         run: newRunRepository({ DB }),
         cost: newCostRepository({ DB }),
         comment: newCommentRepository({ DB }),
+        configHistory: newConfigHistoryRepository({ DB }),
         activity: newActivityRepository({ DB }),
         preview: newPreviewRepository({ DB }),
         routines: newRoutineRepository({ DB }),

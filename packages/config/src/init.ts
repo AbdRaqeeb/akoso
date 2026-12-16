@@ -7,6 +7,7 @@ import { appendOnce, expand, runSync } from '@akoso/shared';
 import { writeDefaultAgentFiles } from './agents';
 import { defaultProject } from './defaults';
 import { detectCommands, detectPreview, detectTasks, findEnvFiles } from './detect';
+import type { ConfigWriteOptions } from './history';
 import { deepMerge } from './merge';
 import { currentBranch, loadProject, readRawConfig, saveProject } from './project';
 import { assertGitRepo, type ProjectRow, registerProject } from './registry';
@@ -94,11 +95,14 @@ export interface InitResult {
     notes: string[];
 }
 
-export function initProject(db: Database, path: string, name?: string): InitResult {
+export function initProject(db: Database, path: string, name?: string, options?: ConfigWriteOptions): InitResult {
     const repo = expand(path);
     assertGitRepo(repo);
     const existing = readRawConfig(repo);
     let created = false;
+    let writeOptions: ConfigWriteOptions | undefined = options
+        ? { ...options, project: options.project ?? (name || basename(repo)) }
+        : undefined;
     if (!existing.exists) {
         const cfg: ProjectConfig = defaultProject();
         cfg.project = name || basename(repo);
@@ -107,18 +111,23 @@ export function initProject(db: Database, path: string, name?: string): InitResu
         cfg.commands = { ...cfg.commands, ...detectCommands(repo) };
         cfg.preview = detectPreview(repo);
         cfg.isolation.copy_env = findEnvFiles(repo);
-        saveProject(repo, cfg);
+        if (options) writeOptions = { ...options, project: options.project ?? cfg.project };
+        saveProject(repo, cfg, writeOptions);
         created = true;
     } else if (existing.legacy) {
         // Import aroom's config as the new file; aroom's own file is left untouched.
         const cfg = deepMerge(defaultProject(), existing.raw) as ProjectConfig;
         if (name) cfg.project = name;
-        saveProject(repo, cfg);
+        if (options) writeOptions = { ...options, project: options.project ?? cfg.project };
+        saveProject(repo, cfg, writeOptions);
     } else if (name) {
-        saveProject(repo, { ...deepMerge(defaultProject(), existing.raw), project: name });
+        const cfg = { ...deepMerge(defaultProject(), existing.raw), project: name };
+        if (options) writeOptions = { ...options, project: options.project ?? cfg.project };
+        saveProject(repo, cfg, writeOptions);
     }
 
     const config = loadProject(repo);
+    if (options) writeOptions = { ...options, project: options.project ?? config.project };
     const envPath = join(repo, config.isolation.env_script);
     if (config.isolation.env_script && !existsSync(envPath)) {
         mkdirSync(dirname(envPath), { recursive: true });
@@ -127,7 +136,7 @@ export function initProject(db: Database, path: string, name?: string): InitResu
     }
     appendOnce(join(repo, '.gitignore'), GITIGNORE_BLOCK);
     const notes = ensureRepoHygiene(repo);
-    const wroteAgents = writeDefaultAgentFiles(repo, config.agents);
+    const wroteAgents = writeDefaultAgentFiles(repo, config.agents, writeOptions);
     if (wroteAgents.length) notes.push(`default agents written: ${wroteAgents.join(', ')}`);
     const project = registerProject(db, repo, config.project);
     return { project, config, created, importedFromAroom: existing.legacy, notes };

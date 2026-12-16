@@ -2,6 +2,7 @@ import type { AccessService } from './access';
 import type { AgentService } from './agent';
 import type { ApprovalService } from './approval';
 import type { BudgetService } from './budget';
+import type { ConfigHistoryService } from './config-history';
 import type { CostService } from './cost';
 import type { GoalService } from './goal';
 import type { IssueService } from './issue';
@@ -16,6 +17,7 @@ export interface Services {
     approvals: ApprovalService;
     budget: BudgetService;
     cost: CostService;
+    configHistory: ConfigHistoryService;
     goals: GoalService;
     issue: IssueService;
     plan: PlanService;

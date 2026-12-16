@@ -558,6 +558,30 @@ export const MIGRATIONS: Migration[] = [
         CREATE INDEX budgets_scope ON budgets(scope, enabled);
         `,
     },
+    {
+        version: 13,
+        sql: `
+        -- Config history (T28): one snapshot per config write (project config,
+        -- agent files, global settings), with before→after unified diff and
+        -- attribution. project is a loose name (like costs/activity/approvals)
+        -- and NULL for global settings; renameProject updates it.
+        CREATE TABLE config_history (
+            id         INTEGER PRIMARY KEY,
+            project    TEXT,
+            target     TEXT NOT NULL CHECK (target IN ('config','agent','settings')),
+            path       TEXT NOT NULL,
+            snapshot   TEXT NOT NULL,
+            previous   TEXT,
+            diff       TEXT NOT NULL DEFAULT '',
+            who        TEXT,
+            action     TEXT NOT NULL DEFAULT '',
+            message    TEXT NOT NULL DEFAULT '',
+            created_at TEXT NOT NULL
+        );
+        CREATE INDEX config_history_project_created ON config_history(project, created_at);
+        CREATE INDEX config_history_created ON config_history(created_at);
+        `,
+    },
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.at(-1)?.version ?? 0;

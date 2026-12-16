@@ -6,13 +6,14 @@ import { existsSync, mkdirSync, readdirSync, renameSync, rmSync } from 'node:fs'
 import { dirname, join } from 'node:path';
 import { type Database, writeTx } from '@akoso/db';
 import { dataDir, nowIso } from '@akoso/shared';
+import type { ConfigWriteOptions } from './history';
 import { commitConfig, loadProject, setConfigKey } from './project';
 import { configError, getProject, type ProjectRow } from './registry';
 
 const NAME = /^[A-Za-z0-9._-]+$/;
 
 /** Tables that carry a project name without a foreign key, so the cascade does not reach them. */
-const LOOSE_TABLES = ['costs', 'activity', 'approvals'];
+const LOOSE_TABLES = ['costs', 'activity', 'approvals', 'config_history'];
 
 function tableExists(db: Database, table: string): boolean {
     return Boolean(db.query("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(table));
@@ -32,7 +33,7 @@ export interface RenameResult {
  * Rename `from` to `to`. Refuses while a run is unfinished or a task still has a
  * worktree, because both hold paths under the old name.
  */
-export function renameProject(db: Database, from: string, to: string): RenameResult {
+export function renameProject(db: Database, from: string, to: string, options?: ConfigWriteOptions): RenameResult {
     if (!NAME.test(to)) throw configError(`invalid project name "${to}": use letters, digits, . _ -`);
     const current = getProject(db, from);
     if (!current) throw configError(`no project called "${from}"`);
@@ -79,7 +80,7 @@ export function renameProject(db: Database, from: string, to: string): RenameRes
 
     let configCommitted = false;
     if (config) {
-        setConfigKey(current.path, 'project', to);
+        setConfigKey(current.path, 'project', to, options);
         configCommitted = commitConfig(current.path);
     }
     return { project: getProject(db, to) as ProjectRow, configCommitted };

@@ -11,7 +11,9 @@
 
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { writeFileAtomic } from '@akoso/shared';
 import { defaultProject } from './defaults';
+import { type ConfigWriteOptions, recordConfigChange } from './history';
 import { configError } from './registry';
 import type { AgentSpec, ProjectConfig } from './types';
 
@@ -335,7 +337,8 @@ export function defaultAgentFile(name: DefaultAgentName, spec?: AgentSpec): stri
  */
 export function writeDefaultAgentFiles(
     repo: string,
-    specs: Record<string, AgentSpec> = defaultProject().agents
+    specs: Record<string, AgentSpec> = defaultProject().agents,
+    options?: ConfigWriteOptions
 ): string[] {
     const dir = join(repo, AGENTS_DIR);
     mkdirSync(dir, { recursive: true });
@@ -343,8 +346,17 @@ export function writeDefaultAgentFiles(
     for (const name of DEFAULT_AGENT_NAMES) {
         const path = join(dir, `${name}.md`);
         if (existsSync(path)) continue;
-        writeFileSync(path, defaultAgentFile(name, specs[name]));
-        created.push(`${AGENTS_DIR}/${name}.md`);
+        const snapshot = defaultAgentFile(name, specs[name]);
+        const rel = `${AGENTS_DIR}/${name}.md`;
+        writeFileSync(path, snapshot);
+        recordConfigChange(options, {
+            repo,
+            target: 'agent',
+            path: rel,
+            snapshot,
+            previous: null,
+        });
+        created.push(rel);
     }
     return created;
 }
@@ -353,7 +365,8 @@ export function writeDefaultAgentFiles(
 export function updateAgentFileSpec(
     repo: string,
     role: string,
-    changes: Partial<Pick<AgentSpec, 'runner' | 'model' | 'timeout_min'>>
+    changes: Partial<Pick<AgentSpec, 'runner' | 'model' | 'timeout_min'>>,
+    options?: ConfigWriteOptions
 ): string | null {
     const files = readAgentFiles(repo);
     const chosen = preferredAgentForRole(files, role);
@@ -369,6 +382,56 @@ export function updateAgentFileSpec(
         wake_triggers: chosen.wake_triggers,
         instructions: chosen.instructions,
     };
-    writeFileSync(join(repo, AGENTS_DIR, `${chosen.name}.md`), formatAgentFile(updated));
+    const path = join(repo, AGENTS_DIR, `${chosen.name}.md`);
+    const previous = existsSync(path) ? readFileSync(path, 'utf8') : null;
+    const snapshot = formatAgentFile(updated);
+    writeFileAtomic(path, snapshot);
+    recordConfigChange(options, {
+        repo,
+        target: 'agent',
+        path: `${AGENTS_DIR}/${chosen.name}.md`,
+        snapshot,
+        previous,
+    });
     return chosen.name;
+}
+
+/**
+ * Write one agent markdown file (new or replacement) after validating its
+ * frontmatter and path, recording the change through `options.history`.
+ */
+export function writeAgentFileContent(
+    repo: string,
+    relPath: string,
+    text: string,
+    options?: ConfigWriteOptions
+): string {
+    const prefix = `${AGENTS_DIR}/`;
+    const rest = relPath.startsWith(prefix) ? relPath.slice(prefix.length) : '';
+    if (!rest || rest.includes('/') || rest.includes('\\') || !rest.endsWith('.md')) {
+        throw configError(`invalid agent file path "${relPath}" (expected ${AGENTS_DIR}/<name>.md)`);
+    }
+    const name = rest.slice(0, -3);
+    parseAgentText(text, name, relPath);
+    const path = join(repo, AGENTS_DIR, `${name}.md`);
+    const previous = existsSync(path) ? readFileSync(path, 'utf8') : null;
+    writeFileAtomic(path, text);
+    recordConfigChange(options, {
+        repo,
+        target: 'agent',
+        path: `${AGENTS_DIR}/${name}.md`,
+        snapshot: text,
+        previous,
+    });
+    return name;
+}
+
+/** Replace an agent file with a stored snapshot (used by rollback). */
+export function restoreAgentFile(
+    repo: string,
+    relPath: string,
+    snapshot: string,
+    options?: ConfigWriteOptions
+): string {
+    return writeAgentFileContent(repo, relPath, snapshot, options);
 }

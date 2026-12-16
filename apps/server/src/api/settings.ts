@@ -4,7 +4,7 @@ import { bad, errorResponse, serverErrorResponse, successResponse } from '../lib
 import { settingsPatchSchema } from '../lib/validations';
 import type { Router, Server } from '../types';
 import { HttpStatusCode } from '../types/enums';
-import { currentUser } from './context';
+import { currentUser, displayName } from './context';
 
 export function settingsHttpService(server: Server) {
     function registerSettingsRoutes(router: Router) {
@@ -52,16 +52,35 @@ export function settingsHttpService(server: Server) {
                 );
             }
             const input = parsed.data;
-            if (input.autopilot !== undefined) setConfigKey(row.path, 'limits.autopilot', input.autopilot);
-            if (input.auto_merge !== undefined) setConfigKey(row.path, 'limits.auto_merge', input.auto_merge);
-            if (input.fallbacks !== undefined) setConfigKey(row.path, 'fallbacks', input.fallbacks);
-            if (input.policy !== undefined) setConfigKey(row.path, 'policy', input.policy);
+            const who = displayName(currentUser(context));
+            const base = {
+                history: server.services.configHistory,
+                actor: who,
+                project: row.name,
+            };
+            if (input.autopilot !== undefined)
+                setConfigKey(row.path, 'limits.autopilot', input.autopilot, {
+                    ...base,
+                    action: 'set limits.autopilot',
+                });
+            if (input.auto_merge !== undefined)
+                setConfigKey(row.path, 'limits.auto_merge', input.auto_merge, {
+                    ...base,
+                    action: 'set limits.auto_merge',
+                });
+            if (input.fallbacks !== undefined)
+                setConfigKey(row.path, 'fallbacks', input.fallbacks, { ...base, action: 'set fallbacks' });
+            if (input.policy !== undefined)
+                setConfigKey(row.path, 'policy', input.policy, { ...base, action: 'set policy' });
             if (input.agents !== undefined) {
                 const updates: Record<string, { runner?: string; model?: string }> = {};
                 for (const [role, value] of Object.entries(input.agents)) {
                     updates[role] = { runner: value.runner, model: value.model };
                 }
-                updateAgents(row.path, updates, [...server.registry.runners.keys()]);
+                updateAgents(row.path, updates, [...server.registry.runners.keys()], {
+                    ...base,
+                    action: 'update agents',
+                });
             }
             commitConfig(row.path);
             server.feed.check(true);

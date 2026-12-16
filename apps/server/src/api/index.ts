@@ -5,6 +5,7 @@ export * from './auth';
 export * from './budgets';
 export * from './changes';
 export * from './chat';
+export * from './config-history';
 export * from './conflicts';
 export * from './costs';
 export * from './git';

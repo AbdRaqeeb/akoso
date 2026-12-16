@@ -6,6 +6,7 @@ export * from './approval';
 export * from './budget';
 export * from './chat';
 export * from './comment';
+export * from './config-history';
 export * from './conflict';
 export * from './cost';
 export * from './diagnosis';

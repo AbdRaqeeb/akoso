@@ -14,6 +14,8 @@ import type {
     ChatSendResult,
     ChatView,
     Comment,
+    ConfigHistoryEntry,
+    ConfigHistoryRollbackResult,
     ConflictFileDetail,
     ConflictResolution,
     ConflictStatus,
@@ -293,4 +295,11 @@ export const api = {
     settings: (project: string) => request<Settings>('GET', `/api/settings?project=${enc(project)}`),
     updateSettings: (project: string, patch: Partial<Settings>) =>
         request<Settings>('PATCH', `/api/projects/${enc(project)}/settings`, patch),
+    configHistory: (project?: string, limit = 100) => {
+        const params = new URLSearchParams({ limit: String(limit) });
+        if (project) params.set('project', project);
+        return request<ConfigHistoryEntry[]>('GET', `/api/config/history?${params.toString()}`);
+    },
+    rollbackConfigHistory: (id: number) =>
+        request<ConfigHistoryRollbackResult>('POST', `/api/config/history/${id}/rollback`, {}),
 };

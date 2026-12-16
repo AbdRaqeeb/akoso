@@ -40,6 +40,9 @@
  *   GET    /api/runs?project=&task=                   visible runs and events
  *   GET    /api/sessions /api/sessions/:id            external agent sessions (read-only)
  *   GET    /api/activity /api/git /api/settings       dashboard pages
+ *   GET    /api/config/history?project=               config snapshots (project settings/admin)
+ *   GET    /api/config/history/:id                    one snapshot
+ *   POST   /api/config/history/:id/rollback           restore a snapshot
  *   GET    /api/approvals?status=&project=&kind=      pending (or all) visible approvals
  *   GET    /api/approvals/:id                         one approval
  *   POST   /api/approvals/:id/decide                  { decision: approve|reject|revise, note? }
@@ -205,6 +208,7 @@ export function createApplication(opts: ApplicationOptions): Server {
     httpServices.budgetsHttpService(server).registerBudgetRoutes(router);
     httpServices.gitHttpService(server).registerGitRoutes(router);
     httpServices.settingsHttpService(server).registerSettingsRoutes(router);
+    httpServices.configHistoryHttpService(server).registerConfigHistoryRoutes(router);
     httpServices.changesHttpService(server).registerChangesRoutes(router);
 
     const routines = httpServices.routinesHttpService(server);

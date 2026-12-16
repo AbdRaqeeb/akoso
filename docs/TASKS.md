@@ -22,10 +22,11 @@ Rules for every task:
 
 ## State when this was written
 
-- T1–T27 and T7b are done and on `main`: Phases 0–2 complete; Phase 3 has budgets,
-  approvals and per-label execution policy + agent controls (pause/resume/reassign/
-  terminate).
-- Next are T28 (config history), then Phase 4 (T29–T32) and onwards.
+- T1–T28 and T7b are done and on `main`: Phases 0–3 complete (goals/lead/heartbeats/
+  routines, budgets, approvals, execution policy/agent controls and config history with
+  snapshot/diff/rollback).
+- Next is Phase 4 (Runtimes): T29–T32 (more runners, session resume across heartbeats,
+  skills manager, secrets) in order, starting with T29.
 
 ---
 
@@ -786,7 +787,7 @@ Tests use a mock runner that emits a JSON plan.
   agent) and terminate (stop its live runs and mark it paused). Available from the CLI,
   API and the agents page.
 
-## T28. Config history (P3.4)
+## T28. Config history (P3.4) — DONE
 
 - Every config write (`setConfigKey`, the agents files, settings from the web) stores a
   snapshot in `config_history` (who, when, diff).

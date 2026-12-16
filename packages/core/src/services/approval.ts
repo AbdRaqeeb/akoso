@@ -6,9 +6,16 @@
  * the decided approval row and its requester agent.
  */
 
-import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { formatAgentFile, getProject, loadProject, parseAgentText, WAKE_TRIGGERS } from '@akoso/config';
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
+import {
+    formatAgentFile,
+    getProject,
+    loadProject,
+    parseAgentText,
+    WAKE_TRIGGERS,
+    writeAgentFileContent,
+} from '@akoso/config';
 import { appError, dataDir, nowIso } from '@akoso/shared';
 import type { AgentSyncInput, WakeTrigger } from '../types/agent';
 import type {
@@ -26,6 +33,7 @@ import type { Issue } from '../types/issue';
 import type { Registry } from '../types/registry';
 import type { Repository } from '../types/repository';
 import { newAgentService } from './agent';
+import { newConfigHistoryService } from './config-history';
 import { newIssueService } from './issue';
 import { mergeTask } from './pipeline';
 
@@ -355,15 +363,22 @@ export function newApprovalDecisionService(input: ApprovalDecisionServiceInput):
         const row = getProject(db, projectName);
         if (!row) throw appError('approval/invalid', `unknown project: ${projectName}`);
         const proposal = normalizeAgentProposal(approval.payload);
-        const file = join(row.path, '.akoso', 'agents', `${proposal.name}.md`);
-        mkdirSync(dirname(file), { recursive: true });
-        writeFileSync(file, renderAgentFile(proposal));
+        const relativeFile = `.akoso/agents/${proposal.name}.md`;
+        const user = decidedBy ? repo.access?.getUser(decidedBy) : null;
+        const who = decidedBy ? user?.name?.trim() || user?.email || decidedBy : 'system';
+        const history = newConfigHistoryService({ db, history: repo.configHistory, agents: repo.agents });
+        writeAgentFileContent(row.path, relativeFile, renderAgentFile(proposal), {
+            history,
+            actor: who,
+            project: projectName,
+            action: `create agent ${proposal.name}`,
+            message: `created via approval #${approval.id}`,
+        });
         const agents = newAgentService({ agents: repo.agents });
         const synced = agents.sync({ name: projectName, path: row.path });
         const created =
             synced.find((agent) => agent.name === proposal.name) ??
             agents.get({ name: projectName, path: row.path }, proposal.name);
-        const relativeFile = `.akoso/agents/${proposal.name}.md`;
         activities.create({
             project: projectName,
             task: null,

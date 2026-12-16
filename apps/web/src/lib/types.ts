@@ -350,6 +350,27 @@ export interface Settings {
     runners: string[];
 }
 
+export type ConfigHistoryTarget = 'config' | 'agent' | 'settings';
+
+export interface ConfigHistoryEntry {
+    id: number;
+    project: string | null;
+    target: ConfigHistoryTarget;
+    path: string;
+    snapshot: string;
+    previous: string | null;
+    diff: string;
+    who: string | null;
+    action: string;
+    message: string;
+    createdAt: string;
+}
+
+export interface ConfigHistoryRollbackResult {
+    entry: ConfigHistoryEntry;
+    restored: ConfigHistoryEntry;
+}
+
 export interface User {
     id: string;
     name: string;

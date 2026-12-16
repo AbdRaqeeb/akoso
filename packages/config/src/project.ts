@@ -1,13 +1,15 @@
 /** Load and save `.akoso/config.json`, with aroom's `.agent/config.json` as a fallback. */
 
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { expand, readJson, runSync, writeFileAtomic } from '@akoso/shared';
 import { applyAgentFiles, updateAgentFileSpec } from './agents';
 import { CONFIG_FILE, defaultProject, LEGACY_CONFIG_FILE } from './defaults';
+import { type ConfigWriteOptions, recordConfigChange } from './history';
 import { formatJson, jsonStyleFor } from './json-style';
 import { deepMerge, isPlain, setPath } from './merge';
 import { validatePolicy } from './policy';
+import { configError } from './registry';
 import { loadSettings } from './settings';
 import type { ProjectConfig, ResolvedProject } from './types';
 
@@ -71,28 +73,39 @@ export function loadProject(path: string): ResolvedProject {
     return { ...cfg, repo };
 }
 
+function previousFile(path: string): string | null {
+    return existsSync(path) ? readFileSync(path, 'utf8') : null;
+}
+
 /** Write the config file. Defaults are kept in the file so it documents itself. */
-export function saveProject(repo: string, cfg: ProjectConfig | ResolvedProject): void {
+export function saveProject(repo: string, cfg: ProjectConfig | ResolvedProject, options?: ConfigWriteOptions): void {
     const { repo: _ignored, ...clean } = cfg as ResolvedProject;
-    writeRepoConfig(repo, clean);
+    writeRepoConfig(repo, clean, options);
 }
 
 /** Write one dotted key, keeping everything else in the file as it is. */
-export function setConfigKey(repo: string, dotted: string, value: unknown): ResolvedProject {
+export function setConfigKey(
+    repo: string,
+    dotted: string,
+    value: unknown,
+    options?: ConfigWriteOptions
+): ResolvedProject {
     const { raw } = readRawConfig(repo);
     setPath(raw, dotted, value);
     if (dotted === 'policy' || dotted.startsWith('policy.')) {
         raw.policy = validatePolicy(raw.policy);
     }
-    writeRepoConfig(repo, raw);
+    writeRepoConfig(repo, raw, options);
     const parts = dotted.split('.');
     if (parts.length === 3 && parts[0] === 'agents') {
         const role = parts[1] as string;
         const field = parts[2];
-        if (field === 'runner' && typeof value === 'string') updateAgentFileSpec(repo, role, { runner: value });
-        else if (field === 'model' && typeof value === 'string') updateAgentFileSpec(repo, role, { model: value });
+        if (field === 'runner' && typeof value === 'string')
+            updateAgentFileSpec(repo, role, { runner: value }, options);
+        else if (field === 'model' && typeof value === 'string')
+            updateAgentFileSpec(repo, role, { model: value }, options);
         else if (field === 'timeout_min' && typeof value === 'number') {
-            updateAgentFileSpec(repo, role, { timeout_min: value });
+            updateAgentFileSpec(repo, role, { timeout_min: value }, options);
         }
     }
     return loadProject(repo);
@@ -104,7 +117,8 @@ const MODEL_ID = /^[A-Za-z0-9._:/#@+-]*$/;
 export function updateAgents(
     repo: string,
     updates: Record<string, { runner?: string; model?: string }>,
-    knownRunners: string[]
+    knownRunners: string[],
+    options?: ConfigWriteOptions
 ): ResolvedProject {
     const { raw } = readRawConfig(repo);
     const agents = (isPlain(raw.agents) ? raw.agents : {}) as Record<string, Record<string, unknown>>;
@@ -120,8 +134,8 @@ export function updateAgents(
         agents[role] = entry;
     }
     raw.agents = agents;
-    writeRepoConfig(repo, raw);
-    for (const [role, values] of Object.entries(updates)) updateAgentFileSpec(repo, role, values);
+    writeRepoConfig(repo, raw, options);
+    for (const [role, values] of Object.entries(updates)) updateAgentFileSpec(repo, role, values, options);
     commitConfig(repo);
     return loadProject(repo);
 }
@@ -145,6 +159,38 @@ export function commitConfig(repo: string): boolean {
 }
 
 /** Write the repo's config file in the repo's own JSON style, so its formatter and lint accept it. */
-function writeRepoConfig(repo: string, value: unknown): void {
-    writeFileAtomic(configPath(repo), formatJson(value, jsonStyleFor(repo)));
+function writeRepoConfig(repo: string, value: unknown, options?: ConfigWriteOptions): void {
+    const path = configPath(repo);
+    const previous = previousFile(path);
+    writeFileAtomic(path, formatJson(value, jsonStyleFor(repo)));
+    const snapshot = readFileSync(path, 'utf8');
+    recordConfigChange(options, {
+        repo,
+        target: 'config',
+        path: CONFIG_FILE,
+        snapshot,
+        previous,
+    });
+}
+
+/** Replace `.akoso/config.json` with a stored validated snapshot (used by rollback). */
+export function restoreProjectConfig(repo: string, snapshot: string, options?: ConfigWriteOptions): void {
+    let parsed: unknown;
+    try {
+        parsed = JSON.parse(snapshot);
+    } catch {
+        throw configError('config snapshot is not valid JSON');
+    }
+    if (!isPlain(parsed)) throw configError('config snapshot must be a JSON object');
+    if ('policy' in parsed) validatePolicy(parsed.policy);
+    const path = configPath(repo);
+    const previous = previousFile(path);
+    writeFileAtomic(path, snapshot);
+    recordConfigChange(options, {
+        repo,
+        target: 'config',
+        path: CONFIG_FILE,
+        snapshot,
+        previous,
+    });
 }

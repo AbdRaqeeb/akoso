@@ -112,6 +112,12 @@ export const chatMessageSchema = z.object({
     message: z.string().trim().min(1, 'message is required').max(20_000, 'message is too long'),
 });
 
+export const configHistoryQuerySchema = z.object({
+    project: z.string().trim().min(1, 'project must not be empty').optional(),
+    target: z.enum(['config', 'agent', 'settings']).optional(),
+    limit: z.coerce.number().int().min(1).max(500).optional(),
+});
+
 export const agentPatchSchema = z.object({
     paused: z.boolean(),
 });

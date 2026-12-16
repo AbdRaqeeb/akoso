@@ -7,6 +7,7 @@ import { newAccessService } from './access';
 import { newAgentService } from './agent';
 import { newApprovalService } from './approval';
 import { newBudgetService } from './budget';
+import { newConfigHistoryService } from './config-history';
 import { newCostService } from './cost';
 import { newGoalService } from './goal';
 import { newIssueService } from './issue';
@@ -21,6 +22,7 @@ export * from './agent-tools';
 export * from './approval';
 export * from './budget';
 export * from './chat';
+export * from './config-history';
 export * from './conflict';
 export * from './cost';
 export * from './diagnosis';
@@ -73,6 +75,12 @@ export function createServices(repo: Repository, deps: ServiceDependencies): Ser
             bus: deps.bus,
         }),
         cost: newCostService(repo),
+        configHistory: newConfigHistoryService({
+            db: deps.db as import('@akoso/db').Database,
+            history: repo.configHistory,
+            agents: repo.agents,
+            activity: repo.activity,
+        }),
         goals: newGoalService(repo),
         issue: newIssueService(repo, deps),
         plan: newPlanService({

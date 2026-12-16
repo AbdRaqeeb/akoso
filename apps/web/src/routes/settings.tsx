@@ -1,14 +1,21 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { KeyRound, UserPlus } from 'lucide-react';
-import { type ReactNode, useState } from 'react';
+import { History, KeyRound, RotateCcw, UserPlus } from 'lucide-react';
+import { type ReactNode, useEffect, useState } from 'react';
 import { CopyField } from '@/components/copy';
 import { Badge, Button, Dialog, Field, Input, Select, Skeleton } from '@/components/ui';
 import { api } from '@/lib/api';
 import { relativeTime } from '@/lib/format';
-import { keys, useMe, useProjectPermissions, useProjects } from '@/lib/hooks';
+import {
+    keys,
+    useConfigHistory,
+    useMe,
+    useProjectPermissions,
+    useProjects,
+    useRollbackConfigHistory,
+} from '@/lib/hooks';
 import { isInstanceAdmin } from '@/lib/permissions';
 import { toast } from '@/lib/toast';
-import type { ApiKeySummary, Settings, User } from '@/lib/types';
+import type { ApiKeySummary, ConfigHistoryEntry, Settings, User } from '@/lib/types';
 
 const ROLES = ['builder', 'verifier', 'researcher', 'lead'] as const;
 
@@ -24,6 +31,7 @@ export function SettingsPage({ project: fixed }: { project?: string } = {}) {
     const projects = useProjects();
     const names = (projects.data ?? []).map((p) => p.name);
     const [project, setProject] = useState('');
+    const [tab, setTab] = useState<'settings' | 'history'>('settings');
     const active = fixed || project || names[0] || '';
     const access = useProjectPermissions(active || undefined);
     const me = useMe();
@@ -70,15 +78,49 @@ export function SettingsPage({ project: fixed }: { project?: string } = {}) {
                 <p className='rounded-2xl border border-line bg-surface px-5 py-4 text-sm text-ink-2'>
                     Only project owners can change project settings. Ask an owner if something needs changing.
                 </p>
-            ) : query.isLoading ? (
-                <Skeleton className='h-64' />
-            ) : query.error ? (
-                <p className='rounded-2xl border border-line bg-surface px-5 py-4 text-sm text-bad'>
-                    {query.error.message}
-                </p>
-            ) : query.data ? (
-                <SettingsForm settings={query.data} onSave={(p) => save.mutate(p)} saving={save.isPending} />
-            ) : null}
+            ) : (
+                <>
+                    <nav className='mb-5 flex gap-1 border-b border-line' aria-label='Settings sections'>
+                        {(
+                            [
+                                ['settings', 'Settings'],
+                                ['history', 'History'],
+                            ] as const
+                        ).map(([value, label]) => (
+                            <button
+                                key={value}
+                                type='button'
+                                aria-current={tab === value ? 'page' : undefined}
+                                onClick={() => setTab(value)}
+                                className={
+                                    tab === value
+                                        ? '-mb-px border-b-2 border-accent px-3 py-2 text-sm font-medium text-ink'
+                                        : '-mb-px border-b-2 border-transparent px-3 py-2 text-sm text-ink-3 hover:text-ink'
+                                }
+                            >
+                                {label}
+                            </button>
+                        ))}
+                    </nav>
+                    {tab === 'settings' ? (
+                        query.isLoading ? (
+                            <Skeleton className='h-64' />
+                        ) : query.error ? (
+                            <p className='rounded-2xl border border-line bg-surface px-5 py-4 text-sm text-bad'>
+                                {query.error.message}
+                            </p>
+                        ) : query.data ? (
+                            <SettingsForm
+                                settings={query.data}
+                                onSave={(p) => save.mutate(p)}
+                                saving={save.isPending}
+                            />
+                        ) : null
+                    ) : (
+                        <HistoryPanel project={active} canRollback={canSettings} />
+                    )}
+                </>
+            )}
             {!fixed && admin && <UsersAdmin />}
         </div>
     );
@@ -98,6 +140,11 @@ function SettingsForm({
     const [fallbacks, setFallbacks] = useState(() =>
         settings.fallbacks.map((f, i) => ({ id: i, runner: f.runner, model: f.model }))
     );
+    useEffect(() => {
+        setAgents(structuredClone(settings.agents));
+        setAutopilot(settings.limits.autopilot);
+        setFallbacks(settings.fallbacks.map((f, i) => ({ id: i, runner: f.runner, model: f.model })));
+    }, [settings]);
     return (
         <div className='space-y-5'>
             <section className='rounded-2xl border border-line bg-surface p-5'>
@@ -222,6 +269,133 @@ function SettingsForm({
                     Save settings
                 </Button>
             </div>
+        </div>
+    );
+}
+
+function diffLineClass(line: string): string {
+    if (line.startsWith('+++') || line.startsWith('---')) return 'text-ink-3';
+    if (line.startsWith('@@')) return 'text-accent';
+    if (line.startsWith('+')) return 'bg-done-soft text-done';
+    if (line.startsWith('-')) return 'bg-bad-soft text-bad';
+    return 'text-ink-2';
+}
+
+function DiffView({ entry }: { entry: ConfigHistoryEntry }) {
+    const lines = entry.diff ? entry.diff.replace(/\n$/, '').split('\n') : [];
+    if (!lines.length) {
+        return <p className='mt-3 text-sm text-ink-3'>No visible changes in this snapshot.</p>;
+    }
+    return (
+        <div className='mt-3 min-w-0 overflow-x-auto rounded-xl border border-line bg-bg py-2 font-mono text-xs leading-relaxed'>
+            {lines.map((line, index) => (
+                <div
+                    // biome-ignore lint/suspicious/noArrayIndexKey: diff lines are positional
+                    key={index}
+                    className={`min-w-max px-3 whitespace-pre ${diffLineClass(line)}`}
+                >
+                    {line || ' '}
+                </div>
+            ))}
+        </div>
+    );
+}
+
+function HistoryPanel({ project, canRollback }: { project: string; canRollback: boolean }) {
+    const query = useConfigHistory(project);
+    const rollback = useRollbackConfigHistory(project);
+    const [pending, setPending] = useState<ConfigHistoryEntry | null>(null);
+
+    if (query.isLoading) return <Skeleton className='h-64' />;
+    if (query.error) {
+        return (
+            <p className='rounded-2xl border border-line bg-surface px-5 py-4 text-sm text-bad'>
+                {query.error.message}
+            </p>
+        );
+    }
+    const entries = query.data ?? [];
+    return (
+        <div className='space-y-4'>
+            <div>
+                <h2 className='text-[15px] font-semibold text-ink'>Config history</h2>
+                <p className='mt-1 text-sm text-ink-3'>
+                    Every change to this project’s config and agent files, with who made it and the diff. Roll back
+                    restores a snapshot and records the rollback as a new entry.
+                </p>
+            </div>
+            {entries.length === 0 ? (
+                <p className='rounded-2xl border border-dashed border-line-strong px-5 py-8 text-center text-sm text-ink-3'>
+                    No config changes recorded yet.
+                </p>
+            ) : (
+                <ul className='space-y-3'>
+                    {entries.map((entry) => (
+                        <li key={entry.id} className='min-w-0 rounded-2xl border border-line bg-surface p-4 sm:p-5'>
+                            <div className='flex flex-wrap items-center gap-2'>
+                                <span className='tnum font-mono text-xs text-ink-3'>#{entry.id}</span>
+                                <Badge
+                                    tone={
+                                        entry.target === 'agent' ? 'merge' : entry.target === 'config' ? 'live' : 'idle'
+                                    }
+                                >
+                                    {entry.target}
+                                </Badge>
+                                <span className='min-w-0 truncate font-mono text-[13px] text-ink'>{entry.path}</span>
+                                {canRollback && (
+                                    <Button
+                                        size='sm'
+                                        variant='secondary'
+                                        icon={<RotateCcw className='size-3.5' />}
+                                        onClick={() => setPending(entry)}
+                                        disabled={rollback.isPending && rollback.variables === entry.id}
+                                    >
+                                        Roll back
+                                    </Button>
+                                )}
+                            </div>
+                            <p className='mt-1.5 text-sm text-ink-2'>
+                                {entry.who ?? 'unknown'}
+                                {entry.action ? ` · ${entry.action}` : ''}
+                                {entry.message ? ` · ${entry.message}` : ''}
+                            </p>
+                            <p className='tnum mt-0.5 text-xs text-ink-3' title={entry.createdAt}>
+                                {entry.createdAt.replace('T', ' ').slice(0, 19)}
+                            </p>
+                            <DiffView entry={entry} />
+                        </li>
+                    ))}
+                </ul>
+            )}
+            <Dialog
+                open={pending !== null}
+                onOpenChange={(open) => !open && setPending(null)}
+                title={pending ? `Roll back config history #${pending.id}` : 'Roll back config'}
+                description={
+                    pending
+                        ? `Restore ${pending.path} to this snapshot? The current content is saved as a new history entry.`
+                        : undefined
+                }
+                footer={
+                    <>
+                        <Button variant='ghost' onClick={() => setPending(null)}>
+                            Cancel
+                        </Button>
+                        <Button
+                            variant='danger'
+                            busy={rollback.isPending}
+                            onClick={() => {
+                                if (!pending) return;
+                                rollback.mutate(pending.id, { onSuccess: () => setPending(null) });
+                            }}
+                        >
+                            Roll back
+                        </Button>
+                    </>
+                }
+            >
+                {pending && <DiffView entry={pending} />}
+            </Dialog>
         </div>
     );
 }

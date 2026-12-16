@@ -1,6 +1,7 @@
 export * from './agents';
 export * from './defaults';
 export * from './detect';
+export * from './history';
 export * from './init';
 export * from './json-style';
 export * from './merge';

@@ -70,10 +70,10 @@ with `Accept:` lines.
 
 ## Phase 3: Control
 
-- [ ] **P3.1 Budgets** — monthly caps per agent, project, portfolio; warn at 80%, pause at 100%.
-- [ ] **P3.2 Approvals** — plan, new agent, merge, budget override; approve, reject, or ask for revision.
-- [ ] **P3.3 Execution policy** — review stages per label; pause, resume, reassign, terminate agents.
-- [ ] **P3.4 Config history** — every config change snapshotted, with rollback.
+- [x] **P3.1 Budgets** — monthly caps per agent, project, portfolio; warn at 80%, pause at 100%.
+- [x] **P3.2 Approvals** — plan, new agent, merge, budget override; approve, reject, or ask for revision.
+- [x] **P3.3 Execution policy** — review stages per label; pause, resume, reassign, terminate agents.
+- [x] **P3.4 Config history** — every config change snapshotted, with rollback.
 
 ## Phase 4: Runtimes
 

@@ -58,6 +58,7 @@ export const keys = {
     costs: (query: { project?: string; by?: CostGroupBy; from?: string; to?: string }) =>
         ['costs', query.project ?? '', query.by ?? 'agent', query.from ?? '', query.to ?? ''] as const,
     issueCost: (project: string, key: string) => ['costs', 'issue', project, key] as const,
+    configHistory: (project?: string) => ['config-history', project ?? ''] as const,
 };
 
 export const useSetupStatus = () =>
@@ -753,5 +754,28 @@ export function useCreateIssue() {
             void client.invalidateQueries({ queryKey: keys.issues });
             void client.invalidateQueries({ queryKey: keys.projects });
         },
+    });
+}
+
+export const useConfigHistory = (project: string | undefined, enabled = true) =>
+    useQuery({
+        queryKey: keys.configHistory(project),
+        queryFn: () => api.configHistory(project),
+        enabled: Boolean(project) && enabled,
+        retry: false,
+    });
+
+export function useRollbackConfigHistory(project: string) {
+    const client = useQueryClient();
+    return useMutation({
+        mutationFn: (id: number) => api.rollbackConfigHistory(id),
+        onSuccess: (_result, id) => {
+            toast(`Rolled back config history #${id}`);
+            void client.invalidateQueries({ queryKey: keys.configHistory(project) });
+            void client.invalidateQueries({ queryKey: ['settings', project] });
+            void client.invalidateQueries({ queryKey: keys.projects });
+            void client.invalidateQueries({ queryKey: ['activity'] });
+        },
+        onError: (error) => toast(error.message, true),
     });
 }
